@@ -1,5 +1,9 @@
 # XFA Page Breaking Implementation Plan (`164g.3`)
 
+> The [current pagination checks](../notes/2026-12-19-interactive-forms-and-xfa.md#pagination-and-measurement-checks)
+> extend `164g.3` with qualified and nested page sets, split fields, keeps,
+> overflow targets and bookends. Inspect page area and field occurrence together.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make XFA pages an OUTPUT of layout: the root subform's children are poured into content areas and page-area instances under `orderedOccurrence`, so hybrid forms with one reused `<pageArea>` (fw9, I-130, I-765) place their fields, and a dynamic form's placeholder pages are replaced by the pages its layout produces.

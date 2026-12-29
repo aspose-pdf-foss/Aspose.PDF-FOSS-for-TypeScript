@@ -217,12 +217,9 @@ explicit edit.
 | `toc.ts` | Forwarded in `rowStampOptions` and `rowBlockOptions`; added to `RowStyle` and to the per-entry `style` `Pick`. |
 | `decorate.ts` | `underline`/`strikethrough`/`background` on `WatermarkOptions`, `HeaderFooterOptions`, `BatesOptions` and on the internal `Placement`; forwarded through `drawText`. |
 
-Three deliberate asymmetries:
-
-**`behind` is not offered on `flow.ts`, `tableauthor.ts`, or `toc.ts`.** These lay
-content into a column, cell, or box on a page they are composing; sinking one
-element of it beneath the page has no coherent meaning and would reorder the
-element against its siblings.
+Flow and table layout control their own paint order. For `AddTOC`, `behind`
+applies to the entire call. Each title line, leader and label is placed
+beneath content already on the page (`1gg0.14`).
 
 **`behind` is not offered on `decorate.ts`.** `WatermarkOptions.mode:
 'overlay' | 'underlay'` already owns z-order for watermarks, and headers,
@@ -233,20 +230,15 @@ for the same thing would be a bug waiting to happen.
 already exists and means the fill of the whole cell box. `underline` and
 `strikethrough` do not collide and keep their names.
 
-### Known limitations (documented, follow-ups filed)
+### Decoration boundaries
 
-- **TOC underline breaks across the dot leader.** A TOC row is drawn as three
-  separate stamps (title, leader, page number), so an underline follows the two
-  text runs and skips the leader between them. This is the defensible reading —
-  the leader is not text being underlined — and spanning the row would need a
-  one-off code path in `tocrender.ts` that no other consumer has.
-- **`flow.AddList` decorates the item body only.** The marker is a separate
-  `stampText` call and is left undecorated.
-- **`toc.ts` never forwarded the inherited typographic options.** `TOCOptions`
-  is declared as `Omit<TextBlockOptions, …>` but `rowStampOptions` /
-  `rowBlockOptions` copy a fixed field list. This spec adds the decoration
-  fields to those copies; it does not audit what else the `Omit` promises and
-  the copies drop. Filed separately.
+- The [TOC tests](../../../test/toc-decoration.test.ts) cover separate
+  stamps for title, leader and page number. Underlining includes the
+  dots and breaks at the spaces on either side.
+- [List markers](2026-08-03-flow-list-marker-decoration-design.md)
+  receive decoration independently of the body (`1gg0.15`).
+- Check the [TOC option limits](../notes/2026-12-18-authoring.md#a-tagged-contents-page-and-its-print-copy)
+  before relying on inherited block options (`z5v7`, `4e1s`).
 
 ## Testing
 

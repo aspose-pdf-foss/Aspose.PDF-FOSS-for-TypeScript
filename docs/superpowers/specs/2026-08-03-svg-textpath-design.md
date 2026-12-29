@@ -1,5 +1,9 @@
 # SVG textPath — text along a path
 
+> [Path lettering](../../../README.md#svg-lettering-and-markers) includes
+> `method="stretch"` (`1gg0.25`). Check visible outlines and the invisible
+> searchable text separately.
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.20` (epic `1gg0`). Deferred from `1gg0.8`.
 
 ## Problem

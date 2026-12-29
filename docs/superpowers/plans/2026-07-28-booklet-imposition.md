@@ -1,5 +1,9 @@
 # Booklet (saddle-stitch) imposition (`doc.Booklet`) Implementation Plan
 
+> [Check signature order](../notes/2026-12-19-proof-sheets-and-text.md#booklet-signatures)
+> on a reopened source (`1gg0.2`, `1gg0.6`). Include an embedded font,
+> a partly filled final signature and a check for positive cell dimensions.
+
 > The fixtures below use unrotated pages. For quarter turns, check
 > [cover placement](../notes/2026-12-19-proof-sheets-and-text.md#quarter-turns-on-printed-sheets)
 > against the corrected import transform (`eibe`). Default cell dimensions

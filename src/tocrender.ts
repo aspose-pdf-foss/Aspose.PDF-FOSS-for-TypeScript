@@ -24,8 +24,8 @@ export interface AddTOCResult {
   pages: Page[];
   /** Entries fully drawn, across all pages. */
   drawn: number;
-  /** y of the bottom of the last drawn row on the last page, excluding any
-   *  trailing rowGap; the box top when nothing was drawn. */
+  /** Bottom y of the last row, excluding trailing rowGap. An oversized
+   *  first row can put this below the box. Empty input returns the box top. */
   endY: number;
   /** Entries that did not fit — a slice of the caller's array, so the same
    *  objects can be passed straight back. Manual mode only; undefined when

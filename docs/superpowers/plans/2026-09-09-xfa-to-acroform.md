@@ -1,5 +1,9 @@
 # XFA read and flatten to AcroForm (`6t2v.3`) Implementation Plan
 
+> For `164g`, [compare projection and conversion](../../../README.md#compare-projected-and-converted-pages)
+> on the same bytes. Dynamic layouts can replace a placeholder with editable
+> pages. Hybrid reconciliation keeps the existing widgets.
+
 > **Current behaviour (1ygw.1, 1ygw.4, 1ygw.5).** Read-only projection and conversion share local prototype resolution and barcode painting on dynamic pages.
 > Compare [OPM 1644](../../../test/fixtures/xfa-dynamic/PROVENANCE.md#read-only-projection) with a
 > [barcode inherited from a prototype](../../../README.md#resolve-local-xfa-prototypes). A projected sheet can have ink without editable fields.

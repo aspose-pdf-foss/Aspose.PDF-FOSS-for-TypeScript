@@ -1,5 +1,9 @@
 # SVG CSS `<style>` selector support — design
 
+> [Stylesheets can set or cancel a clip](../../../README.md#fit-and-style-svg-artwork)
+> through the same cascade as paint (`1gg0.23`). Include a competing
+> presentation attribute and a winning `clip-path: none` in the check.
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.11` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-29. Deferred from `1gg0.3`; its value rose with
 `1gg0.8` (SVG text), because real-world SVG routinely sets `font-family` from a

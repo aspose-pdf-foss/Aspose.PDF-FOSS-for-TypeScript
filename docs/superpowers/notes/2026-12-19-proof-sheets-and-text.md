@@ -86,6 +86,33 @@ that the imported text survived.
 Compare both sheets [after optimization](2026-12-19-image-optimization.md#compare-framed-proof-sheets).
 The optimizer can preserve an already incorrect label.
 
+## Booklet signatures
+
+For `1gg0.2` and `1gg0.6`, run the [signature example](../../../README.md#print-a-booklet-in-signatures)
+on the [tagged source](2026-12-18-authoring.md#a-tagged-contents-page-and-its-print-copy).
+Reopen both files. On ten Letter pages with an 8 pt gutter and no margin,
+each output side measures 1,232 × 792 pt. Locate `Leaf` labels with
+`GetTextFragments()` and compare `quad[0]` with the midpoint at 616 pt.
+`GetText()` alone can put the right label first.
+
+- Left binding puts 8 and 1 on the outer front. Right binding reverses
+  each pair. With `creep: 1`, a label at source x = 36 appears at 36 and
+  656 pt in the outer cells, then 37 and 655 pt in the inner cells.
+- The final signature starts at zero creep. Check the blank left cell
+  opposite 9 and the blank right cell opposite 10. Full padding adds
+  two entirely blank sides. Check [the pure ordering model](../../../src/booklet.ts)
+  separately from [the saved document](../../../test/booklet.test.ts).
+- The two TOC links and the structure tree survive on the source.
+  The booklet contains page artwork with no link annotations or structure
+  tree. Use the reading copy to verify navigation.
+
+Repeat the [embedded label check](#check-embedded-labels) with `Booklet()`.
+On the live WOFF2 source `Café prices` extracted as `& D I « S U L F H V`.
+Saving and reopening before imposition restored the text (`drj0`).
+On a 100 × 100 pt sheet, a 50 pt margin produced a zero-scale placement.
+A 110 pt gutter alone put the right cell off the sheet (`xkmh`).
+Check both cell dimensions before calling `Booklet`.
+
 ## Quarter turns on printed sheets
 
 The [README example](../../../README.md#size-a-sheet-for-rotated-pages)

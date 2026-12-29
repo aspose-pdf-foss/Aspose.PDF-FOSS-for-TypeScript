@@ -1,5 +1,9 @@
 # SVG textPath Implementation Plan
 
+> [Path lettering](../../../README.md#svg-lettering-and-markers) includes
+> `method="stretch"` (`1gg0.25`). Check visible outlines and the invisible
+> searchable text separately.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Render `<textPath>` — text laid along a referenced or inline path — in `page.AddSVGObject`, covering all of SVG 2's textPath except `method="stretch"`.

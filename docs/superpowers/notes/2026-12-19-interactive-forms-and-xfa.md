@@ -16,6 +16,82 @@ For [hybrid forms](2026-12-19-form-removal-and-flattening.md#hybrid-form-compari
 compare the AcroForm and XFA values separately. Whole-form flattening
 drops the XFA entry along with the rest of the AcroForm.
 
+## Dynamic layout and conversion
+
+For epic `164g`, run [`inspectXfaLayout`](../../../README.md#compare-projected-and-converted-pages)
+on fresh input bytes with the default conversion options. Keep the report
+from the conversion and count fields again after reopening. The original
+dynamic forms below have one PDF placeholder each. The two derived cases
+use [`deriveVariant`](../../../test/helpers/xfa-dynamic.ts) on OPM 1644.
+
+| Dynamic input | Projected, created and painted pages each | Positioned | Bare | Saved fields |
+|---|---:|---:|---:|---:|
+| [OPM 1644](../../../test/fixtures/xfa-dynamic/opm1644.pdf) | 2 | 61 | 0 | 61 |
+| `header` | 2 | 61 | 0 | 61 |
+| `pages` | 4 | 85 | 0 | 85 |
+| [DD 2875](../../../test/fixtures/xfa-dynamic/dod-dd2875.pdf) | 3 | 79 | 0 | 79 |
+| [DD 1494](../../../test/fixtures/xfa-dynamic/dod-dd1494.pdf) | 14 | 311 | 86 | 397 |
+
+All five saved files passed `qpdf --check`. Each report had `xfaRemoved: true`,
+`dataOnly: false` and a page replacement warning. Inspect `skipped` by
+`what` and `name`. The [packet decoder](../../../src/xfapacket.ts) can report
+the opening and closing XDP wrapper fragments separately because neither
+is a complete XML element. Check the template and datasets independently.
+The [chrome tests](../../../test/xfa-chrome-oracle.test.ts) compare text,
+button captions and borders. `chromePages` alone says nothing about a
+particular caption.
+
+### Repetition, page masters and field names
+
+- For `164g.1`, `164g.5` and `bkdi`, compare [IRS 1040](../../../test/xfa-flow-oracle.test.ts)
+  with DD 2875. The IRS form has 159 positioned and 40 flowed source
+  fields. On the intact hybrid all 199 reconcile. To test placement from
+  the template, the tests remove existing fields on a separate copy.
+  DD 2875 exercises wrapping after a line of mixed heights.
+- For `164g.2`, `164g.3`, `164g.6` and `164g.7`, use the [three OPM variants](../../../test/fixtures/xfa-dynamic/PROVENANCE.md#the-three-variants).
+  Without a text measurer the [geometry comparison](../../../test/xfa-dynamic-oracle.test.ts)
+  covers 42, 42 and 52 boxes. The public converter measures growable
+  content too. In `pages`, follow `OF1644[0].Page2[i].SectionIV[0].Row3[0].FieldQ1FinInst[0]`
+  for indices 0 through 2. Pages 2 through 4 retain `Bank 1` through `Bank 3`.
+- For `164g.4`, `164g.8`, `164g.10` and `164g.24`, compare [master and body geometry](../../../test/xfa-master-oracle.test.ts).
+  DD 1494 has 301 body fields in the pdf.js comparison. The conversion
+  table counts all reported fields. DD 2952 uses three different page
+  areas. DD 350 repeats the same master on four pages. Use the
+  [hybrid tests](../../../test/xfa-real.test.ts) for template geometry.
+  Direct conversion of DD 350, DD 1155, DD 3183 and DD 3207 raises
+  `UnsupportedFeatureError` because of signature fields.
+- For `164g.33`, `164g.37` and `164g.39`, count named draws when resolving
+  occurrence indices. Keep unnamed radio members. Compare button export
+  values in [`/Opt`](../../../test/form-button-opt.test.ts) with the indexed
+  appearance states and read the selected value back through `doc.Form`.
+
+### Pagination and measurement checks
+
+Use the [Reader captures](../../../test/fixtures/xfa-adobe/PROVENANCE.md)
+for the behaviours below. The repository holds 184 numbered `t` PDFs,
+15 qualified `q` PDFs and 10 nested `n` PDFs. Some captures record cases
+outside the automated comparisons. The [pdf.js fixtures](../../../test/fixtures/xfa-dynamic/PROVENANCE.md)
+and [Designer widgets](../../../test/fixtures/xfa/PROVENANCE.md) provide
+separate evidence. Agreement on one producer cannot establish general
+XFA conformance.
+
+| Issues | Compare |
+|---|---|
+| `164g.9`, `164g.22` | [Simplex and duplex page selection](../../../test/xfa-adobe-qualified-oracle.test.ts), [nested and relevant sibling sets](../../../test/xfapage-nested.test.ts). Check the chosen area on each page. |
+| `164g.11`, `164g.19`, `164g.20`, `164g.21` | [Positioned splits](../../../test/xfa-adobe-oracle.test.ts) with `keep intact="none"`, margins and a position inside a split top-to-bottom chain. A default positioned child can overflow an empty area. |
+| `164g.12`, `164g.25` | Check horizontal items at the cut, including a splittable subform, and whole table rows with the original column widths. Each fragment keeps both margins. |
+| `164g.13`, `164g.26`, `164g.27` | [Field fragments](../../../test/xfaconvert-split-field.test.ts) inside a chain and [directly in a content area](../../../test/xfapage.test.ts). Compare insets, captions, line bottoms, first-piece orphans and remaining widows across the whole value. Non-text controls move whole. |
+| `164g.14`, `164g.28` | [Keep rules](../../../test/xfapage-keep.test.ts) for adjacent siblings. Test a following split field whose first piece fits and a pair too tall for an empty area. |
+| `164g.15`, `164g.16`, `164g.29`, `164g.31` | [Leaders and trailers](../../../test/xfa-leaders.test.ts) at a break, after a trailing break and on overflow. A bookend belongs to one instance, even when it splits. |
+| `164g.30` | [Overflow targets](../../../test/xfa-adobe-target-oracle.test.ts) naming another content area. Compare page coordinates when the area changes without a new page. |
+| `164g.17`, `164g.18`, `164g.23`, `164g.32` | [Text measurement](../../../test/xfatext.test.ts) with preserved spaceruns, U+2028 line breaks and U+2029 paragraph breaks. Compare line heights using the font size and any stated line height. |
+| `164g.34`, `164g.35`, `164g.36`, `164g.38` | [Real form rectangles](../../../test/xfa-real.test.ts) for left captions, millipoint rounding and captions without a reserve. Compare DD 3019's six known 0.001 pt offsets separately from seven fields lacking a measurable caption. |
+
+```sh
+npm test -- test/xfa-dynamic-oracle.test.ts test/xfa-master-oracle.test.ts test/xfa-chrome-oracle.test.ts test/xfa-flow-oracle.test.ts test/xfa-real.test.ts
+npm test -- test/xfa-adobe test/xfapage test/xfaconvert test/xfatext test/form-button-opt.test.ts
+```
+
 ## D1 · Read a dynamic layout
 
 Run the [projection example](../../../README.md#read-dynamic-xfa-pages)

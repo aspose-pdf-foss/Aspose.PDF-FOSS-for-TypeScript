@@ -1,5 +1,9 @@
 # SVG-object embedding (`page.AddSVGObject`) — design
 
+> For the completed `1gg0` scope, see the [import reference](../../../README.md#fit-and-style-svg-artwork)
+> and [SVG feature checks](../notes/2026-12-18-authoring.md#svg-import-coverage).
+> The first implementation below predates text, images, paint servers and filters.
+
 > [Check two placements of the same SVG](../notes/2026-12-18-authoring.md#check-two-placements-of-one-svg).
 > The shared artwork can be decorative on one page and meaningful on another.
 

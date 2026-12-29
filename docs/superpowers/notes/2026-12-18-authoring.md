@@ -622,6 +622,50 @@ The first placement has a `Figure` with alt text “Review copy”. The second
 is an artifact at half opacity. Accessing `badge.page` after placement must
 throw. Create a second template to test a different drawing.
 
+## A tagged contents page and its print copy
+
+For `1gg0`, start with the [ten-page reading copy](../../../README.md#continue-a-tagged-table-of-contents).
+Before saving, add [chart.svg](../../../test/fixtures/svg-input/chart.svg)
+to page 3 at `[36, 430, 240, 160]` with `fit: 'meet'`. Both `skipped` and
+`rasterized` were empty. Save, reopen and check the following.
+
+| Issues | Check | Evidence |
+|---|---|---|
+| `1gg0.1`, `1gg0.14` | Each 16 pt box holds one 14 pt row. Both calls return `drawn: 1` and `endY: 682`. The second has no remainder. Check `behind` against pre-existing content in the stream. | [Layout](../../../test/toc.test.ts), [order](../../../test/toc-inherited-options.test.ts) |
+| `1gg0.5`, `1gg0.16` | Under the root TOC, the first TOCI has a Reference and a nested TOC. Follow the latter to the second TOCI. Each page has one link. Check targets 3 and 4 and the leader's artifact marking. | [Structure and continuation](../../../test/tocstruct.test.ts) |
+| `1gg0.4`, `1gg0.15` | Check separate rules under title, dots and number. For a list, compare the marker and body backgrounds and an item override. | [TOC decoration](../../../test/toc-decoration.test.ts), [list decoration](../../../test/flow-decoration.test.ts) |
+| `1gg0.2`, `1gg0.6` | Pass the saved source to `printBooklet`. Check the first signature, short final signature and full padding separately. | [Sheet order and placement](2026-12-19-proof-sheets-and-text.md#booklet-signatures) |
+
+Two [TOC options](../../../src/toc.ts) checks explain why a successful
+save alone cannot verify a title.
+
+- Use `Ω` with the default Helvetica and Liberation Sans as a fallback.
+  `AddTextBlock` retains the letter. `AddTOC` drops it. Without a fallback,
+  `onUndrawable` reports it for the block only (`z5v7`). Select a covering
+  font directly on the row.
+- With a 65 pt box, 10 pt Helvetica, `leading: 12` and `leader: 'none'`,
+  `ABCDEFGHIJKLMNOPQRST` runs into the label even with `breakAnywhere: true`.
+  `rotate: 30` also leaves the row horizontal (`4e1s`). Check
+  `rowBlockOptions`, `rowMeasure` and `rowStampOptions` together.
+
+## SVG import coverage
+
+Run `npm test -- test/svg`. The [input fixtures](../../../test/fixtures/svg-input/PROVENANCE.md)
+pair readable and optimized SVG and supply independent images for a chart
+and an icon. Compare the reopened page with its reference alongside the
+import report. The [showcase cover](../../../examples/feature-showcase/cover.ts)
+uses direct placement. For several pages, [reuse a template](#reusing-svg-artwork).
+
+| Issues | What to compare |
+|---|---|
+| `1gg0.3`, `1gg0.13` | [Viewport fitting](../../../test/svg-embed.test.ts) and [input pixels](../../../test/svg-input-fixtures.test.ts) for paths, transforms and arcs. |
+| `1gg0.7`, `1gg0.17`, `1gg0.18`, `1gg0.19` | [Gradient stops, varying opacity and radial repeats](../../../test/svg-gradient-render.test.ts) versus [pattern tiles](../../../test/svg-pattern-render.test.ts). Inspect the soft mask as well as the colour shading. |
+| `1gg0.8`, `1gg0.20`, `1gg0.24`, `1gg0.25` | Check [text and span metrics](../../../test/svg-text.test.ts), [path alignment](../../../test/svg-textpath-render.test.ts) and [stretched outlines](../../../test/svg-textstretch.test.ts). Compare text extraction with painted contours. |
+| `1gg0.9`, `1gg0.21`, `1gg0.22` | Test [image resolution](../../../test/svg-image.test.ts) with supplied bytes and a declined href. Inspect [nested SVG](../../../test/svg-embed-image.test.ts) with its own viewport and IDs. |
+| `1gg0.10`, `1gg0.10.1`, `1gg0.10.2`, `1gg0.12` | Compare [mask coverage](../../../test/svg-mask-render.test.ts), [marker direction](../../../test/svg-marker-render.test.ts) and [opacity over overlapping children](../../../test/svg-opacity-render.test.ts). |
+| `1gg0.10.3` through `1gg0.10.7` | Compare [filter images](#svg-filter-resolution), [vector cases](../../../test/svg-filter-fast.test.ts), [paint inputs](../../../test/svg-filter-paint.test.ts) and [nested filters](../../../test/svg-filter-render.test.ts). Check whether text remains searchable. |
+| `1gg0.11`, `1gg0.23` | Apply and [cancel a clip](../../../test/svg-draw.test.ts) through the [CSS cascade](../../../test/svg-css.test.ts). Check transformed clips against the [reference renders](../../../test/svg-golden.test.ts). |
+
 ## Reusing SVG artwork
 
 Issue `4p2w` closed without adding an SVG-specific handle. Each

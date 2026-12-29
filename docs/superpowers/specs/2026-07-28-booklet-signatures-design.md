@@ -1,5 +1,9 @@
 # Booklet: `sheetsPerSignature` (multi-signature imposition) — design
 
+> [Check signature order](../notes/2026-12-19-proof-sheets-and-text.md#booklet-signatures)
+> on a reopened source (`1gg0.2`, `1gg0.6`). Include an embedded font,
+> a partly filled final signature and a check for positive cell dimensions.
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.6` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-28. Deferred from `1gg0.2`; see
 `2026-07-28-booklet-imposition-design.md`, whose "Follow-up" section filed it.

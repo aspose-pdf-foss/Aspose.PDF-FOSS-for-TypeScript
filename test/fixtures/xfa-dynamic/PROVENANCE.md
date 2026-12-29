@@ -22,6 +22,14 @@ for the provider information heading and the second for the signature
 label. The original page, packet references and saved bytes must remain
 unchanged. The separate pdf.js comparisons below check layout geometry.
 
+## Conversion counts
+
+The [saved conversion checks](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion)
+use the public converter, which can measure text. Compare the 61, 61 and
+85 positioned fields in the three OPM variants with the 42, 42 and 52
+boxes in the narrower page comparison without a measurer. For DD 1494,
+separate the body geometry comparison from the total field count.
+
 ## The form
 
 - **Source:** <https://www.opm.gov/forms/pdf_fill/opm1644.pdf>, fetched
@@ -109,8 +117,9 @@ template and datasets text pdf.js was fed, which the suite reproduces.
   positioned parent; p. 276 makes it a floor everywhere), so every row below
   `Q1` sits exactly `minH − 14.05pt` lower here, and the test asserts that
   difference rather than tolerating it. pdf.js measured `Q1` at exactly the
-  hhea extent of 10pt Arial plus its insets, which is the reading `xfatext.ts`
-  takes of p. 61.
+  hhea extent of 10pt Arial plus its insets. The library now follows
+  [Reader's line height probes](../xfa-adobe/PROVENANCE.md#line-height-probes-164g32)
+  and measures from the font size (`164g.32`).
 - **It also overruled the plan for `164g.7` once:** `Table2SecII`, a nested
   table, is 0.003pt wider than its cell by mm rounding, and the plan refused
   every flowed container narrowed to its column. Only a one-line `lr-tb` refuses
@@ -179,7 +188,7 @@ each page instantiating it), within 0.05pt.
 numbered from `[0]` on EVERY page -- the copy on page 3 is `start[0]`, not
 `start[2]` -- so the test matches by page area and path with no normalization.
 
-**What it does NOT compare:** the BODY. Until `bkdi` our engine refused it
+**Body coverage differs by file.** Until `bkdi` our engine refused DD 2875
 ("wraps after a line of mixed heights"). Since then DD 2875 converts end to end
 on pdf.js's 3 pages, but its body positions are compared with nothing. Since
 `164g.8` DD 1494's body IS compared: `master-goldens.json` keeps its body nodes

@@ -23,7 +23,7 @@ fixtures are bytes we did not produce.
 
 | File | Producer | Version | Exists for |
 |---|---|---|---|
-| `showcase.svg` | this repository (hand-authored) | — | The readable half of the pair: every feature the 1gg0 epic shipped, one command per idea, explicit separators, no shorthand. |
+| `showcase.svg` | this repository (hand-authored) | — | Readable source for the optimization comparison. See [feature-specific checks](../../../docs/superpowers/notes/2026-12-18-authoring.md#svg-import-coverage) for the full `1gg0` scope. |
 | `showcase.min.svg` | svgo | 4.0.2 | The compact half. Same drawing, spelled the way real-world SVG is spelled. |
 | `icon.svg` | bootstrap-icons (`arrow-through-heart-fill.svg`) | 1.13.1 | Genuine design-tool output, vendored verbatim: `fill-rule="evenodd"`, `zM` subpath continuation, arcs in both cases, `.5.5` omitted separators. |
 | `icon.png` | @resvg/resvg-js | 2.6.2 | Independent-engine golden for `icon.svg`. |

@@ -1,5 +1,10 @@
 # XFA fixed-size flow layout (164g.1)
 
+> This records the first fixed-size flow implementation (`164g.1`).
+> The [current layout checks](../notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion)
+> include growable fields, mixed-height wrapping, repetition and pagination.
+> Compare template-only placement with reconciliation on an intact hybrid.
+
 ## Goal
 
 `ConvertXfaToAcroForm` places a field only when every container between it and

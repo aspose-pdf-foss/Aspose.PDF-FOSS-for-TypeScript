@@ -1,5 +1,8 @@
 # SVG gradients (`linearGradient` / `radialGradient` → PDF shadings) — design
 
+> The [current paint reference](../../../README.md#svg-gradients-patterns-and-transparency)
+> includes varying stop alpha and radial `reflect` and `repeat` (`1gg0.17`, `1gg0.18`).
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.7` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-28.
 

@@ -1,5 +1,9 @@
 # SVG `<image>` embedding Implementation Plan
 
+> For `1gg0.21` and `1gg0.22`, [image resolution](../../../README.md#embedded-images-and-nested-svg-documents)
+> accepts a caller-supplied lookup. SVG payloads have their own viewport,
+> stylesheet and ID scope. Check the outer import report for losses.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `page.AddSVGObject` embeds an `<image>` whose `href` is a `data:` URI carrying a PNG or JPEG, instead of reporting `image` in `skipped`.

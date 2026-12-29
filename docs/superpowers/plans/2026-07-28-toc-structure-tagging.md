@@ -1,5 +1,9 @@
 # TOC structure tagging (`/TOC` + `/TOCI`) Implementation Plan
 
+> [Continue a tagged TOC](../../../README.md#continue-a-tagged-table-of-contents)
+> by passing the previous `struct` as `structParent`. The tagger resumes
+> the nested level across reserved pages (`1gg0.16`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give `page.AddTOC` an opt-in `tagged` mode that emits `/TOC` → `/TOCI` → `/Reference` → `/Link` logical structure, with the dot leader marked as an artifact and `entry.level` mapped onto nested `/TOC` elements.

@@ -17,10 +17,12 @@ No new rendering primitives. Each source page is imported once as a shared Form
 XObject and placed through `placeFitted` (compose.ts) — the same call `NUp` uses.
 This is an imposition layer over existing composition machinery.
 
-Out of scope, deliberately:
+The initial design covered one fold. [Multiple signatures](2026-07-28-booklet-signatures-design.md)
+shipped in `1gg0.6`. The [saved example](../../../README.md#print-a-booklet-in-signatures)
+shows the order of the last partial signature, blank sides and creep reset.
 
-- **Multiple signatures.** One signature only: every sheet nests in a single
-  fold. `sheetsPerSignature` is filed as a follow-up issue.
+The following features remain outside this model.
+
 - **Trim/bleed marks, fold marks, colour bars.** Bindery furniture, not
   imposition.
 - **Mixed page sizes as a first-class feature.** Cell size derives from the first

@@ -1,5 +1,9 @@
 # SVG `<image>` embedding — design
 
+> For `1gg0.21` and `1gg0.22`, [image resolution](../../../README.md#embedded-images-and-nested-svg-documents)
+> accepts a caller-supplied lookup. SVG payloads have their own viewport,
+> stylesheet and ID scope. Check the outer import report for losses.
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.9` (epic `1gg0`, page-furniture &
 text-authoring parity gaps). Date: 2026-07-30. Deferred from `1gg0.3`.
 

@@ -3,7 +3,12 @@
 **Producer:** Adobe Acrobat Reader 26.1.21691.0 (Acrobat DC in Reader mode,
 Protected Mode on), Windows 11, 2026-10-14.
 
-**What they are:** 24 dynamic XFA forms built by our own
+The [pagination and measurement guide](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#pagination-and-measurement-checks)
+maps the full set of 209 PDFs to the layout tests. The first 24 cover
+positioned subforms. Later sections record additional probes and which
+initial limits they supersede.
+
+**Initial series:** 24 dynamic XFA forms built by our own
 `scripts/gen-xfa-adobe-probes.ts` and laid out by ADOBE. The template bodies
 are `tN.xml`; `tN.pdf` are the exact bytes Reader rendered (t1 and t2 were
 early runs Reader drew blank -- no `config` packet -- and are not vendored).
@@ -166,9 +171,11 @@ a draw does not.
 
 **Captures are uncropped** whole Reader windows, as for t27-t39.
 
-**Ceiling:** one producer, one version, hand transcription. Not covered:
-captions, insets, `vAlign`, `lineHeight`, orphans/widows, non-text fields and
-mixed sizes (164g.26), and how Reader draws a split field's text.
+**Scope of t40–t54.** One producer, one version, hand transcription.
+See the [later field probes](#field-shape-split-probes-164g26) for
+captions, insets, `vAlign`, `lineHeight`, orphans, widows, non-text
+fields and mixed sizes. The captures measure geometry separately
+from how Reader draws the text inside each fragment.
 
 | File | SHA-256 |
 |---|---|

@@ -81,7 +81,8 @@ export interface XfaFieldResult {
   name: string;
   type: FieldType;
   route: 'positioned' | 'bare' | 'reconciled';
-  /** 1-based, positioned fields only. */
+  /** 1-based, positioned fields only. A split field can have widgets
+   *  on more than one page while retaining a single field result. */
   page?: number;
 }
 
@@ -102,12 +103,14 @@ export interface XfaConvertReport {
   /** AcroForm field outcomes. Linear XFA barcodes paint directly on
    * dynamic pages, so a barcode-only body can leave this array empty. */
   fields: XfaFieldResult[];
-  /** What did not convert, and why. The first place to look when a converted
-   *  document is missing a field or renders nothing. */
+  /** Inspect what, name and reason together. A field can be reported here
+   *  and kept as a bare field. In a packet array, opening and closing XDP
+   *  fragments can each produce a packet diagnostic. */
   skipped: XfaSkipped[];
-  /** Non-conforming template values corrected rather than refused -- today a
-   *  `min*` greater than its `max*`, swapped as XFA 3.3 p. 277 directs. */
+  /** Template corrections, layout warnings and notice of page replacement. */
   warnings: string[];
+  /** Whether conversion removed /XFA and cleared /NeedsRendering.
+   *  Reconciliation alone keeps the original packets. */
   xfaRemoved: boolean;
   /** Fields were reported without a newly positioned field or painted body.
    *  Reconciled fields may already have visible widgets on hybrid pages.

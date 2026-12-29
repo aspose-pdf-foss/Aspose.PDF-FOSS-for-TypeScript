@@ -3366,6 +3366,9 @@ export class Document {
    *  The returned {@link XfaConvertReport} names what did not convert, and is
    *  the first place to look when a converted document is missing a field or
    *  renders nothing. `report.pagesCreated` counts newly laid-out pages.
+   *  Inspect each field's route. A dynamic layout can contain both
+   *  positioned and bare fields. On a hybrid, existing widgets can be
+   *  visible even when dataOnly is true and pagesCreated is zero.
    *
    *  The planner resolves local prototype references before binding data.
    *  Linear barcodes paint on new dynamic pages without creating widgets.
@@ -6537,8 +6540,10 @@ export class Document {
    *  first unrotated CropBox determines the default cell size. For an RTL
    *  book, `binding: 'right'` swaps the cells without reflecting the artwork.
    *  `creep` compensates for the fore-edge push-out of nested sheets by
-   *  shifting inner sheets' content toward the spine. Throws RangeError when the
-   *  document has no pages. */
+   *  shifting inner sheets' content toward the spine. Each signature restarts
+   *  creep at zero. Annotations, widgets and reading structure stay on the
+   *  source. For newly embedded fonts, save and reopen the source first.
+   *  Throws RangeError when the document has no pages. */
   Booklet(opts: BookletOptions = {}): Document {
     const binding = opts.binding ?? 'left';
     if (binding !== 'left' && binding !== 'right')

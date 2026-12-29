@@ -31,15 +31,13 @@ export interface TOCEntry {
     'font' | 'fontSize' | 'color' | 'underline' | 'strikethrough' | 'background'>;
 }
 
-/** Options for {@link Page.AddTOC}. Inherits every option of
- *  {@link TextBlockOptions} — font, fontSize, color, opacity, leading, the
- *  decoration options, the shaping passthrough and `behind` — minus the ones a
- *  TOC row controls itself: `align` (the title column is left-aligned and the
- *  label column right-aligned), `valign` (rows stack from the box top), `tag`
- *  (`tagged` owns the marked content) and the internal `artifact` (a TOC marks
- *  its own dot leader as one, and a caller-supplied artifact would collide with
- *  `tagged` in stamp.ts's validateMarking only after earlier rows were painted,
- *  breaking the draws-nothing-on-rejection guarantee).
+/** Options for {@link Page.AddTOC}. Rows use font, fontSize, color, opacity,
+ *  leading, decoration, shaping and `behind` from {@link TextBlockOptions}.
+ *  The inherited type also accepts options the renderer currently ignores,
+ *  including fallbackFonts, onUndrawable, breakAnywhere and rotate. Select
+ *  a font covering both columns and check long words against the label.
+ *  A TOC owns column alignment, top-down stacking and marked content.
+ *  The dot leader is an artifact when tagging is enabled.
  *
  *  Note: a row is drawn as three separate stamps (title, dot leader, page
  *  number), and each is decorated on its own. An `underline` therefore runs

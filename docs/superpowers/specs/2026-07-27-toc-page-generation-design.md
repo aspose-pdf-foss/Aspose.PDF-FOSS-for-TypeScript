@@ -1,5 +1,9 @@
 # TOC page generation (`page.AddTOC`) — design
 
+> The [current TOC options](../../../README.md#generate-a-table-of-contents)
+> include tagging and `behind`. Check the [inherited options](../notes/2026-12-18-authoring.md#a-tagged-contents-page-and-its-print-copy)
+> before using the original block type as a guide (`1gg0.14`).
+
 Issue: `aspose-pdf-foss-for-ts-1gg0.1` (epic `1gg0`, page-furniture & text-authoring
 parity gaps). Date: 2026-07-27.
 
@@ -23,8 +27,9 @@ Out of scope, deliberately:
 
 - A custom leader character. `leader` is `'dots' | 'none'`.
 - A per-level style table. Per-entry `style` covers "bold level 1".
-- `/TOC` + `/TOCI` structure tagging. That belongs to structwrite.ts, not here;
-  filed as a follow-up issue.
+- The [tagger](2026-07-28-toc-structure-tagging-design.md) added `/TOC` and
+  `/TOCI` after the initial release. The [manual continuation example](../../../README.md#continue-a-tagged-table-of-contents)
+  also shows how to preserve depth (`1gg0.5` and `1gg0.16`).
 - RTL mirroring of the row (title right, number left). Shaping options pass
   through to the title text, but the row's column geometry stays LTR.
 

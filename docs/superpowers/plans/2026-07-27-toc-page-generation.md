@@ -1,5 +1,9 @@
 # TOC page generation (`page.AddTOC`) Implementation Plan
 
+> The [current TOC options](../../../README.md#generate-a-table-of-contents)
+> include tagging and `behind`. Check the [inherited options](../notes/2026-12-18-authoring.md#a-tagged-contents-page-and-its-print-copy)
+> before using the original block type as a guide (`1gg0.14`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `page.AddTOC(entries, rect, opts)` renders a table of contents — wrapped

@@ -1306,7 +1306,8 @@ git commit -m "feat(table): underline/strikethrough/textBackground in the cell s
 - Consumes: `Decoration`, `Background` (`src/textdecor.ts`); `TOCOptions` already inherits the three option names through `Omit<TextBlockOptions, 'align' | 'valign' | 'tag'>`, so **no** declaration change is needed on `TOCOptions` itself — only on the per-entry `style` Pick and on `RowStyle`.
 - Produces: `RowStyle` gains `underline?: Decoration; strikethrough?: Decoration; background?: Background`.
 
-Known and accepted: a TOC row is drawn as three separate stamps (title, dot leader, page number), so an underline follows the two text runs and skips the leader between them. Document it; do not add a row-spanning code path.
+Check the three separate TOC stamps. Underlines follow the title, dot
+leader and page number, with a gap on each side of the dots.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1664,9 +1665,9 @@ page.AddText('WATERMARK', 200, 400, { behind: true, opacity: 0.2 });
 
 Mention in the same section that cell styles spell the text fill `textBackground`, because `background` there is the cell box. Add to Limitations:
 
-- A TOC row is stamped as title + leader + number, so its underline skips the dot leader.
-- `flow.AddList` decorates the item body; the marker is a separate stamp and is left undecorated.
-- `behind` is offered on `AddText` / `AddTextBlock` only. Watermarks use `mode: 'underlay'`; flow, table and TOC content is laid into a container where sinking one element has no meaning.
+- [TOC decoration](../../../README.md#text-decoration) covers title, dots and number independently.
+- `flow.AddList` decorates both the body and marker (`1gg0.15`).
+- `behind` applies to `AddText`, `AddTextBlock` and `AddTOC` (`1gg0.14`). Watermarks use `mode: 'underlay'`.
 
 - [ ] **Step 5: Run the full gate**
 

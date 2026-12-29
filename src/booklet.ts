@@ -11,7 +11,8 @@ export interface BookletOptions {
   /** Sheet size in points. Defaults to [2*W + 2*margin + gutter, H + 2*margin]
    *  using the first page's unrotated CropBox. Each page is rotated before
    *  fitting. Two 100 × 70 pages rotated 90° fit a 140 × 100 sheet at
-   *  original scale with zero margins, gutter and creep. */
+   *  original scale with zero margins, gutter and creep. Allow more than
+   *  2 * margin + gutter in width and more than 2 * margin in height. */
   pageSize?: [number, number];
   /** Outer margin in points around both cells. Default 0. */
   margin?: number;
@@ -24,9 +25,8 @@ export interface BookletOptions {
    *  signature — folding 40 nested sheets is not physical, so a long book is
    *  bound as several signatures, each folded and stapled separately. */
   sheetsPerSignature?: number;
-  /** Pad the book so every signature holds exactly `sheetsPerSignature` sheets.
-   *  Default false: the last signature is short, as a real bindery would run it.
-   *  Requires `sheetsPerSignature`. */
+  /** Fill the last signature with blank pages. Omit for a short last
+   *  signature. Either explicit boolean requires `sheetsPerSignature`. */
   padSignatures?: boolean;
 }
 

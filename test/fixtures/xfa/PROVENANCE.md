@@ -446,11 +446,15 @@ current file would have pinned nothing.
   test compares them widget by widget, through `/Opt`. Filed as a representation
   choice, not a defect.
 
-Converted from the template alone, all 69 non-signature names of DD 3183 and
-all 1,065 of DD 3019 are Adobe's. All 69 of DD 3183's fields land on Adobe's
-page and rects. 951 of DD 3019's 959 placed fields do. The other 8 are a
-geometry defect that predates this fix (`164g.36`). Its remaining 106 fields
-are refused by name: growable check buttons, and an unregistered Myriad Pro.
+The [template comparison](../../xfa-real.test.ts) strips the AcroForm
+fields from a copy. All 69 non-signature names of DD 3183 and all 1,065
+of DD 3019 match Adobe's. The test places 69 and 952 fields respectively.
+For DD 3019, the DPL checkbox now respects its left caption (`164g.34`).
+Seven LFT fields previously placed 8 pt too high now lack geometry because
+the caption needs Myriad Pro and the test cannot resolve it (`164g.36`).
+Of the 952 placements, six have a 0.001 pt offset (`164g.38`).
+On the [intact hybrid](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#repetition-page-masters-and-field-names)
+all 1,065 existing fields reconcile.
 
 **Measured:** dropping the draw's index reddens 4 cases here and 3 builder
 cases. Dropping the unnamed member reddens 2 here and 1 builder case. The name

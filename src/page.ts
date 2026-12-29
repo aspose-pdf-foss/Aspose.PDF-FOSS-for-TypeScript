@@ -1332,7 +1332,10 @@ export class Page {
    *  borderless GoTo link over each row. A too-long TOC is drawn down to the box
    *  bottom and the undrawn entries come back as `result.remainder` (re-draw with
    *  a fresh `AddTOC`); pass `{ autoPaginate: true }` to append pages
-   *  automatically. Existing content is preserved — on top of the TOC with
+   *  at the end of the document. An oversized first row extends below
+   *  the box. To continue on a reserved page, pass the previous remainder
+   *  and, for tagged rows, reuse its struct as structParent.
+   *  Existing content is preserved — on top of the TOC with
    *  `{ behind: true }`, under it otherwise. */
   AddTOC(
     entries: TOCEntry[], rect: [number, number, number, number], opts?: TOCOptions,

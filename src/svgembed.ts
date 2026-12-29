@@ -41,11 +41,11 @@ export interface AddSVGOptions {
    *  at 1:1 placement). Later template placements reuse the same pixels. */
   filterScale?: number;
   /** Supply the bytes for an `<image>` or `<feImage>` href this library cannot
-   *  decode itself — a relative path, an `http:` URL, or a `data:` payload whose
-   *  bytes are not PNG or JPEG. Return `undefined` to decline, which reports the
-   *  element in `skipped` exactly as without the option. Synchronous by design:
-   *  the library performs no I/O, so fetch before the call and resolve out of a
-   *  map. A throw propagates — it is a bug in the caller, not a missing image. */
+   *  decode itself. Both accept PNG and JPEG. An `<image>` can also contain
+   *  nested SVG. Return `undefined` to decline. For an external `<feImage>`
+   *  a declined lookup reports `filter` in `skipped`, while omitting the
+   *  resolver reports `feImage`. Resolve synchronously from preloaded
+   *  bytes. Exceptions propagate. */
   resolveImage?: (href: string) => Uint8Array | undefined;
   /** Tag the drawing into the logical structure tree (marked content). */
   tag?: StructElement;

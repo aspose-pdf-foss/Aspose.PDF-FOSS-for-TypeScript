@@ -467,9 +467,9 @@ flowchart TD
 - **[Image insertion](#insert-images)** accepts JPEG, PNG, BMP and TIFF.
   Select a TIFF frame with `page`, keep indexed palettes and use supported
   alpha channels as soft masks. JPEGs retain their compressed bytes.
-- **[SVG embedding](#reuse-an-svg-on-several-pages)** — `page.AddSVGObject(data, [x, y, w, h], opts?)` parses an SVG asset and draws it as a Form XObject fitted to the rectangle, honouring the file's own `viewBox`/`preserveAspectRatio` (override with `opts.fit`: `'meet'`/`'slice'`/`'fill'`) and always clipping to the rect. Covers paths (all commands including arcs), `rect`/`circle`/`ellipse`/`line`/`polyline`/`polygon`, `g`/`defs`/`use`, `clipPath`, `transform` lists, and solid paint (`fill`, `stroke`, widths, caps, joins, dashes, `fill-rule`, opacities) from presentation attributes and inline `style=`. **Gradients** — `linearGradient` and `radialGradient` on a fill or a stroke — become PDF shading patterns: stops (`offset`, `stop-color`, `stop-opacity`, including hard colour edges), `gradientUnits` (`objectBoundingBox` and `userSpaceOnUse`), `gradientTransform`, `spreadMethod` (`pad`, `reflect` and `repeat`, on linear and radial gradients alike), and `href`/`xlink:href` reuse between gradient elements. A **per-stop varying `stop-opacity`** is exact too, rendered through a luminosity `/SMask` — a grayscale twin of the shading inside a transparency group — while a uniform one folds into the constant alpha. Where a shape's fill and stroke need *different* masks the two are painted as separate operations, which is exact; inside a `<text>` element, where that split is not available, the mask is dropped and the gradient named in `result.skipped`. **Text** — `text` and `tspan`, including mixed content and `<text>` reached through `<use>` — renders too: `font-family` (a CSS list, generics included), `font-weight`/`font-style`/`font-size`, per-character `x`/`y`/`dx`/`dy`/`rotate` lists, `text-anchor` (per anchored chunk), `dominant-baseline`, `letter-spacing`/`word-spacing`, `textLength` with both `lengthAdjust` modes, `text-decoration`, gradient fills, and SVG's whitespace collapsing (`xml:space="preserve"` opts out). Two text limitations, both about fonts an SVG cannot carry: a **`font-family` outside the 12 Latin Standard-14 faces is silently substituted** with the nearest of them (serif → Times, monospace → Courier, otherwise Helvetica) and is *not* named in `skipped` — pass `opts.font` with a `doc.AddFont()` handle to supply the real face — while characters the resolved face cannot encode (anything outside WinAnsi, absent such a handle) are dropped and *do* name `text` in `skipped`, since ink that should exist does not. **Masks** — `<mask>` on a shape or a group, through a PDF soft mask, and exact: SVG's mask value is luminance × alpha, and a luminosity group composited over black scales colour by alpha, so the two definitions coincide. `maskUnits` and `maskContentUnits` (both unit systems), the `-10%`/`120%` default region, nested masks, and `mask-type: alpha` (a `/S /Alpha` soft mask) are all handled. A mask whose region has no area, or whose target is missing, draws the element unmasked and names it in `result.skipped`. **Markers** — `marker-start`, `marker-mid`, `marker-end` and the `marker` shorthand on `path`, `line`, `polyline` and `polygon`, drawn as a shared Form XObject placed at each vertex. `markerWidth`/`markerHeight`, `refX`/`refY` (in viewBox coordinates), `markerUnits` (`strokeWidth` and `userSpaceOnUse`), the marker's own `viewBox`/`preserveAspectRatio`, `overflow`, and `orient` (`auto`, `auto-start-reverse`, or a fixed angle) are all handled; mid-vertex angles bisect the adjoining tangents. **CSS** — a `<style>` element anywhere in the document (including inside `<defs>`, and including one that appears *after* the elements it styles) is honoured: type, class, id, universal and grouped selectors plus descendant (`g .a`) and child (`g > rect`) combinators, cascaded by specificity, source order and `!important`. Presentation attributes sit at the bottom of that cascade, where CSS places them, so any matching rule outranks them; inline `style=` still beats a normal rule. Rules reach paint, text, gradient `<stop>` and the reference properties — `clip-path`, `clip-rule`, `mask` and `filter` — alike, so a stylesheet can both apply a clip and switch one off with `clip-path: none`. At-rules (`@media`, `@import`, `@font-face`), attribute and pseudo-class selectors, and sibling combinators are **not** supported and name `style` in `result.skipped` — `@font-face` in particular can never be honoured, since an SVG cannot carry a font program; use `opts.font` instead. **Patterns** — `<pattern>` becomes a PDF tiling pattern: `x`/`y`/`width`/`height` under `patternUnits` (`objectBoundingBox` default or `userSpaceOnUse`), `patternContentUnits`, `patternTransform`, `viewBox` + `preserveAspectRatio`, and `href`/`xlink:href` reuse between pattern elements. Tile content is anything the walker can draw — shapes, groups, `use`, clip paths, gradients, text, and nested patterns behind a cycle guard — emitted as the pattern's own content stream with its own resources. `overflow="visible"` is honoured by growing the pattern's `/BBox` past its step so cells overlap and content spills; where spilled content overlaps a neighbouring cell, PDF leaves the paint order between cells implementation-dependent, so stacking may differ from a browser's. A pattern with no children, or with a zero-area tile, paints nothing and is *not* reported — SVG mandates that outcome, as it does for a stopless gradient. **Images** — `<image>` embeds a `data:` URI carrying a PNG or JPEG as an Image XObject: `x`/`y`/`width`/`height` (an absent dimension takes the image's intrinsic pixel size, or is derived from the other through its aspect ratio) and `preserveAspectRatio` (all nine align keywords with `meet`/`slice`/`none`, the `slice` overflow clipped to the element rect). The declared media type is ignored in favour of the bytes' own magic numbers, since data URIs in the wild carry wrong ones. Two elements sharing an href embed one XObject. An href that is **not** a `data:` URI — a relative path, `http:` — embeds nothing and names `image` in `result.skipped` unless you pass `opts.resolveImage`, a synchronous `(href) => Uint8Array | undefined` the library calls for any href it cannot decode itself (including a `data:` payload whose bytes are not PNG or JPEG). Returning `undefined` declines and reports as before; a throw propagates, since that is a bug in the caller rather than a missing image. The library never fetches an href itself, so fetch the bytes first and resolve out of a map. A payload that is **`image/svg+xml`** is parsed and drawn as a nested Form XObject rather than a raster: the `<image>` rect becomes a new viewport, the payload's own `viewBox` and `preserveAspectRatio` fit its content into it (the `<image>`'s own `preserveAspectRatio` is not consulted), and the result is clipped to the rect. The payload is a separate document — its ids, stylesheet and markers do not see the enclosing file's, and vice versa — while anything it could not render is still reported in the outer `skipped`. Nesting is capped at 4 levels, past which the element reports `image`; so do a malformed payload and one whose root is not `<svg>`. A payload that is neither a raster nor SVG is reported the same way; a zero or negative `width`/`height` draws nothing and is *not* reported, as SVG mandates. `fill-opacity` is correctly ignored for an `<image>`, which SVG does not apply it to; only group `opacity` reaches the image's constant alpha. **Filters** — `filter="url(#…)"` covers **all of SVG 1.1's filter primitives** plus `feDropShadow`: `feBlend`, `feColorMatrix` (`matrix`/`saturate`/`hueRotate`/`luminanceToAlpha`), `feComponentTransfer` (`identity`/`table`/`discrete`/`linear`/`gamma`), `feComposite` (Porter-Duff and `arithmetic`), `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`, `feDropShadow`, `feFlood`, `feGaussianBlur`, `feImage`, `feMerge`, `feMorphology`, `feOffset`, `feSpecularLighting`, `feTile` and `feTurbulence` (`fractalNoise` and `turbulence`, with `stitchTiles`), together with `feDistantLight`/`fePointLight`/`feSpotLight`, `filterUnits`/`primitiveUnits`, per-primitive subregions, `in`/`result` wiring, and `color-interpolation-filters` (linearRGB by default, `sRGB` opt-in). `feImage` resolves a same-document element reference or a `data:` URI raster; an external href is refused unless `opts.resolveImage` supplies its bytes, since the library never fetches one itself (with a resolver present such an href reaches rasterization, so one that then declines reports `filter` rather than `feImage`). PDF has no filter model, so a filtered subtree is generally **rasterized**: it renders correctly but is resolution-bound, and its text stops being extractable or searchable. Four chain shapes escape that, because PDF expresses them exactly — a lone `feOffset` (and the one-node `feMerge` that means the same thing), a lone `feFlood`, and `feFlood` + `feComposite operator="in"`, the recolour-an-icon recipe, which becomes an `/S /Alpha` soft mask. These stay vector, keep their text extractable, ignore `filterScale`, and are **not** named in `rasterized`. `opts.filterScale` (default 2, max 8) sets that resolution as a multiple of the placed size, and every element flattened this way is named in the result's **`rasterized`** array — distinct from `skipped`, which still means a fidelity loss. `FillPaint` and `StrokePaint` are supported for solid paint — infinite planes of the element’s own `fill`/`stroke`, with `none` giving a transparent plane; per SVG 1.1 §15.7.3 these are the *paint*, so `fill-opacity`/`stroke-opacity` are deliberately not folded in, and a plane is the filter region rather than truly infinite. An unresolvable `in`, a malformed `feConvolveMatrix` kernel, a lighting primitive with no light source, a `FillPaint`/`StrokePaint` naming a gradient or pattern, or the `BackgroundImage`/`BackgroundAlpha` pseudo-inputs make the element draw **unfiltered** and report — visible ink beats silently dropped content. A filter region with no area renders the element as nothing and is *not* reported, as SVG mandates. `feTurbulence` and the lighting primitives are ports of the spec's published reference implementations, so they are verified against browser-rendered goldens in `test/fixtures/svg-filter/` rather than against themselves. **`<textPath>`** lays text along a path: `href`/`xlink:href` to a `<path>` or SVG 2's inline `path=`, with `startOffset` (a length or a percentage of path length), `side` and `spacing`. Glyphs are placed by the midpoint of their advance and rotated to the path's tangent, so they stay real text — extractable and searchable — and an underline turns with them. Absolute `x`/`y` do not apply to text on a path (only `dx`/`dy` do), and a glyph whose midpoint falls beyond either end is not rendered, as SVG mandates; neither is text on a path with no extent. `method="stretch"` warps the glyph outlines along the curve instead of placing upright glyphs: the run is painted as vector contours — gradients, patterns and strokes all still apply — with an invisible text layer behind it, so it stays extractable and searchable. Standard-14 outlines come from the bundled metric-compatible substitutes, so their shapes are approximate in the same way `ToImage` is; pass `opts.font` for the real face. A face with no outline source falls back to `align` and names `textPath` in `result.skipped`, as does a `href` that resolves to nothing, which draws the text on the baseline rather than dropping it. Group **`opacity`** composites the subtree as a unit through a PDF transparency group, so overlapping children no longer darken where they cross. Where the element paints exactly once — a shape with only a fill or only a stroke, or an `<image>` — the alpha folds into the graphics state instead, which is exact and avoids a Form XObject per faded shape.
+- **[SVG embedding](#fit-and-style-svg-artwork)** — Draw SVG bytes with `page.AddSVGObject`, [reuse a template](#reuse-an-svg-on-several-pages) or [size filter images](#size-filtered-svg-artwork). Inspect `skipped` and `rasterized` before relying on the result.
 - **Table authoring** — `createTable()` builds rows/cells with fixed/fractional column widths, [column and row spans](#span-table-rows-and-columns) that stay together across page and column breaks, plus a table→row→cell style cascade (borders, background fills, H/V alignment, padding); `page.AddTable(table, x, top, { width })` lays it out and draws it, continuing a too-tall table onto further pages (manual remainder or `autoPaginate`), with optional repeating header rows (`setRepeatingRowsCount`) and `table.autoFitColumns()` to size columns from their content instead of splitting the width equally (proportional to each column's widest unwrapped line, floored at its widest single word, falling back to equal shares when even the floors do not fit; Markdown tables use it by default, hand-built ones opt in) and per-cell images (`cell.setImage`). [Tagged tables](#tagged-tables) keep cell text and header scopes in reading order across pages. Borders and backgrounds are artifacts.
-- **Table of contents** — `page.AddTOC(entries, [x, y, w, h], opts?)` renders a TOC: titles wrapped to a title column and indented by `level`, dot leaders, right-aligned page labels (defaulting to each target page's logical `/PageLabels` label), and one borderless GoTo link per row. Rows are atomic; a too-long TOC returns a re-drawable `remainder` or appends pages with `autoPaginate`.
+- **[Table of contents](#generate-a-table-of-contents)** — `page.AddTOC` wraps and indents titles, draws leaders and page labels, and links each row to its target. [Continue a tagged TOC](#continue-a-tagged-table-of-contents) on reserved pages or append pages automatically.
 - **Flow layout** — `doc.NewFlow({ format, columns, columnGap, margin*, paragraphSpacing, tagged })` builds a multi-column document flow. `flow.AddParagraph(text, options)` adds word-wrapped body text, `flow.AddHeading(level, text, options)` adds a heading (level 1–6 → a default size ramp and Helvetica-Bold, both overridable, kept with the element after it by default), `flow.AddList(items, options)` adds a bullet or numbered list (nestable, per-item style overrides), `flow.AddImage(data, options)` places a JPEG/PNG as its own atomic block, and `flow.AddColumnBreak()` forces the next column; every element accepts `spaceBefore`/`spaceAfter` and `clear`. `doc.NewFloatingBox({ width, padding, border, background, radius, backgroundImage })` builds a box of paragraphs and images (its `border` takes the table `sides` vocabulary, so a left-rule pull-quote is `sides: { left: true }`; `radius` rounds its corners, `background` may be a linear or radial gradient, and `backgroundImage` stretches, covers, contains or tiles a picture behind its content) that either `flow.AddFloatBox(box, 'left' | 'right')` floats so surrounding text wraps in the narrowed channel beside it, or `flow.AddFloatingBox(box)` places in the flow itself as an atomic block with nothing beside it. `flow.Render()` appends freshly sized pages (`PageFormat.A4`/`Letter`/`Legal`/`custom`, `.landscape()`/`.portrait()`) and auto-paginates across columns and pages; with `tagged: true` it also emits logical structure (`/H1`–`/H6`, `/P`, `/L`/`/LI`/`/Lbl`/`/LBody`, `/Figure`). `headingNumbering` numbers every heading in the flow — 1., 1.1. by default, or Word-style per-level templates such as `Chapter %1`, `A.` or `i.`. Two callbacks draw running heads and footers: `onPage(page, index)` as each page is created, underneath the content, and `onRendered(pages)` once afterwards, knowing the page count — and in a tagged flow what they draw is a pagination artifact automatically.
 - **[Markdown to PDF](#render-markdown-to-pdf)** accepts text or a parsed tree.
   Mix headings, styled paragraphs, lists, quotes, code, rules and images with
@@ -490,7 +490,7 @@ flowchart TD
   [Resize or scale](#resize-or-scale-a-page) existing pages in place,
   [mix fixed and percentage margins](#mix-fixed-and-percentage-page-margins)
   or [split a page across full-size sheets](#slice-pages-at-unequal-heights).
-- **Booklets** — `doc.Booklet(opts?)` creates a new document for duplex printing
+- **[Booklets](#print-a-booklet-in-signatures)** — `doc.Booklet(opts?)` creates a new document for duplex printing
   and saddle stitching. It pads the page count to a multiple of four and places
   two pages on each side in fold order. [Size the sheet for rotated pages](#size-a-sheet-for-rotated-pages)
   with `pageSize`, `margin` and `gutter`. Use `binding: 'right'` for right-to-left
@@ -3773,8 +3773,8 @@ their thickness and offset from the font's own metrics (the Adobe AFM values for
 a Standard-14 face, the `post`/OS/2 tables of an embedded one) and the text's own
 colour; pass an object to override any of `color`, `thickness` (points) or
 `offset` (points from the baseline, positive up). `background` is a bare RGB
-tuple, or `{ color, padding }` to inset it — the fill is text-tight (one rect per
-laid line, ascender to descender) rather than box-filling. `behind: true` sinks
+tuple, or `{ color, padding }` to extend the fill on all four sides of
+each line's text bounds. `behind: true` sinks
 the whole stamp — fill, glyphs and rules — beneath the existing page content.
 
 ```ts
@@ -3793,10 +3793,11 @@ higher-level authoring layers: flow paragraphs and headings
 **`textBackground`**, because a cell's `background` already means the fill of the
 whole cell box — so a cell can carry both.
 
-`behind` is offered on `AddText` / `AddTextBlock` only. Watermarks control
-z-order with their own `mode: 'underlay' | 'overlay'`, and flow, table and TOC
-content is laid into a container where sinking one element beneath the page has
-no coherent meaning.
+`Flow.AddList` decorates the marker and body separately.
+`AddText`, `AddTextBlock` and [`AddTOC`](#generate-a-table-of-contents)
+accept `behind`. A TOC paints the title, dot leader and page label as
+separate stamps. An underline follows all three, with a gap on each
+side of the dots. Watermarks use `mode: 'underlay' | 'overlay'`.
 
 #### Embedding a font (arbitrary Unicode)
 
@@ -5277,14 +5278,57 @@ const { remainder } = page.AddTOC([
 ], [72, 100, 450, 600], { fontSize: 12, rowGap: 4 });
 ```
 
-Options: `rowGap`, `indent` (default 18), `leader` (`'dots'` | `'none'`),
-`leaderGap` (default 4), `links` (default true), `view` (default `{ type:
-'Fit' }`), `autoPaginate`, `tagged`, `structParent`, plus the typography of
-`AddTextBlock` — everything but `align`/`valign` (a TOC row owns its own column
-alignment), including `behind` to sink the whole TOC beneath the page's existing
-content. Rows are atomic — a wrapped title never splits across pages, so
-each entry keeps exactly one link rect. The call validates every entry before
-painting anything, so a rejected `AddTOC` leaves the document byte-identical.
+Create the target pages and set their page labels first. `page` is a
+1-based page number. A custom `label` changes the printed text only.
+Even with `links: false` each target must exist.
+
+| To change | Options |
+|---|---|
+| Row spacing and indentation | `leading`, `rowGap` and `indent` (18 pt per level above 1) |
+| Dots and links | `leader` (`'dots'` or `'none'`), `leaderGap` (4 pt), `links` (true) and destination `view` (defaults to `{ type: 'Fit' }`) |
+| Title, dots and label | `font`, `fontSize`, `color`, `underline`, `strikethrough` and `background` also work in each entry's `style` |
+| Whole TOC | `opacity`, `behind` and shaping options `shape`, `dir`, `script`, `language` and `features` |
+
+Use a font that covers every title, leader and label. The current
+`TOCOptions` type also accepts `fallbackFonts`, `onUndrawable`,
+`breakAnywhere` and `rotate`, but `AddTOC` ignores those options.
+Check long words for overlap with the label and inspect the saved text.
+
+A wrapped row stays together. If the first row is taller than an empty
+box, it extends below the box. Increase the height or shorten the title
+if `endY` falls below `y`. Automatic pagination appends pages at the
+end of the document using the anchor page's MediaBox.
+
+#### Continue a tagged table of contents
+
+Reserve the first two pages to keep the contents together at the front.
+Pass the first result's `struct` to the second call. Here each box holds
+one row, and `Costs` stays nested under `Charts` across the page break.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+const source = Document.New(PageFormat.Letter);
+while (source.Pages.length < 10) source.AddPage(PageFormat.Letter);
+for (const page of source.Pages) {
+  page.AddText('Leaf ' + page.Number, 36, 740, { underline: true });
+}
+const box: [number, number, number, number] = [36, 680, 360, 16];
+const options = { tagged: true, fontSize: 12, leading: 14, underline: true };
+const first = source.Pages[0].AddTOC([
+  { title: 'Charts', page: 3 },
+  { title: 'Costs', page: 4, level: 2 },
+], box, options);
+if (first.remainder) {
+  const second = source.Pages[1].AddTOC(first.remainder, box, {
+    ...options, structParent: first.struct,
+  });
+  if (second.remainder) throw new Error('Reserve more contents pages');
+}
+const saved = Document.Open(source.Save());
+console.log(saved.Pages.slice(0, 2).map(p => p.Annotations.length)); // [1, 1]
+console.log(saved.ValidateNavigation().Issues); // []
+```
 
 Pass `{ tagged: true }` to emit logical structure alongside the drawing: one
 `/TOC` element with a `/TOCI` per entry (`TOCI > Reference > Link`, holding the
@@ -5295,6 +5339,9 @@ title and page-label marked content plus the link annotation as an OBJR),
 back as the next call's `structParent` keeps a manually paginated TOC a single
 table of contents — the continuation also resumes the nesting depth the previous
 page left open, so a subtree broken across pages stays one subtree.
+With `links: false`, the title and label belong to `Reference` without a
+`Link` or annotation. Keep the tagged source for reading if you also
+[print a booklet](#print-a-booklet-in-signatures).
 
 ### Bind an Aspose.Pdf XML Template
 
@@ -6547,6 +6594,12 @@ decoration. Keep tags and page annotations off the template page.
 
 #### Reuse an SVG on several pages
 
+To add artwork to the [chapter example](#continue-a-tagged-table-of-contents),
+call `source.Pages[2].AddSVGObject(bytes, [36, 430, 240, 160], { fit: 'meet' })`
+before saving. Check `skipped` for unsupported content and `rasterized`
+for effects rendered at a fixed resolution. The [chart and SVG feature checks](docs/superpowers/notes/2026-12-18-authoring.md#svg-import-coverage)
+show how to inspect these results.
+
 For one placement, call `page.AddSVGObject(bytes, rect, options)`.
 For a repeated logo, call it once on a [template page](#place-a-reusable-template).
 Then place the template wherever the same drawing is needed. If the logo
@@ -6628,6 +6681,188 @@ pixels. For this artwork, setting `filterScale: 4` when importing into
 the 100-point template also gave 400 × 400 pixels at both placements.
 [The comparison](docs/superpowers/notes/2026-12-18-authoring.md#svg-filter-resolution)
 also checks the saved resources after deduplication.
+
+#### Fit and style SVG artwork
+
+`page.AddSVGObject(data, [x, y, w, h], opts?)` parses an SVG asset and draws it as
+a Form XObject fitted to the rectangle, honouring the file's own
+`viewBox` and `preserveAspectRatio`. Use `fit: 'meet'` to show the whole
+drawing, `'slice'` to cover the rectangle or `'fill'` to stretch each axis.
+The importer clips all three to the rectangle. It supports paths (all
+commands including arcs), `rect`/`circle`/`ellipse`/`line`/`polyline`/`polygon`,
+`g`/`defs`/`use`, `clipPath`, `transform` lists, and solid paint (`fill`,
+`stroke`, widths, caps, joins, dashes, `fill-rule`, opacities) from presentation
+attributes and inline `style=`.
+
+**CSS** — a `<style>` element anywhere in the document (including inside `<defs>`,
+and including one that appears *after* the elements it styles) is honoured: type,
+class, id, universal and grouped selectors plus descendant (`g .a`) and child
+(`g > rect`) combinators, cascaded by specificity, source order and `!important`.
+Presentation attributes sit at the bottom of that cascade, where CSS places them,
+so any matching rule outranks them. Inline `style=` still beats a normal rule.
+Rules reach paint, text, gradient `<stop>` and the reference properties —
+`clip-path`, `clip-rule`, `mask` and `filter` — alike, so a stylesheet can both
+apply a clip and switch one off with `clip-path: none`. At-rules (`@media`,
+`@import`, `@font-face`), attribute and pseudo-class selectors, and sibling
+combinators cause the importer to report `style` in `result.skipped`.
+To supply a font program, pass `opts.font`.
+
+#### SVG gradients, patterns and transparency
+
+**Gradients** — `linearGradient` and `radialGradient` on a fill or a stroke —
+become PDF shading patterns: stops (`offset`, `stop-color`, `stop-opacity`,
+including hard colour edges), `gradientUnits` (`objectBoundingBox` and
+`userSpaceOnUse`), `gradientTransform`, `spreadMethod` (`pad`, `reflect` and
+`repeat`, on linear and radial gradients alike), and `href`/`xlink:href` reuse
+between gradient elements.
+
+A **per-stop varying `stop-opacity`** is exact too, rendered through a luminosity
+`/SMask` — a grayscale twin of the shading inside a transparency group — while a
+uniform one folds into the constant alpha. Where a shape's fill and stroke need
+*different* masks the two are painted as separate operations, which is exact.
+Inside a `<text>` element, where that split is not available, the mask is dropped
+and the gradient named in `result.skipped`.
+
+**Patterns** — `<pattern>` becomes a PDF tiling pattern: `x`/`y`/`width`/`height`
+under `patternUnits` (`objectBoundingBox` default or `userSpaceOnUse`),
+`patternContentUnits`, `patternTransform`, `viewBox` + `preserveAspectRatio`, and
+`href`/`xlink:href` reuse between pattern elements. Tile content is anything the
+walker can draw — shapes, groups, `use`, clip paths, gradients, text, and nested
+patterns behind a cycle guard — emitted as the pattern's own content stream with
+its own resources. `overflow="visible"` is honoured by growing the pattern's
+`/BBox` past its step so cells overlap and content spills. Where spilled content
+overlaps a neighbouring cell, PDF leaves the paint order between cells
+implementation-dependent, so stacking may differ from a browser's. A pattern with
+no children, or with a zero-area tile, paints nothing and is *not* reported — SVG
+mandates that outcome, as it does for a stopless gradient.
+
+**Masks** — `<mask>` on a shape or a group, through a PDF soft mask, and exact:
+SVG's mask value is luminance × alpha, and a luminosity group composited over
+black scales colour by alpha, so the two definitions coincide. `maskUnits` and
+`maskContentUnits` (both unit systems), the `-10%`/`120%` default region, nested
+masks, and `mask-type: alpha` (a `/S /Alpha` soft mask) are all handled. A mask
+whose region has no area, or whose target is missing, draws the element unmasked
+and names it in `result.skipped`.
+
+Group **`opacity`** composites the subtree as a unit through a PDF transparency
+group, so overlapping children no longer darken where they cross. Where the
+element paints exactly once — a shape with only a fill or only a stroke, or an
+`<image>` — the alpha folds into the graphics state instead, which is exact and
+avoids a Form XObject per faded shape.
+
+#### SVG lettering and markers
+
+The importer handles `text` and `tspan`, including mixed content and `<text>`
+reached through `<use>`. It supports `font-family` (including CSS generics),
+`font-weight`/`font-style`/`font-size`, per-character `x`/`y`/`dx`/`dy`/`rotate`
+lists, `text-anchor` (per anchored chunk), `dominant-baseline`,
+`letter-spacing`/`word-spacing`, `textLength` with both `lengthAdjust` modes,
+`text-decoration`, gradient fills, and SVG's whitespace collapsing
+(`xml:space="preserve"` opts out).
+
+For a family outside the 12 Latin Standard-14 faces, the importer silently
+substitutes Times for serif, Courier for monospace and Helvetica otherwise.
+Supply a `doc.AddFont()` handle as `opts.font` to use the intended face.
+The importer drops characters the chosen face cannot encode and reports
+`text` in `skipped`. The built-in Latin faces use WinAnsi.
+
+**`<textPath>`** lays text along a path: `href`/`xlink:href` to a `<path>` or SVG
+2's inline `path=`, with `startOffset` (a length or a percentage of path length),
+`side` and `spacing`. Glyphs are placed by the midpoint of their advance and
+rotated to the path's tangent, so they stay real text — extractable and searchable
+— and an underline turns with them. Absolute `x`/`y` do not apply to text on a
+path (only `dx`/`dy` do), and a glyph whose midpoint falls beyond either end is
+not rendered, as SVG mandates. Neither is text on a path with no extent.
+
+`method="stretch"` warps the glyph outlines along the curve instead of placing
+upright glyphs: the run is painted as vector contours — gradients, patterns and
+strokes all still apply — with an invisible text layer behind it, so it stays
+extractable and searchable. Standard-14 outlines come from the bundled
+metric-compatible substitutes, so their shapes are approximate in the same way
+`ToImage` is. Pass `opts.font` for the real face. A face with no outline source
+falls back to `align` and names `textPath` in `result.skipped`, as does a `href`
+that resolves to nothing, which draws the text on the baseline rather than
+dropping it.
+
+**Markers** — `marker-start`, `marker-mid`, `marker-end` and the `marker`
+shorthand on `path`, `line`, `polyline` and `polygon`, drawn as a shared Form
+XObject placed at each vertex. `markerWidth`/`markerHeight`, `refX`/`refY` (in
+viewBox coordinates), `markerUnits` (`strokeWidth` and `userSpaceOnUse`), the
+marker's own `viewBox`/`preserveAspectRatio`, `overflow`, and `orient` (`auto`,
+`auto-start-reverse`, or a fixed angle) are all handled. Mid-vertex angles bisect
+the adjoining tangents.
+
+#### Embedded images and nested SVG documents
+
+**Images** — `<image>` embeds a `data:` URI carrying a PNG or JPEG as an Image
+XObject: `x`/`y`/`width`/`height` (an absent dimension takes the image's intrinsic
+pixel size, or is derived from the other through its aspect ratio) and
+`preserveAspectRatio` (all nine align keywords with `meet`/`slice`/`none`, the
+`slice` overflow clipped to the element rect). The declared media type is ignored
+in favour of the bytes' own magic numbers, since data URIs in the wild carry wrong
+ones. Two elements sharing an href embed one XObject. An href that is **not** a
+`data:` URI — a relative path, `http:` — embeds nothing and names `image` in
+`result.skipped` unless you pass `opts.resolveImage`. This synchronous
+`(href: string) => Uint8Array | undefined` callback also handles data
+that the library cannot decode as a PNG, JPEG or nested SVG. Return
+`undefined` to decline the image. Exceptions propagate. The library
+never fetches a URL, so load the bytes before import and use a lookup.
+
+A payload that is **`image/svg+xml`** is parsed and drawn as a nested Form XObject
+rather than a raster: the `<image>` rect becomes a new viewport, the payload's own
+`viewBox` and `preserveAspectRatio` fit its content into it (the `<image>`'s own
+`preserveAspectRatio` is not consulted), and the result is clipped to the rect.
+The payload is a separate document — its ids, stylesheet and markers do not see
+the enclosing file's, and vice versa — while anything it could not render is still
+reported in the outer `skipped`. Nesting is capped at 4 levels, past which the
+element reports `image`. So do a malformed payload and one whose root is not
+`<svg>`. A payload that is neither a raster nor SVG is reported the same way. A
+zero or negative `width`/`height` draws nothing and is *not* reported, as SVG
+mandates. `fill-opacity` is correctly ignored for an `<image>`, which SVG does not
+apply it to. Only group `opacity` reaches the image's constant alpha.
+
+#### SVG filter support
+
+**Filters** — `filter="url(#…)"` covers **all of SVG 1.1's filter primitives**
+plus `feDropShadow`: `feBlend`, `feColorMatrix`
+(`matrix`/`saturate`/`hueRotate`/`luminanceToAlpha`), `feComponentTransfer`
+(`identity`/`table`/`discrete`/`linear`/`gamma`), `feComposite` (Porter-Duff and
+`arithmetic`), `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`,
+`feDropShadow`, `feFlood`, `feGaussianBlur`, `feImage`, `feMerge`, `feMorphology`,
+`feOffset`, `feSpecularLighting`, `feTile` and `feTurbulence` (`fractalNoise` and
+`turbulence`, with `stitchTiles`), together with
+`feDistantLight`/`fePointLight`/`feSpotLight`, `filterUnits`/`primitiveUnits`,
+per-primitive subregions, `in`/`result` wiring, and `color-interpolation-filters`
+(linearRGB by default, `sRGB` opt-in). `feImage` resolves a same-document element
+reference or a `data:` URI raster. An external href is refused unless
+`opts.resolveImage` supplies its bytes, since the library never fetches one itself
+(with a resolver present such an href reaches rasterization, so one that then
+declines reports `filter` rather than `feImage`).
+
+PDF has no filter model, so a filtered subtree is generally **rasterized**: it
+renders correctly but is resolution-bound, and its text stops being extractable or
+searchable. Four chain shapes escape that, because PDF expresses them exactly — a
+lone `feOffset` (and the one-node `feMerge` that means the same thing), a lone
+`feFlood`, and `feFlood` + `feComposite operator="in"`, the recolour-an-icon
+recipe, which becomes an `/S /Alpha` soft mask. These stay vector, keep their text
+extractable, ignore `filterScale`, and are **not** named in `rasterized`.
+`opts.filterScale` (default 2, max 8) sets that resolution as a multiple of the
+placed size, and every element flattened this way is named in the result's
+**`rasterized`** array — distinct from `skipped`, which still means a fidelity
+loss.
+
+`FillPaint` and `StrokePaint` are supported for solid paint — infinite planes of
+the element’s own `fill`/`stroke`, with `none` giving a transparent plane. Per SVG
+1.1 §15.7.3 these are the *paint*, so `fill-opacity`/`stroke-opacity` are
+deliberately not folded in, and a plane is the filter region rather than truly
+infinite. An unresolvable `in`, a malformed `feConvolveMatrix` kernel, a lighting
+primitive with no light source, a `FillPaint`/`StrokePaint` naming a gradient or
+pattern, or the `BackgroundImage`/`BackgroundAlpha` pseudo-inputs make the element
+draw **unfiltered** and report the loss in `skipped`. An empty filter region
+produces no drawing or warning. `feTurbulence` and the lighting primitives are ports of the
+spec's published reference implementations, so they are verified against
+browser-rendered goldens in `test/fixtures/svg-filter/` rather than against
+themselves.
 
 ### Combine Image Files
 
@@ -11987,6 +12222,46 @@ Use `doc.ConvertXfaToAcroForm()` to create editable fields from a template
 and reconcile matching fields in a hybrid PDF. Conversion edits the open
 document. Keep the input bytes if you need to try another set of options.
 
+#### Compare projected and converted pages
+
+Use [`GetXfaPages()`](#read-dynamic-xfa-pages) for a preview. Conversion
+can replace a dynamic placeholder with several pages, each with its own
+master content. Count the fields by route and review individual omissions
+before distributing the saved copy.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function inspectXfaLayout(bytes: Uint8Array) {
+  const doc = Document.Open(bytes);
+  const original = doc.Pages.length;
+  const projected = doc.GetXfaPages().length;
+  const report = doc.ConvertXfaToAcroForm();
+  const saved = Document.Open(doc.Save());
+  return {
+    original, projected, created: report.pagesCreated,
+    painted: report.chromePages, pages: saved.Pages.length,
+    positioned: report.fields.filter(f => f.route === 'positioned').length,
+    bare: report.fields.filter(f => f.route === 'bare').length,
+    reconciled: report.fields.filter(f => f.route === 'reconciled').length,
+    savedFields: saved.Form.Fields.length,
+    report,
+  };
+}
+```
+
+| Repository input | Original → projected → saved pages | Positioned | Bare | Reconciled | Saved fields |
+|---|---|---:|---:|---:|---:|
+| [OPM 1644](test/fixtures/xfa-dynamic/opm1644.pdf) | 1 → 2 → 2 | 61 | 0 | 0 | 61 |
+| [DD 1494](test/fixtures/xfa-dynamic/dod-dd1494.pdf) | 1 → 14 → 14 | 311 | 86 | 0 | 397 |
+| [IRS 1040](test/fixtures/xfa/irs-f1040.pdf) | 2 → 0 → 2 | 0 | 0 | 199 | 199 |
+
+DD 1494 has `dataOnly: false` even though 86 fields have no widget.
+The hybrid IRS form has `dataOnly: true` because conversion reconciled
+existing fields. Its original pages and widgets remain visible.
+For [repeated rows and page breaks](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion),
+check indexed field names, values and page numbers as well as counts.
+
 #### Recover saved XFA values
 
 For a text or numeric field, the converter looks for the current answer
@@ -13807,6 +14082,45 @@ On the proof, the red mark starts 20 pt from the left and 10 pt from
 the top. On the booklet cover it appears in the right cell, 90 pt
 from the left. If you omit `pageSize`, each cell measures 100 × 70
 and the 70 × 100 artwork scales to 49 × 70.
+
+#### Print a booklet in signatures
+
+Keep the reading copy and impose a separate print copy. `Booklet` places
+page artwork on the sheet. The original TOC links, document structure
+and interactive widgets stay in the reading copy. For newly embedded
+fonts, save and reopen the source before imposing so that the importer
+can copy the completed font programs.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function printBooklet(readingCopy: Uint8Array) {
+  const source = Document.Open(readingCopy);
+  const print = source.Booklet({ sheetsPerSignature: 2, gutter: 8, creep: 1 });
+  return print.Save();
+}
+```
+
+With the [ten-page example](#continue-a-tagged-table-of-contents),
+each signature holds up to eight source pages. Each output PDF page
+represents one printed side. Print duplex in this order and fold each
+signature separately.
+
+| Signature | Sheet | Front, left to right | Back, left to right |
+|---|---|---|---|
+| 1 | Outer | 8, 1 | 2, 7 |
+| 1 | Inner | 6, 3 | 4, 5 |
+| 2 | Outer | blank, 9 | 10, blank |
+
+`binding: 'right'` swaps the two cells on each side. The 1 pt creep
+shifts the inner pair toward the spine and starts again at zero for
+the second signature. `padSignatures: true` adds a blank inner sheet
+to that signature, giving eight PDF pages instead of six. Supply
+`sheetsPerSignature` whenever you pass `padSignatures`, even if false.
+
+For an explicit `pageSize: [width, height]`, check that
+`width > 2 * margin + gutter` and `height > 2 * margin`. Otherwise
+the artwork can disappear. See the [printed sheet checks](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#booklet-signatures).
 
 ### Set Page Mode and Page Layout
 
@@ -21953,7 +22267,7 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 |---|---|
 | `OutlineDest` | A [page target or destination name](#read-and-write-outlines-bookmarks), written as `{ page, view? }` or `{ name }`. |
 | `OutlineView` | Choose a [destination view](#read-and-write-outlines-bookmarks). An omitted page view defaults to `Fit`. Supply finite numbers for all four edges of `FitR`. |
-| `AddTOCResult` | The outcome of drawTOC / `page.AddTOC`. |
+| `AddTOCResult` | `pages` includes the anchor. `drawn` counts complete rows and `endY` excludes the trailing gap. Reuse optional `remainder` and `struct` for [manual pagination](#continue-a-tagged-table-of-contents). |
 | `NamedDest` | A destination given by name, resolved by the viewer through the document's named-destination tables rather than at write time. |
 | `NamedDestination` | A `name` and its resolved [`dest`](#manage-named-destinations) of type `PageDest`. |
 | `OutlineItem` | A [bookmark](#read-and-write-outlines-bookmarks) with a title, optional children and an optional target. Choose [`Action` or `Dest`](#preserve-bookmark-actions) for a new target. |
@@ -21973,8 +22287,8 @@ it. An unsuccessful attempt with no other conclusive evidence yields
 | `BookmarkHtmlWarning` | Bookmark `title`, 1-based sibling `path` and `reason` the target was left unlinked. |
 | `BookmarkHtmlResult` | Standalone `html` string and `warnings` in outline order. |
 | `PageDest` | A page destination: 1-based page number plus an optional view. |
-| `TOCEntry` | One row of a table of contents. |
-| `TOCOptions` | Options for AddTOC. |
+| `TOCEntry` | `title`, 1-based target `page`, optional `label`, `level` (default 1) and `style`. |
+| `TOCOptions` | [Row layout, typography, links and limitations](#generate-a-table-of-contents), `autoPaginate`, `tagged` and `structParent`. |
 | `PDF17_NS` | The PDF 1.7 standard structure namespace URI (ISO 32000-2 14.8.6) — the one an element stating no `/NS` is in |
 | `PDF20_NS` | The PDF 2.0 standard structure namespace URI |
 | `MATHML_NS` | The MathML namespace URI |
@@ -22285,7 +22599,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `page.StampWith(src, opts?)` | [Place a Page](#stamp-one-page-or-many) using `StampWithOptions`. Supports a removable [`stampId`](#remove-content-stamps-by-id). Returns `void`. |
 | `doc.Overlay(src, opts?)` | [Share a single import](#stamp-one-page-or-many) of a `Page` or the first page of a `Document` across one-based targets. [Check source layer visibility](#keep-hidden-layers-off-a-stamp-or-sheet). Returns `void`. |
 | `doc.NUp(cols, rows, opts?)` | Return a new `Document` with pages [rotated to their displayed orientation](#size-a-sheet-for-rotated-pages), fitted and centred in a grid. Set `pageSize`, `margin`, `gutter`, `order` and optional [cell borders](#frame-pages-on-a-proof-sheet). [Reopen the saved source](#optimize-a-framed-proof-sheet) after embedding fonts. |
-| `doc.Booklet(opts?)` | Pad the source page count to a multiple of four and return a new `Document` in fold order, [two pages per printed side](#size-a-sheet-for-rotated-pages). See `BookletOptions`. |
+| `doc.Booklet(opts?)` | Return a new `Document` with [two cells per printed side](#size-a-sheet-for-rotated-pages). See [signature order, padding and creep](#print-a-booklet-in-signatures) and `BookletOptions`. |
 | `doc.AddWatermark(opts)` | [Stamp text or one shared image](#add-watermarks-headers-and-bates-numbers). Defaults to a diagonal underlay with 0.3 opacity. Returns `void`. |
 | `doc.AddHeaderFooter(opts)` | [Draw up to six cells](#add-watermarks-headers-and-bates-numbers) on each selected page. `artifact: true` marks each header or footer separately. Returns `void`. |
 | `doc.AddBatesNumbering(opts?)` | [Stamp a Bates sequence](#choose-tokens-and-continue-a-sequence) in ascending page order. Returns the next counter value as a `number`. |
@@ -22587,7 +22901,7 @@ only that way has no body on the page.
 
 - **[Timestamp and signature field checks](docs/superpowers/notes/2026-12-19-document-timestamps-and-fields.md)** cover prepared widgets, incremental updates, token evidence and reported PAdES levels.
 - **[Form template checks](docs/superpowers/notes/2026-12-18-form-template-editing.md)** cover [text variants](docs/superpowers/notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions), field ownership, names, placement, removal, appearances, export policy and calculation before saving.
-- **[XFA data and event checks](docs/superpowers/notes/2026-12-18-xfa-data-and-events.md)** cover indexed bindings, packet preservation, saved values and conversion diagnostics.
+- **[Dynamic XFA layout checks](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion)** cover repetition, page masters, breaks, field geometry and conversion reports. [Data and event checks](docs/superpowers/notes/2026-12-18-xfa-data-and-events.md) cover indexed bindings, packet preservation and saved values.
 - **[Extraction checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md)** cover styled text, borderless tables, annotation searches and multi-stream tagging.
 - **[HTML import checks](docs/superpowers/notes/2026-12-18-html-import.md)** cover parsing, CSS, flow layout, diagnostics and saved PDFs.
 - **[HTML export checks](docs/superpowers/notes/2026-12-18-html-export.md)** cover [figure sources and ruled cards](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md), selectable text, widget appearances and vertical glyph positions.
@@ -22982,7 +23296,8 @@ distributing a file that must omit active content.
   face, unsupported unit, rotated field or page mismatch can leave fields
   without widgets. Check the [reported routes](#review-the-converted-fields-and-pages).
   A hidden field may also have no widget. Top-to-bottom flows can split
-  between children, horizontal flows between items, tables between rows
+  between children, horizontal flows between lines or within eligible
+  items, tables between rows
   and eligible positioned subforms with `keep intact="none"` across pages.
   A split text field shares a value across widgets. Regeneration after
   editing can repeat the entire answer in each widget. See the [Adobe

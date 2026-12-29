@@ -1,5 +1,9 @@
 # Booklet `sheetsPerSignature` Implementation Plan
 
+> [Check signature order](../notes/2026-12-19-proof-sheets-and-text.md#booklet-signatures)
+> on a reopened source (`1gg0.2`, `1gg0.6`). Include an embedded font,
+> a partly filled final signature and a check for positive cell dimensions.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let `doc.Booklet` split a long book into several separately-folded signatures via `sheetsPerSignature`, with an opt-in `padSignatures` for uniform signature sizes.

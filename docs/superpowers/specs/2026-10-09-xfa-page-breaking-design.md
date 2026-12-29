@@ -1,5 +1,9 @@
 # XFA page breaking into page areas (`164g.3`)
 
+> The [current pagination checks](../notes/2026-12-19-interactive-forms-and-xfa.md#pagination-and-measurement-checks)
+> extend `164g.3` with qualified and nested page sets, split fields, keeps,
+> overflow targets and bookends. Inspect page area and field occurrence together.
+
 Today a page subform's page is its ordinal among its siblings: page subform
 k takes the k-th `<pageArea>` and lands on PDF page k, and `xfaconvert.ts`
 refuses every field of a document whose `<pageArea>` count differs from its

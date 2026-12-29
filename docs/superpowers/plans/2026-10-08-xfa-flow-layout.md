@@ -1,5 +1,10 @@
 # XFA Fixed-Size Flow Layout Implementation Plan
 
+> This records the first fixed-size flow implementation (`164g.1`).
+> The [current layout checks](../notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion)
+> include growable fields, mixed-height wrapping, repetition and pagination.
+> Compare template-only placement with reconciliation on an intact hybrid.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give XFA fields under `tb`, `lr-tb`, `table` and `row` containers real widgets, sized only from what the template states, so all 199 of IRS f1040's fields are placed exactly where Adobe placed them.
