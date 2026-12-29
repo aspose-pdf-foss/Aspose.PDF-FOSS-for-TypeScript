@@ -31,7 +31,12 @@ interface BundleOptions {
 
 export interface SvgBundleOptions extends SvgOptions, BundleOptions {}
 export interface HtmlBundleOptions extends Omit<HtmlOptions, 'fragment'>, BundleOptions {
+  /** Emit one complete HTML file per selected page. In fixed mode each
+   *  file has its own font rules. The default is one index.html. */
   split?: boolean;
+  /** Include the nested bookmark list in each file. Local links select
+   *  exported pages without applying PDF view settings. Titles for
+   *  omitted pages remain in the list as plain text. */
   outlineNav?: boolean;
 }
 

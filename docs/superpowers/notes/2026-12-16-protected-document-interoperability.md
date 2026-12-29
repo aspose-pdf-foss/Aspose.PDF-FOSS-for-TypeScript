@@ -94,6 +94,35 @@ on each password-protected input (`7qyl`).
 npm test -- test/encryption.test.ts test/authentication.test.ts test/legacy-owner-password.test.ts test/preserve-encryption.test.ts
 ```
 
+### Reopen an edited comment
+
+For `u91` and `ur5`, start with [`makeCallout()`](../../../README.md#add-a-freetext-callout-and-popup).
+Set the title to `Dispatch`. Save with distinct nonempty user and owner
+passwords and `permissions: { copying: false }`. Repeat with `rc4`,
+`aes128` and `aes256`. Run [`confirmDelivery`](../../../README.md#edit-a-saved-callout)
+with the owner password. Reopen with `await Document.OpenAsync(bytes,
+{ password: ownerPassword })` and set the linked popup's `Open` to
+`false`. Compare the two saves on this same open document.
+
+| Input to the check | Credential | `Authentication.role` | `Permissions?.copying` | Popup `Open` |
+|---|---|---|---|---|
+| Open handle after both saves | Owner | `owner` | `false` | `false` |
+| `Save()` output | User | `user` | `false` | `false` |
+| `Save({ incremental: false, encrypt: false })` output | Omitted | `none` | `undefined` | `false` |
+
+The default save still requires a password. Check the title, the new
+`Delivery confirmed` appearance and both popup links on reopening.
+An ordinary save leaves the original authentication record unchanged.
+For a separate operation that clears the title, [redact matching page
+text](2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment).
+
+For independent inputs, open the three [qpdf files](../../../test/fixtures/qpdf-legacy-passwords/PROVENANCE.md)
+with `Document.OpenFile`, `Document.Open` and `Document.OpenAsync`.
+Use each fixture's user and owner credentials. All three entry points
+returned the expected role, `Legacy password fixture` title and first
+page text. Omitting the password raised `InvalidPasswordError` or
+rejected the promise with that error. Close each successful handle.
+
 ## PKCS#12 fixtures
 
 Issue `u75` concerned the generator in [the parser tests](../../../test/pkcs12.test.ts).
@@ -128,6 +157,37 @@ OpenSSL 3.5.9 executables. The one in `usr/bin` could not load its legacy
 module. Running the test with `ucrt64/bin` first on the process path
 and `OPENSSL_MODULES` set to the matching `ucrt64/lib/ossl-modules`
 directory changed six passes and one skip to seven passes.
+
+### Identify the fixture environment
+
+Run the [fixture commands](../../../README.md#check-pkcs12-fixtures)
+from the shell that starts Vitest. To identify the executable on Windows,
+use these read-only PowerShell checks.
+
+```powershell
+(Get-Command openssl).Source
+$env:OPENSSL_MODULES
+openssl version
+openssl list -providers -provider legacy
+```
+
+In the `u75` recheck, both Git for Windows executables reported 3.5.9.
+The first could run `version` but failed to load `legacy.dll`. The
+second reported an active legacy provider with its matching module
+directory. A version string alone cannot explain a six-test run.
+
+To reproduce the three rows above, change only the test process's
+environment. Invoke `node node_modules/vitest/vitest.mjs run test/pkcs12.test.ts`
+directly with the Node directory alone on the search path for the first
+row. For the next two, put the CLI directory first and point
+`OPENSSL_MODULES` at an empty directory, then its matching module directory.
+Check the probe result in each environment. All three rows matched on
+Node.js 24.16.0.
+
+For `zc0g`, point the test process's temporary directory at a fresh,
+empty location. Both CLI runs left a `p12-*` directory containing
+`k.pem`, `c.pem` and `b.p12`. The Node-only run created none. These
+are disposable test credentials. Keep them out of source control.
 
 ## What the regression tests cover
 

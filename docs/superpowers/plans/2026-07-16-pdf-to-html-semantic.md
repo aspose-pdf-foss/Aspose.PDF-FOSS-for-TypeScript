@@ -918,7 +918,8 @@ describe('ToHtml — tagged semantic', () => {
     expect(html).toContain('<table>');
     expect(html).toContain('<caption>Employee directory</caption>');
     expect(html).toContain('<thead>');
-    expect(html).toContain('scope="Column"');
+    expect(html).toContain('scope="col"');
+    expect(html).toContain('headers="h1"');
     // Exactly one table, despite the walk visiting the Table element once.
     expect(html.match(/<table>/g)).toHaveLength(1);
   });

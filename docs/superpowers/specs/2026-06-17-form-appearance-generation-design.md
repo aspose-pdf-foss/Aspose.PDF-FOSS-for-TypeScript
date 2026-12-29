@@ -178,8 +178,10 @@ are the corresponding short names.
   `0xA1–0xEF` and `0xF1–0xFE`. Other entries are zero.
 
 When checking saved appearance text, use an explicit PDF width if
-present. Without `/Widths`, a usable embedded advance takes precedence
-over the AFM fallback. [Check both layout and extraction](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats).
+present. For a byte outside a simple font's `/Widths` array, use
+`/MissingWidth` if specified, otherwise an embedded advance or zero.
+Without the array, a usable embedded advance takes precedence over
+the AFM fallback. [Check both layout and extraction](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats).
 The byte that selects a check mark can still extract as `4` (`lh8y`).
 
 For a synthesized button, `glyphBody` sets the font size to 80% of
@@ -197,6 +199,9 @@ See [a 20 pt example](../notes/2026-12-19-proof-sheets-and-text.md#symbol-and-za
   `/NeedAppearances`.
 - `Field.GenerateAppearance()` regenerates one field; leaves the global flag
   as-is.
+- Writing or removing `TextField.RichTextValue` leaves the existing
+  widget drawing in place. [Regenerate after editing markup](2026-08-04-text-field-variants-design.md#rv)
+  before saving an interactive form (`a2l8`).
 
 ## Error handling & edge cases
 

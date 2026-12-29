@@ -4,6 +4,8 @@
 > includes hidden layers and skips empty `quads` before counting (`g0rl`).
 > The original loop below predates that filter and the document method's
 > placement checks across pages. See [current behavior](../specs/2026-07-03-search-driven-redaction-design.md#behavior).
+> [Inspect individual letters after rotation](../notes/2026-12-16-redaction-coverage.md#check-rotated-text-after-saving).
+> A repeat search can miss surviving characters (`i2b5`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

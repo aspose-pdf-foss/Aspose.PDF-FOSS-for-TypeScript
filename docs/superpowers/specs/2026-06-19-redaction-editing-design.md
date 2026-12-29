@@ -177,6 +177,9 @@ metadata intact even with `scrubMetadata: true`. An explicit
 Check [the standalone output](../../../README.md#check-the-saved-redaction).
 Compare decoded streams, extracted and accessible text, affected pixels
 and sibling placements. A raw string scan alone cannot cover all encodings.
+For [rotated text](../notes/2026-12-16-redaction-coverage.md#check-rotated-text-after-saving),
+compare the first and last glyphs with the full match. An incomplete
+edit can prevent another match while leaving individual letters (`i2b5`).
 
 ## Flatten track (`flatten.ts`)
 
@@ -192,9 +195,12 @@ a supported viewer fallback when `/AP` is absent, perform these steps.
   Matrix, then scale/translate the transformed bounding box to the Rect.
 - Remove the annotation from `/Annots`.
 
-Skip Hidden, NoView and switched-off annotations. A popup is never
-painted and is removed with a baked parent. A present but unusable `/AP`
-suppresses fallback. A baked widget may leave its field in the form tree.
+Skip Hidden, NoView and switched-off annotations. Never paint a popup.
+After collecting painted dictionaries, remove same-page windows whose
+direct `/Parent` resolves to one of them. [Check the link direction](../notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent)
+independently of annotation order. A present but unusable `/AP`
+suppresses fallback. Refresh an edited FreeText drawing before baking.
+A baked widget may leave its field in the form tree.
 
 ### L2 — flatten form fields
 

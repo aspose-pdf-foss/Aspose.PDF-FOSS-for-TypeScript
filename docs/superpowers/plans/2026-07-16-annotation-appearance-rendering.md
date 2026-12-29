@@ -3,6 +3,8 @@
 > This plan records `57b` before `vdp`. Flattening now shares
 > `isAnnotVisible` with rendering. It never paints a popup and removes
 > one only with its baked parent. See the [current checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
+> [Compare the two link directions](../notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent)
+> and check for a surviving chain of windows (`l3ip`).
 > For the current [PNG and SVG expectations](../notes/2026-12-18-page-rendering.md#annotation-and-widget-previews),
 > distinguish missing appearances from unusable stored ones.
 

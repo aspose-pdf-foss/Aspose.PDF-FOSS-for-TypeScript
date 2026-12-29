@@ -113,6 +113,10 @@ Form transform, filter and image binding to check stale handles. The
 [editor](../../../src/imageplacement.ts) checks the call path and decoded
 content before committing. An identified image remains removable under
 its [original stamp ID](2026-12-19-interactive-actions-and-stamps.md#content-stamps).
+The [partial redaction path](2026-12-19-interactive-actions-and-stamps.md#compare-a-redacted-image-stamp-with-a-rubber-stamp)
+can lose the ID (`2hp6`). When two draws share an unfiltered stream,
+[compare the input bytes and both draws](2026-12-16-redaction-coverage.md#compare-two-draws-of-an-unfiltered-image)
+after redaction (`sqd2`).
 An audit can report a draw that the editor cannot isolate, including
 draws more than eight Forms deep.
 

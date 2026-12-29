@@ -90,3 +90,7 @@ Check [native bookmarks after a save](../notes/2026-12-18-bookmark-interchange.m
 For whole-document copying, see [merge behaviour](../../../README.md#check-bookmarks-and-attachments-after-merging).
 The [XML exchange methods](../../../README.md#choose-a-bookmark-format)
 append converted roots, while `SetOutlines` replaces the tree.
+For [HTML bundle navigation](../notes/2026-12-18-bookmark-interchange.md#check-bookmark-links-in-html),
+the exporter resolves explicit and named targets to page anchors.
+It preserves the hierarchy and displays all levels regardless of `Open`.
+Omitting a target page leaves the title in the list without a link.

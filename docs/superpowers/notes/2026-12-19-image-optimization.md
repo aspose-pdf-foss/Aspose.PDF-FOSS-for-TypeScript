@@ -90,6 +90,31 @@ the saved file lengths separately. In the reopened PDF, call
 `GetImagePlacements({ minDpi: 144 })` on the first page. Only the larger
 draw should fall below the threshold after downsampling.
 
+Keep a reference to `page.Images[0]` before the 144 DPI run. Its
+`Width` remains 64. Read `page.Images[0]` again on the same page and
+expect 32. The replacement uses the old object number but a different
+stream. On Node 24.16.0 the encoded payload fell from 2,282 to 702
+bytes. The JPEG report counted 1,580 bytes saved and the full PDF
+shrank by 1,571 bytes.
+
+### Check the JPEG settings
+
+Use fresh copies of the same two-placement fixture. These observations
+on `3a71ba87` reproduce `9bv0`. Keep the original file for comparison.
+
+| `images` | Saved pixels | Encoded bytes | Check |
+|---|---|---:|---|
+| `{}` | 64 × 64 | 1,448 | Default quality 75 retains the gradient |
+| `{ dpi: 0 }` or `{ dpi: -72 }` | 1 × 1 | 284 | Both dimensions hit the one-pixel floor |
+| `{ quality: NaN }` | 64 × 64 | 305 | All 64 entries in the first JPEG quantization table are zero |
+
+For the last case, read `page.Images[0].RawData` after reopening.
+Find the first `FF DB` marker and skip its length and table selector.
+Compare the next 64 bytes with the default run. [Quality scaling](../../../src/jpegfdct.ts)
+rounds finite input and clamps it to 1–100. `NaN` survives those
+operations and becomes zero in the integer table. Check the rendered
+gradient even when dimensions match and `bytesSaved` is positive.
+
 ## Check what stayed in the PDF
 
 - [Placement scan](../../../test/imageusage.test.ts) — draw a Form twice

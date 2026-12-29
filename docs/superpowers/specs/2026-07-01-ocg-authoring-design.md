@@ -105,6 +105,9 @@ the property names and saved pixels](../notes/2026-12-19-layer-removal.md#check-
 
 When deleting the layer, `pruneProperties` checks the stored reference
 directly (`lzf`). The property name can be arbitrary in an imported PDF.
+Remove [unused aliases](../notes/2026-12-19-layer-removal.md#check-unused-names-on-another-page)
+on every page. The same key on a different page can identify a surviving
+layer, so resolve names within each resource dictionary.
 
 ## 3. Tag images & annotations
 

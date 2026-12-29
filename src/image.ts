@@ -63,8 +63,10 @@ export function collectImagePlacements(doc: Document, page: Page, minDpi?: numbe
   return placements;
 }
 
-/** A live handle to an embedded image XObject. Handles from `page.Images`
- *  also support page-scoped replacement and removal. */
+/** A handle to an embedded image XObject stream. Handles from `page.Images`
+ *  also support page-scoped replacement and removal. Read `page.Images`
+ *  again after JPEG optimization. A previous handle keeps the original
+ *  stream even when the object number is reused. */
 export class ImageInfo {
   constructor(
     private readonly doc: Document,

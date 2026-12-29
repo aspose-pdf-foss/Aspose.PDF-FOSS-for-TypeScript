@@ -5,6 +5,9 @@ Epic `no93` reconstructs editable Markdown from a PDF. See the
 API and [Markdown authoring](2026-12-17-markdown-authoring.md) for the
 reverse direction. The original designs predate several additions,
 including [figure crops](2026-12-19-reflow-figures.md) and asynchronous export.
+For a [layered plot](2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer),
+count the external PNGs and the caption separately. After a [horizontal cut](2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)
+the caption can repeat even when there is only one image (`tctk`).
 
 | Issue | Implementation and design | What to check |
 |---|---|---|

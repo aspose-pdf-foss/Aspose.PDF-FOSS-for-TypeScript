@@ -50,3 +50,30 @@ for the precedence of configured roots.
   keep detached CMS and SHA-256 for optional historical hints. A required
   legacy-only subfilter causes `Sign` to throw `SeedValueError` without
   changing the prepared document. See the [writer requirements](2026-12-15-legacy-write-requirements.md).
+
+## Compare a rotation with a rewrite
+
+Run the [public example](../../../README.md#verify-historical-adobe-signatures)
+on each fixture with the same root and date throughout. Set
+`doc.Pages[0].Rotate = 90` after the first verification. Check again in
+memory, then make both outputs from that same document. Open each output
+separately before calling `VerifySignatures`. Both files show the rotation.
+
+| Bytes checked | `integrity` | `signature` | `chain` | `coversWholeFile` |
+|---|---|---|---|---|
+| Original, including after the unsaved edit | `valid` | `valid` | `trusted` | `true` |
+| Reopened `doc.Save()` | `valid` | `valid` | `trusted` | `false` |
+| Reopened `doc.Save({ incremental: false, balancePageTree: true })` | `tampered` | `invalid` | `unchecked` | `false` |
+
+The append reports the changed page in `modifications`. A standalone
+rewrite changes the position of the signature contents. On these files
+the findings include `contents-gap-mismatch` and `signed-revision-unverified`.
+This differs from changing only signed page text while leaving the
+signature dictionary in place. In particular, the encapsulated signature
+case in the preceding section assumes the verifier can bind that dictionary
+to the signed revision.
+
+Also try `doc.Save({ balancePageTree: true })` without forcing a rewrite.
+All four inputs default to incremental saving and raise
+`UnsupportedFeatureError`. Test [tree shape](2026-12-19-page-layout-and-output.md#balanced-page-trees)
+on the unsigned 65-page sample instead.

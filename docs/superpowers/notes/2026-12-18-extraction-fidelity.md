@@ -225,7 +225,9 @@ first page twice. Both readings give four rows and three columns.
 
 Inspect `Name` for `id === 'h1'` and `scope === 'Column'`. HTML maps
 `Column` to `col` and `Row` to `row`. A PDF scope of `Both` has no single
-HTML equivalent and the writer omits the attribute. Check `NYC` against
+HTML equivalent and the writer omits the attribute. [Check both header
+IDs and references](2026-12-19-semantic-figures-and-tables.md#check-html-header-associations)
+with quotes and ampersands (`tqw`). Check `NYC` against
 its explicit layout box `[250, 312, 285, 328]`. Where that box is absent,
 [the reader](../../../src/tablestruct.ts) uses content bounds for a
 single-page cell. These can be much smaller than the printed borders.
@@ -595,6 +597,26 @@ detections to inspect orientation before joining slices.
 ```sh
 npm test -- test/tableorient.test.ts test/table.test.ts test/table-borders.test.ts test/table-stitch.test.ts test/detected-table-edits.test.ts
 ```
+
+### Check a letter near the grid edge
+
+In the [90° grid](#rotated-grids), replace `text(55, 60, 'Y')` with
+`text(96, 60, 'i')`. Keep `rotate(90, 100, 100, ruledInner)`. Save
+and reopen with `page.Rotate` set to 0, then repeat with 90. Both
+display settings gave the same angle (π/2) and upright grid bounds.
+Read the cells with `page.GetTables({ structure: 'off', region })`.
+
+| Page-space `region` | First row | Second row |
+|---|---|---|
+| Omitted | `['X', 'i']` | `['p', 'q']` |
+| `[20, 100, 100, 200]` | `['X', '']` | `['p', 'q']` |
+| `[19, 99, 101, 201]` | `['X', 'i']` | `['p', 'q']` |
+
+The 10 pt Helvetica `i` advances from y = 196 to 198.22. Its centre
+falls inside the tight region. [The region filter](../../../src/table.ts)
+uses the midpoint of `GlyphEvent.quad` before transforming the pen span.
+It tests y = 201, half a font size above the origin (`z9z7`). Compare
+with unrestricted extraction before concluding that a cell is empty.
 
 ## Focused tests
 

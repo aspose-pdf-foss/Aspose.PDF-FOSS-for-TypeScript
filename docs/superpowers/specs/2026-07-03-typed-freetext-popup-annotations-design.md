@@ -61,6 +61,14 @@ Setting `FontSize` or `TextColor` rebuilds `/DA` using the existing font
 key and preserves the other value. `SetFont` selects a new face and
 redraws. After setting text or styling directly, call `RegenerateAppearance`.
 
+`CalloutLine` and `CalloutEnding` also require a redraw. In contrast
+to creation, changing `/CL` leaves `/Rect` and `/RD` in place. Keep
+the new leader inside the outer rectangle. Assign `'None'` to `/LE`
+for a plain line. With `/CL` present and `/LE` absent, the appearance
+builder draws an open arrow. Clearing `CalloutLine` leaves `Intent` and
+`CalloutEnding` untouched. [Check the saved path](../notes/2026-12-18-authoring.md#edit-the-leader)
+and test missing coordinate slots separately (`lu1g`).
+
 ### `PopupAnnotation extends Annotation`
 - `Open`: `boolean` ↔ `/Open` (mirrors `TextAnnotation.Open`).
 - `Parent`: `Annotation | undefined` ↔ `/Parent`, resolved through
@@ -142,6 +150,12 @@ Each call appends a window, even if the parent already has one
 (`nul7`). To change the initial state, [edit the linked popup](../../../README.md#add-a-freetext-callout-and-popup)
 and verify both references after reopening.
 
+Pass a boolean `open` on both creation paths. `createPopup` currently
+tests truthiness, so JavaScript `'false'` opens the window. The `Open`
+setter checks the type (`bjir`). The parent lookup checks page membership
+but accepts another popup. [A nested window](../notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent)
+can retain the flattened parent through two `/Parent` links (`l3ip`).
+
 ### Auto-popup
 
 Centralized in the existing `createAnnotation` helper: add an optional
@@ -211,12 +225,11 @@ Run `npm run typecheck` and `npm test` green before closing.
 
 ## Docs (`README.md`)
 
-- Add `AddFreeText`/`AddPopup` usage to the annotations example and the
-  API-overview table.
-- Extend the typed-handle paragraph with `FreeTextAnnotation`
-  (`Alignment`/`FontSize`/`TextColor`/`BorderWidth`/`InteriorColor`/`CalloutLine`)
-  and `PopupAnnotation` (`Open`/`Parent`).
-- Note the `popup` auto-attach option on the markup-family `Add*` methods.
+- [Create a callout and popup](../../../README.md#add-a-freetext-callout-and-popup)
+  with `AddPopup` or the `popup` option. Check `Open` and `Parent`.
+- [Edit the saved leader](../../../README.md#edit-a-saved-callout) and
+  [refresh the appearance](../../../README.md#update-a-freetext-appearance)
+  before flattening the note.
 - Check [the current subtype list](../../../README.md#create-and-search-annotations).
   [Ink, Polygon and Polyline](../../../README.md#edit-polygons-polylines-and-ink)
   also have typed handles (`g6p`).

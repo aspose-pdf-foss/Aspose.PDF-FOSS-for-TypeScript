@@ -50,6 +50,58 @@ the marker fill, no-match behaviour and total across pages. Also check
 and [path preflight](../../../test/redact-paths.test.ts) before changing
 how [the document method](../../../src/document.ts) batches pages.
 
+### Check rotated text after saving
+
+For `vcc` and `i2b5`, use a fresh Letter page for each angle. Rotate
+the text block itself. Leave the page display rotation at zero.
+
+```ts
+page.AddTextBlock('SECRET', [300, 400, 120, 32], {
+  font: 'Courier', fontSize: 12, rotate: 180,
+});
+page.AddText('Keep', 72, 700);
+```
+
+Save and reopen. Inspect `page.Search('SECRET')[0].quads` before
+editing. Compare `page.RedactText('SECRET')`, `doc.RedactText('SECRET')`
+and `doc.MarkRedactText('SECRET')` followed by `doc.ApplyRedactions()`
+on separate copies. Every call returned 1 on `65ec1663`. After a full
+save, [inspect the fragments](../../../README.md#check-the-saved-redaction)
+and repeat the search.
+
+| Rotation | Search rectangle, rounded to 0.1 pt | Reopened `GetText()` | Whole-word occurrences of `SECRET` |
+|---|---|---|---:|
+| 0° | `[300, 420, 343.2, 432]` | `Keep` | 0 |
+| 90° | `[280, 400, 280, 448]` | `Keep` | 0 |
+| 180° | `[264, 380, 292.8, 392]` | `Keep\nS T` | 0 |
+
+At 180° the first and last characters survive as separate fragments.
+For this fixture only, `page.Redact([[250, 360, 310, 400]])` on the
+original 180° page leaves only `Keep`. At 90° the search rectangle
+has zero width. Inspect the painted marker even if the text is gone.
+
+Repeat with `color: [1, 0, 0]` for immediate removal or `fill: [1, 0, 0]`
+for review marks. In `ToPixels({ scale: 1 })` sample columns 240–369
+and rows `height - 1 - y` for integer y from 350 through 469. Count red
+pixels with R > 240 and both G and B < 10. Count dark pixels with R < 200.
+The control word `Keep` lies outside this area.
+
+| Edit | Red pixels | Dark pixels |
+|---|---:|---:|
+| 0° search | 516 | 0 |
+| 90° search | 0 | 0 |
+| 180° search | 336 | 41 |
+| 180° explicit rectangle above | 2,400 | 0 |
+
+These are measurements for this fixture. The immediate and reviewed
+paths agreed. At 90° there was no painted marker. At 180° both the
+marker and surviving ink were visible.
+
+Compare [the search box](../../../src/textedit.ts) with the pen span
+and transformed font height. [The removal test](../../../src/redact.ts)
+also uses the stored glyph quad. Check both paths independently of
+[fragment reporting](2026-12-19-proof-sheets-and-text.md#compare-a-rotated-label-with-its-advance).
+
 ### Password-protected pages with a FreeText comment
 
 To check the examples together (`7qyl`), open the bytes from
@@ -66,6 +118,31 @@ Both pages had empty text and the title was absent. On page one,
 `SearchAnnotationText('Case 1234')` and `SearchAnnotations('Case 1234')`
 each returned one result. The popup was still present. An empty page
 search alone would miss the surviving comment and its appearance.
+
+Run [`inspectRedaction`](../../../README.md#check-the-saved-redaction)
+on page 1 with the output user password. Expect `auth.role` to be
+`user`, `title` to be absent and `fragments` to be empty. The surviving
+annotation list still contains `FreeText` with `Case 1234` and `Popup`.
+Inspect the preview alongside the stored comment.
+
+### Compare redaction and flattening order
+
+Repeat with `Case 1234` only in the FreeText comment and its regenerated
+appearance. Keep the original leader, border and fill from `makeCallout`
+and set the title to `Dispatch`. Start each row with a new copy, opened
+using the owner password. Call `RedactText(/Case\s+\d{4}/, { scrubMetadata: true })`
+directly so that a zero count can be inspected.
+
+| Operations | Observed result |
+|---|---|
+| Redact | 0 matches. Both annotations and the title remain. Each annotation search finds one hit. |
+| Redact, then `FlattenAnnotations()` | 0 matches, 1 draw. After reopening, `Case 1234` is page text, the title remains and the annotation list is empty. |
+| Flatten, then redact | 1 draw. Redaction throws `UnsupportedFeatureError` for a partial complex stroke on this callout. Discard that working copy. |
+
+The same results held for the three password writers. A flattened
+appearance can bring vector artwork into the removal area. Inspect
+[the drawing before flattening](2026-12-18-authoring.md#edit-the-leader)
+and [the parent and popup after flattening](2026-12-19-form-removal-and-flattening.md#check-the-popup-parent).
 
 ```sh
 npm test -- test/redact-search.test.ts test/redact-apply.test.ts test/search-region.test.ts test/optional-content-extract.test.ts test/redact-annots.test.ts test/redact-paths.test.ts test/replace-options.test.ts
@@ -219,6 +296,31 @@ The [overlap tests](../../../test/redact-annots.test.ts) cover the default
 and opt-out. The [orphan widget tests](../../../test/redact-orphan-widget.test.ts)
 check the fallback when the form tree cannot locate the field.
 
+### Check a widget targeted by a Hide action
+
+For `mssf`, repeat the removal with a [viewer action](../../../README.md#control-layer-and-annotation-visibility)
+outside the cut. In a Letter PDF place text `A123` at (72, 700), then a
+text field named `phone` at `[72, 690, 150, 720]`. Set its value to
+`Example321`. Add a link at `[200, 500, 310, 525]` with the action
+`{ type: 'hide', targets: [page.Annotations[0]] }`. The first annotation
+is the field's widget. Save and reopen the input before each edit.
+
+Use the rectangle `[68, 690, 160, 720]` for `Redact` and for a mark
+followed by `ApplyRedactions`. On another copy use `RedactText('A123')`.
+Keep the default annotation removal and reopen a standalone save.
+
+| Target on the surviving link | Fields left | Saved value |
+|---|---:|---|
+| Widget handle | 0 | `Example321` remains reachable through the link |
+| Field name `'phone'` | 0 | The name remains, but the answer is absent |
+| Control with no link | 0 | The answer is absent |
+
+All three edits gave the same results. Resolve the surviving link's
+`/A`, then `/T` and inspect the referenced dictionary's `/V`. A target
+can also be an array. The typed action and the field list alone can
+miss this value (`iifw`). Compare [ordinary note removal](2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction)
+where the surviving action drops its reference.
+
 ### When only the popup overlaps
 
 The [tagged replacement example](../../../README.md#check-the-replacement-in-the-structure-tree)
@@ -264,6 +366,11 @@ the edit. Inspect the stream and structure independently.
   around artwork supplies no textual description by itself.
 - Repeat without a structure tree. The replacement still paints and the
   writer adds no marked-content wrappers.
+
+For a combined `nmjf` and `mssf` check, [apply a mark beside a link](../../../README.md#check-links-and-bookmarks-after-applying-a-mark).
+The reopened page has one artifact and the tree reads `REMOVED` with
+either annotation setting. Compare the remaining annotations, viewer
+actions and attachment destination independently.
 
 ### What the warning can establish
 
@@ -347,6 +454,77 @@ The inverse transform can place an exact edge just beyond a pixel
 boundary before outward rounding. `[0, 0, 70, 100]` cleared 80 pixels
 instead of 70. Cutting from the bottom to y = 70, 80 and 90 across
 the full width cleared 80, 90 and 100 pixels respectively.
+
+### Check packed colour samples
+
+For `njs` (`ee12683a`), use [buildPlacedRawImagePdf](../../../test/helpers/build-image-pdf.ts)
+with `width: 4`, `height: 1` and `cm: '100 0 0 100 0 0'`. Supply the
+bytes below as `samples`. The builder wraps them in Flate. Redact
+`[0, 0, 25, 100]`, then repeat with a mark and `ApplyRedactions()` on
+another copy. Both paths give the following hex bytes from `Decode()`
+after a full save. Each replacement uses Flate and keeps the listed
+colour space and bit depth.
+
+| Colour space | Bits per component | Before | After |
+|---|---:|---|---|
+| DeviceGray | 1 | `bf` | `3f` |
+| DeviceGray | 2 | `e4` | `24` |
+| Indexed, gray palette | 4 | `ab cd` | `0b cd` |
+| Indexed, RGB palette | 8 | `01 02 01 02` | `00 02 01 02` |
+| DeviceCMYK | 8 | `0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19` | `00 00 00 00 0e 0f 10 11 12 13 14 15 16 17 18 19` |
+| DeviceGray | 16 | `12 34 56 78 9a bc de f0` | `00 00 56 78 9a bc de f0` |
+
+The [public example](../../../README.md#check-packed-samples-after-redaction)
+uses `[/Indexed /DeviceGray 15 <000102030405060708090a0b0c0d0e0f>]`.
+For the RGB palette use `[/Indexed /DeviceRGB 2 <ff000000ff000000ff>]`.
+Index zero selects red even though the default marker paints black.
+The [sample writer](../../../src/imageredact.ts) clears only the covered
+bits. The low four bits in the first row of the table are padding.
+The low four bits in the 4-bit example belong to the next pixel.
+
+### Compare two draws of an unfiltered image
+
+Use [emitObjs](../../../test/helpers/build-image-pdf.ts) to place one
+4 × 1 DeviceGray XObject twice on a 200 × 100 page. Start with
+8-bit samples `[10, 20, 30, 40]`. Use these page operators.
+
+```text
+q 100 0 0 100 0 0 cm /Im0 Do Q
+q 100 0 0 100 100 0 cm /Im0 Do Q
+```
+
+Save an independent snapshot of the input before opening. Cut the
+first column of the left draw with `Redact([[0, 0, 25, 100]])`.
+Compare the input with its snapshot and inspect both resources after
+a full save. Look up the images by name. Resource order can differ
+from placement order.
+
+| Source filter | Input array changed | `Im0` on right | `RdImg0` on left | Red at (110, 0), scale 1 |
+|---|---|---|---|---:|
+| FlateDecode | No | 10, 20, 30, 40 | 0, 20, 30, 40 | 10 |
+| None | Yes | 0, 20, 30, 40 | 0, 20, 30, 40 | 0 |
+
+The [partial rewrite](../../../src/redact.ts) blanks samples in place.
+For raw streams the decoded array can share storage with the original
+PDF (`sqd2`). The replacement has a separate name in both cases.
+With packed 4-bit input `ab cd` the same problem changes both draws
+to `0b cd`. Opening a byte copy protects the caller's original array
+but leaves the two draws in the edited document sharing a source.
+
+### Compare grayscale samples with the preview
+
+Repeat the single-placement test above with a row of four black
+DeviceGray pixels and default decoding. At scale 1 inspect (80, 50)
+outside the cut. Before and after editing, 1-bit and 8-bit inputs
+give red 0. For 2, 4 and 16 bits, the page shows white even though
+the sample bytes are zero (`y5xv`). The [RGBA decoder](../../../src/imagergba.ts)
+can skip the image. Verify packed data separately.
+
+For 8-bit input add `extra: '/Decode [1 0]'`. All-zero input still
+shows black and all-255 input still shows white at that position
+(`77fs`). The replacement keeps the inverted mapping in its dictionary.
+Check the source first to distinguish an existing rendering problem
+from a change made during redaction.
 
 ## Rotated and skewed images
 

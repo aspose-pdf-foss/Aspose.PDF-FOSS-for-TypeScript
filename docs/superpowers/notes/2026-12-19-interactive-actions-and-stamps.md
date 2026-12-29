@@ -101,6 +101,28 @@ and [shared properties](2026-12-18-standards-and-document-properties.md#shared-d
 npm test -- test/annotation.test.ts test/annot-link-style.test.ts test/actions.test.ts test/xmp.test.ts test/metadata-sync.test.ts
 ```
 
+### Edit and exchange a saved review
+
+The [round trip](../../../README.md#edit-a-saved-review-without-changing-the-document-authors)
+exercises the original `tum` workflow. Use annotation `Name` to find
+the saved handle. Check the subtype before reading the typed properties.
+
+| Check | Before editing | After another save and reopen |
+|---|---|---|
+| Note (`fu3`) | `Text`, author Jo, contents `Verify` | Author Sam, contents `Verified` |
+| URI link (`c9p`) | `link` targets `https://example.org/` | Same action and target |
+| Text markup (`vpm`) | `mark` is a highlight with an appearance | No handle named `mark` |
+| Stamp (`82t`) | `Name` is `stamp`, `StampName` is `Approved` | Both names and the appearance survive |
+| Document properties (`rwn`, `82q`) | Info author `Ada, Lin`, XMP authors `['Ada', 'Lin']` | Same authors and XMP subject bag `['proof']` |
+
+For the handle and lifecycle checks (`tpa`, `pjo`), enumerate
+`page.Annotations` again after removing the highlight. A previously
+returned array still has its original entries. For an imported review,
+run the [hybrid field comparison](2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field)
+on the four original annotations. Both FDF and XFDF report `Text`,
+`Link`, `Highlight` and `Stamp` on page index 0. Only the highlight
+and stamp have `/AP` among those four. The field's widget is separate.
+
 ### Check sticky note options
 
 Run the [sticky note example](../../../README.md#choose-a-sticky-note-icon-and-window)
@@ -177,6 +199,39 @@ asked to show a field and a link. Reading the trigger changes neither.
 
 When removing a layer, also check [surviving membership dictionaries](2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary).
 Action operands and page property mappings are separate references.
+
+### Follow actions through a redaction
+
+Run the [tagged link example](../../../README.md#check-links-and-bookmarks-after-applying-a-mark)
+with and without `keepAnnotations`. It combines `n4mi.1`, `n4mi.2`
+and `n4mi.4`. Reopen the PDF before inspecting the targets.
+
+| Result | Default | `keepAnnotations: true` |
+|---|---|---|
+| Marks applied | 1 | 1 |
+| Remaining page annotations | Two links named `next` and `hide` | All three links and the note |
+| Targets of the surviving Hide action | The `next` link | The note and `next` link |
+| Page artifacts and structure text | One artifact, `REMOVED` | One artifact, `REMOVED` |
+| Destination of the Appendix bookmark | Page 2 of the attachment | Page 2 of the attachment |
+
+The embedded link beginning at x = 160 touches the mark's right edge. Removing
+it leaves the independent bookmark's `GoToE` action and the file in the
+embedded-files tree. The [overlay checks](2026-12-16-redaction-coverage.md#marker-and-overlay-tagging)
+cover the page only. Also check [explicit widget targets](2026-12-16-redaction-coverage.md#check-a-widget-targeted-by-a-hide-action)
+before relying on the absence of an annotation.
+
+Export both bookmarks as Java XML. The first loss at `[1]` reports
+the omitted `/GoToE` and the second at `[2]` the omitted `/Named`.
+The default result has no XML. With `allowLoss: true`, both titles
+have `PageNumber` zero. Importing that XML into a separate one-page
+PDF gives `imported: 2` and no new losses. Neither heading has a
+destination or action. The information was lost during export.
+
+On a fresh copy, add a visible layer named `Plans`. Add another link
+outside the cut with a [setOCGState action](../../../README.md#control-layer-and-annotation-visibility)
+that switches `Plans` off and then on. Both operations still reference
+`Plans` in that order after either edit. Reading the action leaves
+`Visible` true.
 
 ## Embedded destinations
 
@@ -324,6 +379,27 @@ pixels with a separately authored control after compressed and incremental
 saves. Inspect the other page when the pages share a contents array.
 For tagged output, check the page-specific structure child and null
 parent-tree slot. Remaining marked-content IDs must keep their indexes.
+
+### Compare a redacted image stamp with a rubber stamp
+
+For `n4mi.3`, put the [red tile](../../../README.md#check-the-pixels-under-a-redaction)
+at `[0, 0, 100, 100]` on a Letter page with numeric `stampId: 7`. Add
+text at (150, 150) with string `stampId: '7'`. Place an Approved stamp
+annotation at `[25, 10, 85, 50]`. Save and reopen. Only the image and
+text appear in `GetContentStamps()`.
+
+Redact `[0, 0, 25, 100]`. Repeat on a fresh copy by applying a mark.
+After a full save both edits give the following results.
+
+- The annotation disappears because it touched the cut (`mssf`).
+- The image still draws. Its first RGB triple is zero and its second
+  is red. [Check both the resource and placement](2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources).
+- The text ID survives but the image ID disappears (`2hp6`).
+  `RemoveContentStamps(7)` returns 0. Repeat without the annotation
+  to isolate the placement rewrite.
+
+As a control, extend the rectangle to x = 100. The entire image draw
+and its ID disappear together.
 
 ## Java bookmark XML
 

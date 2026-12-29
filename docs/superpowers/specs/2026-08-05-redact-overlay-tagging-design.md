@@ -15,6 +15,10 @@
 > See the [cid0 regression checks](../notes/2026-12-16-redaction-coverage.md).
 
 Before `nmjf` the marker box and overlay text were both untagged.
+The [tagged link example](../../../README.md#check-links-and-bookmarks-after-applying-a-mark)
+checks the artifact and replacement text independently of whether page
+annotations are retained. The bookmark's attachment remains reachable
+in either case.
 
 ## Original observations before path validation
 

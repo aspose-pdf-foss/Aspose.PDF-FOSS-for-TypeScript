@@ -1,5 +1,8 @@
 # Slice selected pages at displayed heights
 
+> [Compare visible and exported lines](../notes/2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)
+> in both modes. Reflow exports can repeat clipped text (`tctk`).
+
 > `o2vl.3` added [full-size continuation sheets](../../../README.md#slice-pages-at-unequal-heights).
 > The original cropped output remains the default. Both modes use the same cuts.
 

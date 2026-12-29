@@ -2,7 +2,7 @@
 
 **Issue:** aspose-pdf-foss-for-ts-njs
 **Date:** 2026-07-08
-**Status:** Approved
+**Status:** Implemented in `ee12683a`. [Compare the saved sample bytes](../notes/2026-12-16-redaction-coverage.md#check-packed-colour-samples).
 
 > The preservation guarantee concerns eligible samples. A replacement
 > can lose its own `/OC` binding. [Check hidden placements and edges](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples)
@@ -19,13 +19,13 @@ Re-quantization could change uncovered samples as well.
 
 ## Goal
 
-For images whose samples can be decoded without leaving the original colorspace
-(i.e. everything except DCT/JPX/JBIG2), blank the covered region **at sample
-level** and re-encode preserving the original `/ColorSpace`, `/BitsPerComponent`,
-and `/Decode`. Uncovered pixels stay byte-identical after re-inflation.
+For eligible unmasked images, blank the covered region at sample level
+and re-encode with the original `/ColorSpace`, `/BitsPerComponent` and
+`/Decode`. Compare uncovered components after re-inflation, including
+components sharing a byte with the cut.
 
-**Acceptance:** a partially-covered CMYK/Indexed image keeps its
-colorspace/bit-depth; uncovered pixels are unchanged; covered by vitest.
+The [regression cases](../../../test/redact-image.test.ts) check colour
+space, bit depth and uncovered samples for CMYK and Indexed images.
 
 ## Approach
 
@@ -39,11 +39,11 @@ to Flate can invert the uncovered pixels in [grayscale images and
 stencils](../notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
 (`vfji`, `at8z`).
 
-Blank value is **0** for every component (index 0 for Indexed, all-zero for
-CMYK/Gray/RGB). This destroys the covered content; the opaque redaction marker
-box is painted over the region afterward regardless, so the underlying value is
-never visible. Zeroing is uniform across colorspaces and needs no per-space
-"black" computation.
+Blanking writes **0** for every covered component. This selects index 0
+for an Indexed image and zero ink for ordinary DeviceCMYK. The visible
+colour also depends on the palette and `/Decode`. Marker paint is a
+separate operation. Inspect the [underlying samples](../../../README.md#check-packed-samples-after-redaction)
+even when the page looks solid black.
 
 ### Eligibility
 
@@ -80,8 +80,8 @@ covered pixel:
   way)
 - `bpc < 8` (1/2/4): clear exactly the `bpc`-bit field at the component's bit
   offset within its byte, leaving the other bit-fields in that byte untouched.
-  This is what keeps a box-edge byte shared with an uncovered pixel
-  bit-identical.
+  For example, clearing the first 4-bit sample changes `ab` to `0b`.
+  The second sample still has value 11.
 
 `coveredPixelRegion` uses `coveredPixelBox` for axis-aligned placements
 and polygon spans for rotation or skew. The ordinary sample path
@@ -96,10 +96,10 @@ default stencil mapping.
 
 - `blankSamples(samples: Uint8Array, w: number, h: number, nc: number, bpc: number, boxes: PixelBox[]): void`
   — in-place sample zeroing as specified above.
-- `encodeSamplesXObject(opts): { dict: PdfDict; raw: Uint8Array }`
-  — deflate blanked samples; build the new image dict by cloning
-  `Type/Subtype/Width/Height/ColorSpace/BitsPerComponent/Decode` (and `Intent`
-  if present) from the source dict, setting `Filter = FlateDecode` and dropping
+- `encodeSamplesXObject(srcDict: PdfDict, samples: Uint8Array): { dict: PdfDict; raw: Uint8Array }`
+  compresses the edited samples. It sets `/Type /XObject` and `/Subtype /Image`,
+  copies `Width/Height/ColorSpace/BitsPerComponent/Decode` and `Intent`
+  when present, sets `Filter = FlateDecode` and drops
   the original `/Filter` and `/DecodeParms`. `/ColorSpace` and `/Decode` values
   are carried over by reference (the palette/ICC/array objects stay reachable
   and are re-serialized by `Save`).
@@ -111,8 +111,10 @@ default stencil mapping.
 1. Determine eligibility from the source dict + resolved colorspace.
 2. **Eligible:** `samples = info.Decode()` (validates decodability);
    collect `coveredPixelRegion` spans for each rect in `boxes`;
-   `blankSamples(...)`; `encodeSamplesXObject(...)`. All validation runs before
-   `getOwned()` so a throw mutates nothing.
+   `blankSamples(...)`; `encodeSamplesXObject(...)`. This precedes
+   `getOwned()`, but the sample array can still alias an unfiltered
+   input. [Check both draws and the original bytes](../notes/2026-12-16-redaction-coverage.md#compare-two-draws-of-an-unfiltered-image)
+   before assuming the change is isolated (`sqd2`).
 3. **Ineligible:** existing `decodeImageRgba` → `blankPixels` →
    `encodeRgbaXObject` path, unchanged.
 4. Register the result as a fresh copy-on-write `RdImg<n>` XObject and return the
@@ -124,10 +126,10 @@ etc.
 
 ## Testing (`test/redact-image.test.ts` + fixtures)
 
-New fixture builder in `test/helpers/build-image-pdf.ts` that places a single
-image with an arbitrary raw `/ColorSpace` token (name or array, e.g.
-`[/Indexed /DeviceRGB 3 <palette-hex>]`), given `bits`, `filter`, `raw`, and a
-`cm`.
+[buildPlacedRawImagePdf](../../../test/helpers/build-image-pdf.ts) accepts
+`width`, `height`, `colorSpace`, `bits`, `samples` and `cm`. Supply the
+colour space as a PDF name or array and optional dictionary entries in
+`extra`. The builder applies Flate compression.
 
 Cases:
 

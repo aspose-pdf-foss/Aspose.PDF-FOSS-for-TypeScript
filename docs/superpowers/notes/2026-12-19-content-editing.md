@@ -35,6 +35,11 @@ Replacement yields `Final report` and redaction leaves `report`.
 The [static copy](../../../README.md#flatten-annotations-and-forms)
 contains the original line followed by two more lines reading `Draft`.
 
+For a comment with its own popup, [compare both operation orders](2026-12-16-redaction-coverage.md#compare-redaction-and-flattening-order).
+The page search can miss text that becomes page content after flattening.
+For [rotated page text](2026-12-16-redaction-coverage.md#check-rotated-text-after-saving),
+check the remaining fragments even when the complete word is absent.
+
 Before copying that page to another PDF, [compare each edit on a proof sheet](2026-12-19-composition-and-navigation.md#compare-edited-pages-with-their-proof-sheets)
 (`64rc`). Test the widget's visible value separately from its field name.
 An unflattened widget stays on the source. A painted value can travel

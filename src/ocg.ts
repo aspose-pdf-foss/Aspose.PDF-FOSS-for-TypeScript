@@ -1069,7 +1069,7 @@ export class OptionalContent {
    *  lose its stream. Check surviving appearances after saving.
    *  Clear matching membership bindings on surviving XObjects.
    *  Page /Resources /Properties names pointing straight to the deleted
-   *  group are removed, even without an intervening /OCMD. An indirect
+   *  group are removed, including unused aliases on other pages. An indirect
    *  membership dictionary in those page properties keeps its remaining
    *  /OCGs members and /VE branches. If both keys disappear, all page
    *  mappings to the dictionary and the object itself are removed.

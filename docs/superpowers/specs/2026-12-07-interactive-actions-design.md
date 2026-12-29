@@ -4,6 +4,9 @@
 > for selected actions and destinations. The formatter only produces text.
 
 > `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. See [viewer commands and visibility](../notes/2026-12-19-interactive-actions-and-stamps.md#viewer-commands-and-visibility) for reopened operands and action chains.
+> [Follow the surviving targets](../notes/2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction)
+> after removing a note. For widgets, check the raw target too. It can
+> retain the deleted field's value (`iifw`).
 
 Editors can author and inspect named viewer commands, annotation visibility changes and layer controls through the existing `PdfAction` union. Links, buttons and field triggers already use the same dictionary encoder and parser. Extending those functions keeps the same action usable at each entry point.
 

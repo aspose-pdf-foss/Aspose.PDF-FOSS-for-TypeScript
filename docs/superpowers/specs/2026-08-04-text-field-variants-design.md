@@ -58,13 +58,20 @@ documents Acrobat produces.
   [appearance support](../../../test/field-rich.test.ts) draws supported
   styling from `/RV` and falls back to `/V` for unusable markup. Password
   and comb fields retain their own rendering rules.
-- `undefined` deletes the key.
+- `undefined` deletes the key even when `RichText` is off.
+
+The setter marks the document modified but leaves the widget appearance
+intact. `Value` redraws with the current markup, so setting `Value` first
+can leave the old text visible after both assignments. Call
+`GenerateAppearance()` after the last edit. [Inspect the saved drawing](../notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+before flattening (`a2l8`).
 
 `TextFieldInit.richTextValue` mirrors it, validated before allocation.
 
-`formfield.ts` exposes the shared `richtext.ts` markup reader as
-`readRichTextValue`. FDF/XFDF interchange preserves the markup.
+[`readRichTextMarkup`](../../../src/richtext.ts) reads the raw value.
+`formfield.ts` retains `readRichTextValue` as a deprecated alias.
 `RichTextPlain` derives searchable text without rewriting the field.
+For FDF and XFDF, [verify imported markup and appearances separately](../../../README.md#import-and-export-form-data-fdf--xfdf).
 
 ## Field /AA actions
 

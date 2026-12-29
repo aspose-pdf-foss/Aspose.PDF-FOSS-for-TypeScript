@@ -33,8 +33,10 @@ wired through key derivation so a correct non-empty password also opens the file
 
 ## Public API
 
-Pass `{ password }` to `Document.Open(bytes, opts?)` or
-`Document.OpenFile(path, opts?)`. Omission tries the empty password.
+Pass `{ password }` to `Document.Open(bytes, opts?)`,
+`Document.OpenFile(path, opts?)` or `await Document.OpenAsync(bytes, opts?)`.
+Omission tries the empty password. A failed password check throws
+`InvalidPasswordError` or rejects the asynchronous call with that error.
 The [current options](../../../src/document.ts) also accept load limits
 and a separate `recipient` credential for supported PubSec documents.
 The reader encodes passwords as UTF-8. It does not apply SASLprep.
@@ -142,6 +144,11 @@ settings used to open the document. For an unsigned input, request
 supply new [encryption options](../../../README.md#write-encrypted-output)
 for a replacement password. [AESV4 input](../../../README.md#rewrite-an-aesv4-input)
 requires one of these explicit rewrites.
+
+`Authentication` describes the successful open. Saving does not
+reclassify that handle. [Reopen an edited comment](../notes/2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+with the user password after an owner-authenticated save. Compare the
+role, permission flags, title and popup state with the plaintext copy.
 
 ## Error handling
 

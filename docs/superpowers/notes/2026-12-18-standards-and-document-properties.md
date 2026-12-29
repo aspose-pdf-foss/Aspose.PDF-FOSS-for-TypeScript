@@ -14,6 +14,10 @@ and deleting `description` removes `/Subject`. The `dc:subject` bag
 and the custom Info key `Dept` remain. Confirm the catalog's `/Metadata`
 stream has `/Type /Metadata` and `/Subtype /XML`.
 
+For `tum`, [edit a reviewer's name](2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review)
+and verify that both document author fields retain their original values.
+Repeat in reverse with `ClearMetadata()`. The sticky note keeps its author.
+
 - Set only an Info custom key in a fresh document. `GetXmpRaw()` should
   still return `undefined`. Set a shared title to create a packet.
 - Mirror `D:20240603123045+02'00'` to `2024-06-03T12:30:45+02:00`.

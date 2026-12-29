@@ -5,6 +5,9 @@
 > Check [RGB aliases in page and Form resources](../notes/2026-12-16-redaction-coverage.md#named-inline-colour-spaces) independently of direct RGB.
 > Also [check image visibility](../notes/2026-12-16-redaction-coverage.md#check-axis-aligned-image-samples).
 > An unchanged sample can become visible when the replacement drops `/OC`.
+> For `njs`, [compare the two halves of a packed byte](../notes/2026-12-16-redaction-coverage.md#check-packed-colour-samples)
+> and [check shared unfiltered data](../notes/2026-12-16-redaction-coverage.md#compare-two-draws-of-an-unfiltered-image)
+> before relying on placement isolation (`sqd2`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -147,7 +147,7 @@ interface TableCell {
   row: number; col: number; rowSpan: number; colSpan: number;
   quad: Rect; text: string;
   isHeader?: boolean;   // TH — tagged path only
-  scope?: string;       // 'Row' | 'Column' | 'Both' | 'None' (TableAttributes)
+  scope?: string;       // 'Row' | 'Column' | 'Both' (TableAttributes)
   id?: string;          // element /ID, for header association
   headers?: string[];   // TD → ids of associated header cells
 }
@@ -178,8 +178,11 @@ behavior and existing tests are unchanged.
 
 - **`toHtml`** — when any row has a `section`, group rows into
   `<thead>`/`<tbody>`/`<tfoot>` (in head→body→foot order); emit `<caption>` from
-  `summary`. Header cells render as `<th>` with `scope`/`id` attributes when set;
-  data cells carry a `headers` attribute when set. Nested tables appear
+  `summary`. Header cells render as `<th>`. The writer maps `Column` to
+  `col` and `Row` to `row`. It omits scope for `Both` and retains explicit
+  `headers` associations. Escape double quotes as well as ampersands and
+  angle brackets in IDs and references. See [the HTML cases](../notes/2026-12-19-semantic-figures-and-tables.md#check-html-header-associations)
+  (`tqw`). Nested tables appear
   after the containing cell's own text.
 - **`toMarkdown`** uses the first declared header row where available.
   It emits nested tables as separate blocks following the parent.

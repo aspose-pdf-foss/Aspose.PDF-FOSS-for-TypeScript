@@ -9,6 +9,11 @@ The files use distinct synthetic user and owner passwords and restrict copying
 and modification. qpdf `--check` recognized each credential as its intended
 role and reported clean syntax and stream encoding.
 
+For `u91`, [compare file, byte and asynchronous opens](../../../docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+using these committed PDFs. Check the role, title and first page with
+both credentials. Omitting the password should fail on all three files.
+The [empty user password cases](../../encryption.test.ts) use separate inputs.
+
 Create the input from the repository root with `node --import tsx --input-type=module`
 and the following script.
 

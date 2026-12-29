@@ -103,6 +103,37 @@ page's table list can shift every later match if one element has no rows.
 A page reference on a cell is sufficient for the example above. An empty
 structure element alone does not guarantee output.
 
+### Check HTML header associations
+
+For `tqw` (`7a71e074`), extend the [two-row example](../../../README.md#preserve-table-header-associations-in-html)
+before saving. Reopen and compare `GetTables()[0].toHtml()` on page one
+with the table inside `doc.ToHtml({ fragment: true })`. Inspect the
+extracted cell values as well as the serialized HTML.
+
+| Input | Expected HTML |
+|---|---|
+| `TH` with `Column`, ID `qty"&` | `<th scope="col" id="qty&quot;&amp;">Units</th>` |
+| `TH` with `Row`, ID `maps` | `<th scope="row" id="maps">Maps</th>` |
+| `TD` with both IDs in `headers` | `<td headers="qty&quot;&amp; maps">12</td>` |
+| Change Units to `Both` | The header keeps its ID and loses `scope`. The two references on 12 stay intact. |
+
+The [reader](../../../src/tablestruct.ts) keeps PDF names such as
+`Column`. The [cell writer](../../../src/tablemodel.ts) converts them
+when emitting markup. Supplying an already escaped ID would escape its
+ampersands again. To check a table without explicit associations, omit
+the call setting `headers` and verify the writer adds none.
+
+Two variations expose current limitations.
+
+- Replace the Units ID and its reference with `net qty`. The emitted
+  `headers="net qty maps"` contains three tokens for two IDs (`mhkn`).
+- Set `scope: 'Row'` on the data cell holding 12. Both outputs include
+  `<td scope="row"` (`vmd2`). Keep scope on header cells when authoring.
+
+Run the [mapping tests](../../../test/tablemodel.test.ts), [tagged
+extraction tests](../../../test/table-tagged.test.ts) and [HTML tests](../../../test/html.test.ts)
+together.
+
 ### Check where the page is recorded
 
 Create `Table > TR > TD` with `Append` and draw `Sample` at (36, 700)
@@ -237,5 +268,5 @@ as the stroked control `S`.
 ## Focused tests
 
 ```sh
-npm test -- test/html.test.ts test/html-identity.test.ts test/figure-content.test.ts test/reflow-figure-crops.test.ts test/export-bundle.test.ts test/table.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/table-nested.test.ts test/tablestream.test.ts test/autotag-tables.test.ts test/readme-api.test.ts
+npm test -- test/html.test.ts test/html-identity.test.ts test/figure-content.test.ts test/reflow-figure-crops.test.ts test/export-bundle.test.ts test/table.test.ts test/tablemodel.test.ts test/table-tagged.test.ts test/table-slice-identity.test.ts test/table-nested.test.ts test/tablestream.test.ts test/autotag-tables.test.ts test/readme-api.test.ts
 ```

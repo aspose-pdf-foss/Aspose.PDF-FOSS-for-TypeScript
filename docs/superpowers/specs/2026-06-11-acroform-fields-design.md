@@ -26,8 +26,12 @@ See the [saved template checks](../notes/2026-12-18-form-template-editing.md#enu
 - Read-only enumeration for pushbuttons, signatures, unknown types
   (setter throws `UnsupportedFeatureError`).
 - Outside the original scope were appearance-stream generation, field creation/deletion,
-  flattening, JavaScript/calculation actions, XFA (ignored when present),
+  flattening, JavaScript/calculation actions, XFA,
   rich text (`/RV`), field flags API beyond what classification needs.
+- On a [hybrid form](../../../README.md#edit-a-hybrid-form), the field
+  tree and saved XFA dataset can hold different values. Use the
+  [dataset API](../../../README.md#write-saved-xfa-dataset-fields)
+  to edit the native answer separately (`txgg`).
 
 ## API
 

@@ -6,6 +6,12 @@
 Issue: `aspose-pdf-foss-for-ts-e1p`
 Follow-up `73p` added [annotation exchange](2026-07-20-xfdf-annotation-roundtrip-design.md).
 
+On [hybrid input](../../../README.md#check-a-review-imported-into-a-hybrid-form)
+(`txgg`) full field names select AcroForm values. A matching XFA data
+path does not change that selection. Updating the native dataset requires
+a separate write. A missing target field can be skipped while supported
+annotations on the same page still import.
+
 Round-trip AcroForm field values through the two standard data-exchange
 formats: FDF (PDF object syntax, PDF 32000-1 §12.7.7) and XFDF (XML, ISO
 19444-1). Self-contained and zero-dependency, layered on the existing

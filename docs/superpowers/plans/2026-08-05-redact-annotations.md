@@ -1,5 +1,9 @@
 # Redaction Removes Covered Annotations Implementation Plan
 
+> Check [a widget targeted by a Hide action](../notes/2026-12-16-redaction-coverage.md#check-a-widget-targeted-by-a-hide-action).
+> An empty field tree can coexist with a saved value in the detached
+> widget (`iifw`).
+
 > `mssf` · The [saved PDF checks](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields) include edge contact, outlying popups
 > and widgets whose field is missing from the form tree. `keepAnnotations`
 > bypasses this removal. Applied redaction marks are still consumed.

@@ -11,6 +11,10 @@ syntax, PDF 32000-1 §12.7.7) and the XFDF `<annots>` element vocabulary (ISO
 
 ## Scope
 
+Review authorship travels with the annotation. The target's document
+authors and saved XFA data stay intact. [Compare the two reports](../notes/2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field)
+when the source contains both annotations and form values.
+
 In scope: the 18 XFDF annotation types — `text`, `highlight`, `underline`,
 `squiggly`, `strikeout`, `square`, `circle`, `line`, `polygon`, `polyline`,
 `ink`, `freetext`, `stamp`, `caret`, `sound`, `link`, `fileattachment`,

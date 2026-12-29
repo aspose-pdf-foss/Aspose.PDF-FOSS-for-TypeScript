@@ -16,9 +16,11 @@ import { rethrowLimit } from './errors.js';
 export interface OptimizeImageOptions {
   /** Scale both dimensions by min(1, dpi / highest measured DPI).
    *  A shared image is resized once. Larger placements can end up below
-   *  this resolution. Omit to keep the pixel dimensions. */
+   *  this resolution. Omit to keep the pixel dimensions. Supply a
+   *  positive finite value. Zero or less can shrink both axes to one pixel. */
   dpi?: number;
-  /** IJG scale 1..100. Default 75. */
+  /** IJG scale 1..100. Default 75. Check for finite input before calling.
+   *  NaN can produce a JPEG with zero quantization entries (9bv0). */
   quality?: number;
   /** Use spectral-selection progressive JPEG (SOF2). Default false
    *  writes baseline JPEG. Both formats use the same quality setting. */

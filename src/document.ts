@@ -322,6 +322,7 @@ export interface AddFontOptions {
    *  drawing or measuring with this font. Defaults to false unless a shaper
    *  is registered. The built-in shaper uses the supplied code points.
    *  If normalizing to NFC or NFD, measure and draw the same string.
+   *  Use that spelling for literal searches of the saved label too.
    *  Override with `shape` on {@link Page.AddText},
    *  {@link Page.AddTextBlock} or {@link Page.MeasureText}. */
   shape?: boolean;
@@ -982,8 +983,10 @@ export class Document {
     return Document.openBytes(buf, opts);
   }
 
-  /** Open bytes with the usual credentials or a promise-based PubSec key
-   *  provider. Keep the provider available for authenticated revision reads.
+  /** Open bytes with the same password option as {@link Open} or a
+   *  promise-based PubSec key provider. A rejected password rejects the
+   *  promise with InvalidPasswordError. Read Authentication on the returned
+   *  document. Keep the provider available for authenticated revision reads.
    *  Use {@link SaveAsync} for incremental writes with `keyTransportAsync`. */
   static async OpenAsync(buf: Uint8Array, opts: OpenAsyncOptions = {}): Promise<Document> {
     if (!opts.recipient || !('keyTransportAsync' in opts.recipient)) return Document.openBytes(buf, opts);
@@ -1767,7 +1770,8 @@ export class Document {
     return writeFdf(collectFormData(this, opts));
   }
 
-  /** Export AcroForm values as XFDF. Set `includeEmpty: true` to send
+  /** Export AcroForm values as XFDF. XFA dataset values and document
+   *  metadata stay with the source. Set `includeEmpty: true` to send
    *  unchecked boxes as Off. With `annotations: true`, include
    *  supported annotations and assign missing /NM names in the source.
    *  Assign unique names per page before export. XFDF carries reply targets
@@ -1795,7 +1799,9 @@ export class Document {
    *  Each entry targets a zero-based page and replaces a matching /NM
    *  there. Two entries with the same page and name count as two imports
    *  but occupy one slot. Unnamed entries can append again on repeated import.
-   *  Inspect importedAnnots and skippedAnnots separately from field results. */
+   *  Inspect importedAnnots and skippedAnnots separately from field results.
+   *  Importing a reviewer's note leaves the document authors in Info and
+   *  XMP unchanged. */
   ImportFdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readFdf(bytes), opts);
   }
@@ -1808,7 +1814,8 @@ export class Document {
    *  With `annotations: true`, reads normal appearances encoded as PDF fragments
    *  or Acrobat COS XML. An unreadable payload alone causes no skip. Import
    *  regenerates artwork where possible. A stamp can arrive without artwork.
-   *  See {@link ImportFdf} for annotation handling and the import report. */
+   *  Note authors remain annotation properties. See {@link ImportFdf} for
+   *  annotation handling and the import report. */
   ImportXfdf(bytes: Uint8Array, opts: ImportOptions = {}): ImportReport {
     return applyFormData(this, readXfdf(bytes), opts);
   }
@@ -4665,7 +4672,9 @@ export class Document {
    *  a later update replaces a field. Each report identifies byte-range
    *  integrity, signature validity, certificate trust and revocation separately.
    *  Encrypted revision reads reuse the opening credential and load limits.
-   *  Unsaved edits are outside the stored bytes checked here.
+   *  Unsaved edits are outside the stored bytes checked here. Reopen saved
+   *  output to check coverage of the latest revision. An append can preserve
+   *  a valid historical signature while coversWholeFile becomes false.
    *  Reports include structural findings and later revisions. Supply
    *  `trustAnchors` or `hostTrust` for path validation. A trusted path
    *  identifies the anchor source in `trustSource`. Neither option enables
@@ -6029,7 +6038,8 @@ export class Document {
   /** Redact matching page text, including hidden optional content, and
    *  count matches with at least one glyph rectangle across all pages.
    *  A match can span lines within one page and counts once. A zero count
-   *  leaves metadata unchanged.
+   *  leaves metadata unchanged. Search covers page text. Check comments
+   *  separately and inspect rotated text for surviving letters (i2b5).
    *  Multiple target pages are checked for unsupported paths and conflicting
    *  tagged Form bindings before edits begin. See {@link Page.RedactText}. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
@@ -6209,7 +6219,9 @@ export class Document {
    *  Cut bands flatten supported visible appearances and omit live annotations,
    *  fields and structure tags. Incoming links and bookmarks target the first
    *  band. Whole pages retain supported controls. Clipping leaves
-   *  off-band content in the copied streams. Use redaction for erasure. */
+   *  off-band content in the copied streams. Use redaction for erasure.
+   *  Export semantic HTML, Markdown or flow DOCX from the source before
+   *  slicing to avoid repeated text from outside the visible bands. */
   SlicePages(cuts: readonly PageSliceCut[], options: PageSliceOptions = {}): Document {
     const plan = this.PreviewPageSlices(cuts, options);
     const copy = this.scanSource(true);
@@ -6590,8 +6602,9 @@ export class Document {
   }
 
   /** Flatten annotations on every page and return the total number baked.
-   *  A popup is never painted or counted. It leaves the page when its
-   *  parent is baked on that page. Baking a tagged widget can leave
+   *  A popup is never painted or counted. Its /Parent must point to a
+   *  baked annotation on that page for the popup to leave the list.
+   *  Regenerate edited FreeText appearances first. Baking a tagged widget can leave
    *  its field and XFA data intact while the tag becomes a Figure.
    *  Use {@link FlattenForm} to remove the entire form.
    *  See {@link Page.FlattenAnnotations}. A flattened redaction preview

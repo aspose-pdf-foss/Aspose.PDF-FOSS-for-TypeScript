@@ -561,7 +561,8 @@ export class Page {
 
   /** Add a /FreeText box or callout with a normal appearance and local font
    *  resources. Call {@link FreeTextAnnotation.RegenerateAppearance} after
-   *  editing plain Contents. */
+   *  editing plain Contents, CalloutLine or CalloutEnding. Keep the
+   *  new leader and its ending inside the annotation rectangle. */
   AddFreeText(opts: FreeTextOptions): FreeTextAnnotation {
     return addFreeText(this.doc, this, opts);
   }
@@ -573,7 +574,9 @@ export class Page {
     return addCaret(this.doc, this, opts);
   }
 
-  /** Attach a viewer window to an indirect annotation on this page.
+  /** Attach a viewer window to an indirect markup annotation on this page.
+   *  Avoid using another popup as the parent. A nested window can keep
+   *  flattened markup reachable through the parent chain (l3ip).
    *  Pass the parent handle or its Dict. The window defaults to closed,
    *  has no appearance, and points back to the parent via Parent.
    *  Use the popup option on AddFreeText to create both in one call.
@@ -740,7 +743,8 @@ export class Page {
    *  Document.GetTables({ stitch: false }) to read separate slices.
    *  Geometry uses one dominant angle per page. For a rotated grid,
    *  rotate the upright table, row and cell corners about the origin
-   *  by table.angle radians to recover page coordinates. A page-space
+   *  by table.angle radians to recover page coordinates before the
+   *  separate display rotation in Page.Rotate. A page-space
    *  region selects tagged tables by centre and filters geometry before
    *  detection. Use `{ structure: 'off', includeHidden: true }` to inspect
    *  text on hidden layers. Read child grids recursively through
@@ -859,7 +863,9 @@ export class Page {
   }
 
   /** List stream-identified placements and C++ AspStamp text blocks in
-   *  paint order, including repeated IDs. Excludes stamp annotations. */
+   *  paint order, including repeated IDs. Excludes stamp annotations.
+   *  A partially redacted image can remain visible after losing its
+   *  placement ID (2hp6). Check GetImagePlacements() separately. */
   GetContentStamps(): ContentStamp[] {
     return this.InspectContentStamps().stamps.map(({ id, kind }) => ({ id, kind }));
   }
@@ -1374,6 +1380,9 @@ export class Page {
    *  Floating-point error can clear an extra row or column (g1sf).
    *  A replacement can lose the image's /OC binding and expose hidden
    *  pixels (shrt), even on a draw that only touches an edge (hjtp).
+   *  For unfiltered images, partial edits can change the input byte array
+   *  and other draws of the same stream (sqd2). Open a copy if the source
+   *  bytes must stay intact. Inspect all surviving placements after saving.
    *  Partial JPEG coverage requires decoding the image, including all
    *  progressive scans. Covered pixels become opaque black regardless of
    *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
@@ -1408,7 +1417,9 @@ export class Page {
    *  so nearby glyphs, artwork and overlapping annotations can also be
    *  affected. Count each match with glyph rectangles once. Skip zero-width
    *  matches and inferred separators without glyphs. A zero count leaves
-   *  the page and metadata untouched. */
+   *  the page and metadata untouched. Check rotated text after saving.
+   *  At 180 degrees a positive count can leave the end letters behind
+   *  (i2b5). Search annotation contents and appearances separately. */
   RedactText(find: string | RegExp, opts?: RedactOptions): number {
     return redactText(this.doc, this, find, opts ?? {});
   }
@@ -1419,6 +1430,8 @@ export class Page {
    *  With a structure tree, the fill is an artifact and the caption or
    *  overlay Form is marked as a paragraph. `keepAnnotations` preserves
    *  overlapping annotations but applied marks are always consumed.
+   *  Removing a link leaves independent bookmarks and embedded files
+   *  in place. Check those destinations separately.
    *  Hidden and NoView marks with usable geometry also apply. A
    *  repeated page in ExtractPages has its own marks to review.
    *  Zero leaves the page untouched. After application, ordinary saves

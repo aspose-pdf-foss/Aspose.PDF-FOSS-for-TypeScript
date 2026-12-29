@@ -56,6 +56,38 @@ image each. The last has none. Each isolated rectangle supplies only
 one fill. A baseline connecting both bars could join them into one
 component again, so leave it out of this comparison.
 
+### Check a line chart on a layer
+
+Use the [gradient line chart](../../../README.md#export-a-line-chart-on-a-layer)
+to check an untagged figure made from a single stroke. The bent line has
+four points and a width of four units. Allow two units on each side for
+the stroke. The resulting box is `[70, 598, 194, 662]`. The external
+Markdown PNG measures 248 × 128 pixels. Decode it with the
+[PNG helper](../../../test/helpers/decode-png.ts) and sample from the
+top left. The RGB values at (44, 64) and (204, 64) were (244, 191, 202)
+and (74, 38, 219). The left side blends more white into the stroke.
+See the [mask checks](2026-12-18-authoring.md#gradient-strokes) for
+the effect on the next path.
+
+Repeat with `Trend` hidden and then removed on independent copies. Both
+give zero PNGs. Only the hidden case retains the path and its
+[page property](2026-12-19-layer-removal.md#check-unused-names-on-another-page).
+In each case check for one editable `Weekly sales` in HTML, Markdown and
+the reopened DOCX import. The caption sits outside both the layer and
+the measured box.
+
+For a negative control omit the last segment and keep the layer visible.
+The three remaining points still make a bend, but the detector requires
+at least four points for an open, straight-segment trace. A curve can
+qualify separately. A gradient alone never establishes a plot.
+
+To check scale, insert `transform(s, 0, 0, s, 0, 0)` after `save()`.
+Divide each path coordinate and the line width by `s`. Leave
+the gradient endpoints in page coordinates. At scales 0.5, 1, 2 and 4
+the reopened page renders and Markdown PNGs matched byte for byte within
+each rotation. At 90° the crop measures 128 × 248 pixels. Repeat with
+both stops opaque to check the colour ramp independently of the mask.
+
 ## Crop ownership and size
 
 `6q7v.2` reached main at `0aa17c93`. The [crop renderer](../../../src/figurecrops.ts)

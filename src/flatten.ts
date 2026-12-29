@@ -26,6 +26,8 @@ import { refreshBarcodeFields } from './paperbarcode.js';
  * nothing left to show. Dropping it also keeps /Parent from resurrecting the
  * baked markup dict: Save marks from /Root, so a kept popup would drag its
  * flattened parent back into the file as an annotation on no page.
+ * This checks the direct /Parent only. The reverse /Popup link is not
+ * required. A nested popup can retain a chain to baked markup (l3ip).
  */
 function isOrphanedPopup(doc: Document, entry: PdfObject, baked: Set<PdfDict>): boolean {
   const annot = doc.resolve(entry);

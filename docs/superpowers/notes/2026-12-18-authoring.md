@@ -141,6 +141,35 @@ back from it (`nul7`). Count the windows as well as checking both links.
 npm test -- test/annotation.test.ts test/ap-font-key.test.ts test/annot-freetext-style.test.ts test/freetext-rich.test.ts
 ```
 
+### Edit the leader
+
+Run [`confirmDelivery`](../../../README.md#edit-a-saved-callout) on
+the saved callout above. The new tip (100, 610) and attachment (160, 645)
+fit the original outer box. Subtract the lower-left corner (72, 592)
+to compare the local coordinates in the decoded `/AP /N` stream.
+
+| Edit | Stored `/CL` | Leader segment in the appearance |
+|---|---|---|
+| Original | `[80, 600, 130, 645, 160, 645]` | `8 8 m 58 53 l 88 53 l S` |
+| Set `CalloutLine` and `CalloutEnding = 'None'` only | `[100, 610, 160, 645]` | Original bent line and arrow |
+| Also call `RegenerateAppearance()` | `[100, 610, 160, 645]` | `28 18 m 88 53 l S` without the arrow |
+
+After reopening, both rectangles and the open popup are unchanged.
+Check `SearchAnnotations('Delivery confirmed')` before flattening the
+parent. A full save after flattening has that text on the page and no
+annotations. Compare [the protected copies](2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+and [the original drawing after a text-only edit](2026-12-19-form-removal-and-flattening.md#check-the-popup-parent).
+
+Use fresh copies for two input checks.
+
+- Delete index 1 from `[80, 600, 160, 645]`. Creation rejects the
+  missing coordinate. Assigning that array to `CalloutLine` succeeds,
+  the getter returns `undefined` and `Save()` throws (`lu1g`).
+- From JavaScript, supply `open: 'false'` through `AddPopup` or the
+  `popup` option on `AddFreeText`. Both reopen with `Open === true`.
+  The `Open` setter rejects the same string with `TypeError` (`bjir`).
+  Use the boolean `false` to request a closed window.
+
 ## FreeText appearance fonts
 
 For `cu3b`, check the [saved callout](../../../README.md#update-a-freetext-appearance)
@@ -516,6 +545,44 @@ row alone cannot show whether the stroke mask worked.
 ```sh
 npm test -- test/gradient.test.ts test/graphics.test.ts test/graphics-gradient-render.test.ts test/graphics-identity.test.ts test/tiling-pattern.test.ts
 ```
+
+### Check the stroke after a fade
+
+On a fresh Letter page, set the line width to 8. Call `save()`, then
+select a linear black stroke from x = 72 to 312 with opacity increasing
+from 0.1 to 1. Stroke a horizontal line between those endpoints at
+y = 650. Set `setStrokeColor([0, 0, 0])` and draw another line at y = 600.
+Vary the position of `restore()` and compare the red channel after
+reopening, at the same scale as above.
+
+| State restored | First line, row 142 at x = 88 and 296 | Second line, row 192 at x = 88 and 296 |
+|---|---|---|
+| Between the lines | 213 and 15 | 0 and 0 |
+| After both lines | 213 and 15 | 213 and 15 |
+
+Replacing the solid black with a second gradient with two opaque black
+stops gives the same readings. The previous mask remains active until
+the graphics state changes. The [line chart](2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer)
+checks that the varying opacity also reaches a cropped PNG.
+
+### Check resources after a mask conflict
+
+The [graphics tests](../../../test/graphics.test.ts) compare saved bytes
+after a validation error. Check a mask conflict separately (`mgq9`).
+
+1. Use the [line chart's stops](../../../README.md#export-a-line-chart-on-a-layer)
+   on a fresh Letter page. Set a linear fill gradient from x = 72 to 312
+   and inspect the page's `/Resources /Pattern`. It contains `P0`.
+2. Before painting, try three stroke gradients with the same stops,
+   using x = 350, 380 and 420 as their endpoints. Each call throws
+   `UnsupportedFeatureError`. Each also registers another colour pattern.
+3. Fill the rectangle at (72, 600) with size 240 × 80, call `apply()`,
+   save and reopen. Only `P0` paints, but `P1`, `P2` and `P3` remain in
+   the dictionary. Reverse fill and stroke throughout for the same result.
+
+The [builder](../../../src/graphics.ts) registers the colour pattern
+before checking the pending mask. For independent fades use [two
+separate paints](../../../README.md#draw-a-gradient-stroke) from the start.
 
 ## Tiling patterns
 

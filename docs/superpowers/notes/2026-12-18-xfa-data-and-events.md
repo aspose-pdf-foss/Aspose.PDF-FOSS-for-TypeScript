@@ -20,6 +20,9 @@ separately because the encoder can add a check digit.
 
 For the reverse check, [import FDF and XFDF into a hybrid form](2026-12-19-form-removal-and-flattening.md#hybrid-form-comparison).
 Confirm the saved dataset survives AcroForm edits and field removal.
+In the [review comparison](2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field),
+the source field and dataset have different answers. Compare the recipient's
+saved answer with its own starting value in both packet layouts.
 
 ## Indexed reads and writes
 

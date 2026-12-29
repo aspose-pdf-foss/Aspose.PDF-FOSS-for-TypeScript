@@ -29,8 +29,9 @@ stream that contains it, which is `editcontent.ts`'s job, not this pass's.
 
 ## Architecture
 
-Three new modules, following the repo's one-concern-per-file convention.
-`optimize.ts` gains a fourth concern and calls into them.
+[`optimize.ts`](../../../src/optimize.ts) runs the JPEG pass after
+default resource pruning and before JBIG2 encoding when those passes
+are enabled. Three modules implement the JPEG pass.
 
 | Module | Responsibility |
 |---|---|
@@ -251,6 +252,12 @@ interface OptimizeImageOptions {
 An empty object requests baseline JPEG at quality 75. Omitting the
 option disables this pass. There is no boolean shorthand.
 
+Check for positive finite `dpi` and finite `quality` before invoking
+the optimizer. With nonpositive DPI the one-pixel floor applies to
+both dimensions. A `NaN` quality can yield zero quantizers and still
+pass the size comparison. [Reproduce both outcomes](../notes/2026-12-19-image-optimization.md#check-the-jpeg-settings)
+on fresh input (`9bv0`).
+
 ## Report
 
 ```ts
@@ -285,7 +292,9 @@ skip list is already the fonts concern's debuggability surface.
 
 `lossy` records whether the JPEG pass ran. Use `images.length` to
 count actual replacements. A stream shared by multiple placements
-contributes one result.
+contributes one result. The optimizer replaces the stream at its
+original object number. Read `page.Images` again to inspect the new
+stream. A previously acquired `ImageInfo` retains the old one.
 
 `bytesSaved` keeps its existing documented meaning (an estimate: the sum of
 per-stream raw byte deltas) and now includes image deltas.

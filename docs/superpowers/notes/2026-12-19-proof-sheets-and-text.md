@@ -276,6 +276,14 @@ As a control, set `/FirstChar` and `/LastChar` to 65 for Symbol or 52
 for ZapfDingbats, with `/Widths [500]`. Save, reopen and measure only
 the first byte at normal scale. Both advances should now be 4.5 pt.
 
+Keep that one-entry array and measure the **whole pair** again.
+With no embedded program and no `/MissingWidth`, both pairs still
+advance 4.5 pt. Add `/MissingWidth 300` to the font descriptor, save
+and reopen. Each pair now advances 7.2 pt, from `(500 + 300) × 9 / 1000`.
+[The width lookup](../../../src/font.ts) consults the AFM table only
+when the simple font lacks a `/Widths` array. An uncovered
+byte in a partial array follows the dictionary's fallback path.
+
 Also check `GetText()` and `Search()` on the pairs. The current reader
 returns `Aa` and `4l` in the absence of an explicit mapping. It finds
 the Latin A but misses U+0391 and U+2714 in their respective fonts

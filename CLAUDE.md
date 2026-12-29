@@ -110,6 +110,10 @@ Reopen with the user password. Check the page text, metadata, comment
 and painted appearance separately. Inspect both directions of the
 [popup link](docs/superpowers/notes/2026-12-18-authoring.md#freetext-callouts-and-popup-windows)
 after changing its initial state.
+For `vcc`, [repeat the search at 90° and 180°](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-rotated-text-after-saving).
+Compare individual letters and marker coverage for immediate and reviewed
+edits. For a match found only in FreeText, [compare operation order](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-redaction-and-flattening-order)
+on fresh copies.
 
 For [PKCS#12 fixtures](README.md#check-pkcs12-fixtures) (`u75`), run
 `npm test -- test/pkcs12.test.ts`. Keep the four Node-built cases
@@ -117,6 +121,9 @@ unconditional. `openssl version` gates the three CLI-generated inputs.
 Only the PBES1 export needs `openssl list -providers -provider legacy`
 to succeed. A missing provider skips that case. Do not ignore a failure
 after the probe succeeds. See [all three environments](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures).
+When reproducing a skip, [check which executable ran](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#identify-the-fixture-environment).
+The CLI cases can leave synthetic key material in the test temporary
+directory (`zc0g`). Use a fresh directory to check cleanup.
 
 **Two tsconfigs, and the split is load-bearing.** `tsconfig.json` includes
 `src`, `test` and `examples` with `rootDir: "."` — that is what typechecks the
@@ -292,6 +299,9 @@ against the displayed source pixels. Test tree balancing independently
 of pagination and verify the original tree after cancellation.
 Use [the combined example](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#follow-the-text-through-a-merge-and-cut)
 to compare a content clip with a CropBox after the same edit.
+For `m9ax`, [count exported lines after slicing](docs/superpowers/notes/2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)
+in both modes. Keep visible text, bounds-limited extraction and editable
+exports separate. Track repeated off-band text in `tctk`.
 
 **Note, and do NOT "fix" it back:** `.gitignore` deliberately carries **no**
 rule for `examples/feature-showcase/.reference/`. That directory was a fetched
@@ -368,6 +378,20 @@ order. Include a grid with no room for a cell (`xkmh`). Compare
 with the transformed baseline (`t6rh`). For [tagged table HTML](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference),
 inspect the actual header and data cells in both fragments.
 
+### Shaping, bookmarks, symbol widths and table rotation (kw3i)
+
+Run the four README examples against the saved PDFs as well as the
+live objects. Each check isolates a different part of the output.
+
+- For `5pz`, [search for both spellings](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
+  with a font covering both forms before testing missing marks.
+- For `5oh`, [insert a cover](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees)
+  and resolve both the explicit and named destinations.
+- For `5qz`, [measure the same two bytes](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
+  with and without a partial PDF width array.
+- For `5ct`, [map the four corners](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#rotated-grids)
+  and repeat the region check with a separate page display rotation.
+
 ### Vector figures in editable exports (6q7v)
 
 Run the [region and crop checks](docs/superpowers/notes/2026-12-19-reflow-figures.md)
@@ -378,6 +402,9 @@ labels. Repeat with a tagged plot, an inferred plot and a negative page.
 For untagged input [vary the gap between two bars](docs/superpowers/notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
 from four to five units. Check that the label returns to editable text
 when the bars no longer form a plot.
+For a single stroked path, compare [three and four points](docs/superpowers/notes/2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer).
+Check the gradient in the PNG and the caption in the text, then hide
+and remove the layer on separate copies.
 
 ### Semantic HTML figures and tables (6g6o, btqp, b96c)
 
@@ -676,6 +703,10 @@ when editing the shared action model, page placement streams or Java
 bookmark interchange. Inspect raw references as well as typed values.
 Repeated layer names, stamp IDs and bookmark titles are valid inputs.
 For GoToE, test a passive read and an explicit resolution separately.
+[Follow a link and bookmark through redaction](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction).
+Check Java export losses even when the PDF bookmark resolves. For
+[image stamps](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-a-redacted-image-stamp-with-a-rubber-stamp)
+compare identified placements with actual draws after replacement (`2hp6`).
 
 ### Bookmark interchange (eti2)
 
@@ -998,6 +1029,9 @@ with the fixed evaluation date and fixture root. Compare changes inside
 the signed range with a later incremental revision. Check the historical
 field binding, signature, integrity, path and coverage separately. Keep
 both historical subfilters out of signing defaults and required seed choices.
+[Rotate and reopen each fixture](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#compare-a-rotation-with-a-rewrite)
+to compare signed coverage after an append with the structural findings
+after a standalone rewrite.
 
 ### Signature evidence and controlled security edits (lpfg)
 
@@ -1365,6 +1399,9 @@ Source (`src/`):
   again. Wrong or missing required passwords throw `InvalidPasswordError`.
   Ordinary saves preserve supported input encryption. Use an explicit full
   rewrite for plaintext and [AESV4 input](README.md#rewrite-an-aesv4-input).
+  [Compare all three open methods](docs/superpowers/notes/2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+  on the qpdf fixtures. Check `Authentication` on the reopened output
+  separately from `Permissions` and the original handle's role.
   **Invariant (`chp0.3`):** for R2–R4, authentication tries the supplied
   password as the user credential first. The owner path decodes `/O` into
   padded bytes and validates those directly against `/U`. Both paths return
@@ -1696,6 +1733,8 @@ Source (`src/`):
   the new order. Named targets retain their keys. Reuse an unchanged
   action's raw dictionary only in its original object graph.
   [Check both targets after insertion](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#native-pdf-bookmark-trees).
+  For HTML bundles [omit the target page](docs/superpowers/notes/2026-12-18-bookmark-interchange.md#check-bookmark-links-in-html)
+  and compare the remaining titles with both links in the full export.
   For `4qhc.2` [check the original action and its chain](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize)
   after a title edit. Object spread keeps the raw action metadata.
   **Image resources (`5ua`).** `collectImages` visits each `/XObject`
@@ -2112,7 +2151,9 @@ Source (`src/`):
   conflict in both setters and at creation. A handle retained across
   another handle's flag change can bypass validation (`jp4l`).
   `RichTextValue` reads string or stream markup and writes a string
-  to `/RV`. Keep `/V` independent.
+  to `/RV`. Keep `/V` independent. [Check the saved widget](docs/superpowers/notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)
+  before flattening. The markup setter leaves the old drawing intact
+  (`a2l8`), while flattening regenerates it.
   `RichTextPlain` extracts text for search. Test styled appearances as
   well as the password and comb exceptions. Preserve widget triggers when
   updating [field actions](README.md#set-field-actions).
@@ -2481,6 +2522,8 @@ Source (`src/`):
   out of the plain opacity cache. A paint releases the builder's guard
   against conflicting masks. Restore graphics state to remove the mask
   itself. See [the two-pass example](README.md#draw-a-gradient-stroke).
+  To detect a mask left in force, [sample a second black line](docs/superpowers/notes/2026-12-18-authoring.md#check-the-stroke-after-a-fade)
+  after switching to an opaque stroke.
   `pageformat.ts` is the named page-size vocabulary (`PageFormat.A4`,
   `.custom`, `.landscape()`) used by blank-page creation and `Flow`.
   **Invariant (`m2fp.5`):** `layoutRuns` takes a `firstLineIndent` and
@@ -6342,6 +6385,9 @@ Source (`src/`):
   one-based number changes.
   The [Phase 3 check](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
   (`crz`) compares stored appearances, note authorship and document metadata.
+  For `tum`, [edit a saved review](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review).
+  Check annotation `Name` separately from `StampName`, and the note
+  author separately from the ordered XMP creator list.
   [Remove a note with a popup](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
   and reopen a full rewrite. Check both `/Parent` and `/Popup`. Either
   can keep the removed dictionary reachable (`35np`, `4tob`).
@@ -6358,6 +6404,10 @@ Source (`src/`):
   `AddPopup` resolves the parent's indirect reference on the current page.
   Count the windows too. A second call replaces the parent's link and
   leaves the earlier window in the annotation list (`nul7`).
+  [Edit the leader](docs/superpowers/notes/2026-12-18-authoring.md#edit-the-leader)
+  and compare the saved `/CL` with the local path in `/AP /N`. Check
+  missing coordinates (`lu1g`) and a string supplied for `open` (`bjir`)
+  on both creation and mutation.
   A popup has no generated appearance. Use the [inferred handle type](README.md#add-a-freetext-callout-and-popup)
   in public examples because `src/index.ts` exports only the FreeText
   class of this pair.
@@ -6638,6 +6688,8 @@ Source (`src/`):
   `/AcroForm` along with `/XFA`. In the [tagged hybrid check](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget)
   (`79w3`), inspect the saved tag and field independently. Annotation
   flattening can retag a widget and leave its field in place.
+  [Import the same review after removing a field](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field).
+  The missing field is skipped while the named annotations still arrive.
   The format modules never import `Document`: `fdf.ts`/`fdfannot.ts` write PDF
   object syntax, `xfdf.ts`/`xfdfannot.ts` write XML over the dependency-free
   reader in **xml.ts**, with `xfdfannot.ts` owning the element/attribute table
@@ -6773,7 +6825,8 @@ Source (`src/`):
   built-in byte code. Keep unused slots zero. `glyphBody` centres the
   check (`0x34`) and circle (`0x6C`) using their individual advances.
   [Compare the saved advances](docs/superpowers/notes/2026-12-19-proof-sheets-and-text.md#symbol-and-zapfdingbats)
-  with the font size and the applicable PDF widths.
+  with the font size and the applicable PDF widths. Include a partial
+  `/Widths` array. An uncovered byte then bypasses the AFM table.
   Test character mapping separately. A correct AFM advance can accompany
   a Latin extraction of the symbol byte (`lh8y`).
   **Clipping (`xv8`).** `generateFieldAppearance` adds `clipOps` to text
@@ -8826,6 +8879,9 @@ Source (`src/`):
   rectangle redaction can clear metadata even with no rectangles.
   Collect and preflight document targets before mutating matching pages.
   See [the saved results](docs/superpowers/notes/2026-12-16-redaction-coverage.md#search-matches-and-removal-boxes).
+  A nonempty match can have zero width. At 180° it can leave the end
+  letters behind (`i2b5`). Check `unionQuad` and glyph intersections
+  independently of the final match count.
   **JPEG redaction (`b3b`).** `ImageInfo.Decode()` returns encoded JPEG
   bytes. Use `decodeImageRgba` in `imagergba.ts` to reconstruct pixels.
   `blankPixels` writes opaque black regardless of marker colour.
@@ -8866,6 +8922,12 @@ Source (`src/`):
   with distinct row padding. [Fax inputs](docs/superpowers/notes/2026-12-16-redaction-coverage.md#fax-images-after-partial-redaction)
   expose a polarity mismatch when ink bits become Flate samples in
   stencil (`at8z`) and ordinary grayscale (`vfji`) replacements.
+  For `njs`, [compare packed samples](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-packed-colour-samples).
+  Check the surviving bits within a shared byte. With [unfiltered input](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-two-draws-of-an-unfiltered-image),
+  `Decode()` can alias the original buffer (`sqd2`). Snapshot the input
+  before opening and check every other draw after saving. Compare the
+  [grayscale preview](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-grayscale-samples-with-the-preview)
+  independently of the bytes (`y5xv`, `77fs`).
   Supporting modules include
   **redactsemantics.ts** (scrub text restatements from enclosing marked
   content, its parent-tree owners and their ancestors),
@@ -8890,6 +8952,8 @@ Source (`src/`):
   After the pass, remove a popup only if its `/Parent` resolves to a
   dictionary baked on that page. It can precede its parent in `/Annots`.
   Include it in tag and reply cleanup without increasing the paint count.
+  [Test each link separately](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent).
+  A nested popup can retain a path to the baked dictionary (`l3ip`).
   **redactannots.ts** (`mssf`) runs after painting in `redactRegions` unless
   `keepAnnotations` is true. Normalize both rectangles and include touching
   edges. Skip unreadable rectangles in the geometry pass, then include
@@ -8930,6 +8994,9 @@ Source (`src/`):
   is not in the tree rather than throwing" and asserted only `not.toThrow()`,
   which the leak satisfies as readily as the fix. A test can name a behaviour
   without pinning it. The shape matrix is `test/redact-orphan-widget.test.ts`.
+  For `mssf`, check [explicit Hide targets](docs/superpowers/notes/2026-12-16-redaction-coverage.md#check-a-widget-targeted-by-a-hide-action).
+  Even a standalone rewrite can retain a removed widget's value through
+  a surviving link (`iifw`).
   **Invariant (`nmjf`).** With a structure tree, wrap marker fills as
   `/Artifact`. Give the overlay text one `/P` per mark across quads and
   tiles so assistive technology can reach the replacement. A usable `/RO`
@@ -9087,6 +9154,8 @@ Source (`src/`):
   page property value with the deleted OCG reference. This check must run
   even if no OCMD was emptied. [The direct-reference fixture](docs/superpowers/notes/2026-12-19-layer-removal.md#check-a-direct-layer-reference)
   removes B. Assert `MC1` is absent and `MC0` still identifies A.
+  Repeat with [unused aliases across pages](docs/superpowers/notes/2026-12-19-layer-removal.md#check-unused-names-on-another-page).
+  Identical property names on two pages can resolve to different groups.
   **Invariant (`q1g2.1`):** `defaultConfigIfPresent()` is the READ-ONLY twin of
   `Default`, and the difference is not a nicety — `Default` goes through
   `ensureOcProps`, which WRITES `/OCProperties` into the catalog and calls
@@ -10157,9 +10226,9 @@ Source (`src/`):
   GSUB. Keep cluster indices tied to that input. There is no automatic
   canonical reordering, composition or decomposition.
   [Compare both spellings](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
-  when diagnosing a missing accent. Check glyph IDs alongside width and
-  extraction. A trailing skipped mark can still fall within the last
-  cluster's `/ToUnicode` mapping.
+  when diagnosing a missing accent. Check glyph IDs, width, extraction
+  and literal searches separately. A trailing skipped mark can still
+  fall within the last cluster's `/ToUnicode` mapping.
   **GSUB type 5 format 1 (`2wm`)** — Coverage supplies the first
   glyph. In `contextFmt1` read `glyphCount`, then `seqLookupCount`,
   then the remaining glyph IDs and the lookup records. For type 6 read
@@ -10198,6 +10267,11 @@ Source (`src/`):
   ruled table. `table.ts` keeps only what reads a `Document` or a page's paths.
   **tablegrid.ts** is the grid arithmetic both detectors share — `buildCells`
   plus `centroid`/`contains`/`rowBbox`/`cellText`.
+  **HTML header associations (`tqw`).** Keep PDF scope names on `TableCell`.
+  The HTML writer emits `col` or `row` and omits scope for `Both`. Escape
+  IDs and header references once. [Compare both HTML paths](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#check-html-header-associations)
+  for IDs containing quotes, whitespace in IDs (`mhkn`) and misplaced
+  data-cell scope (`vmd2`).
   **Tagged selection (`k33`).** A nonempty tagged selection bypasses
   both detectors. [Compare the directory and an untagged grid](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#compare-a-tagged-directory-with-its-drawing)
   on one page. Verify cell positions, header IDs and sections as well as
@@ -10241,6 +10315,9 @@ Source (`src/`):
   child grids (`8ump`). Test small positive and negative baselines
   together across the angle histogram boundary (`2h24`). Do not mix upright bounds
   with page-space ink. [Verify the 90° grid](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#rotated-grids).
+  [Compare tight and padded regions](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#check-a-letter-near-the-grid-edge)
+  before changing glyph selection. `GlyphEvent.quad` can place a rotated
+  letter's centre outside the grid (`z9z7`).
   **Invariant:** `tablegrid.ts` is a LEAF. Both detectors import it, so it
   imports neither; that is what keeps `tablestream.ts` from having to take
   `buildCells` as an argument the way `docxtable.ts` takes its paragraph
@@ -14196,7 +14273,10 @@ Source (`src/`):
   The interpreter skips non-painting modes 3 and 7, so invisible OCR text
   can appear in the semantic export and be absent from fixed output.
   **htmlfont.ts** maps families to CSS stacks and measured ascents.
-  **htmlfontembed.ts** (`kkh`) shares a glyph map per PDF font dictionary.
+  **htmlfontembed.ts** (`kkh`) shares a glyph map per PDF font dictionary
+  within one HTML entry point. [Check split pages](docs/superpowers/notes/2026-12-18-html-export.md#compare-fonts-across-split-pages)
+  with different letters in the same font. Compare the WOFF maps as
+  well as the asset paths.
   Resolve composite glyphs by CID. Reuse an unclaimed single Unicode
   scalar when possible and assign private-use characters otherwise.
   **sfntwrite.ts** rebuilds the character map and **woffwrite.ts** emits
@@ -16543,6 +16623,9 @@ Source (`src/`):
   preserves the colour space and soft mask reference on a smaller JPEG
   replacement. `lossy` records that the pass ran, even if every candidate
   went into `skippedImages`. Compare file lengths separately.
+  Reacquire `page.Images` after replacement. [Check invalid settings](docs/superpowers/notes/2026-12-19-image-optimization.md#check-the-jpeg-settings)
+  against a gradient. A smaller stream can contain only one pixel or
+  zero JPEG quantizers (`9bv0`).
   **Invariant:** shrinking preserves GID numbering and never renumbers — a usage
   scan that cannot prove itself complete must skip the font, not guess, since a
   wrong guess silently blanks a glyph that is actually shown.

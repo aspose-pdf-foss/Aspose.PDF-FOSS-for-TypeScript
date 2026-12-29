@@ -12,6 +12,11 @@ once per format. Reopen the result and resolve `total-reply` back to
 `total`. This workflow uses zero-based pages. Direct PDF review import
 below accepts one-based page mappings.
 
+For a review with field values, [compare a missing field with a missing
+annotation option](2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field).
+The field can be skipped while the comments arrive, or vice versa.
+Inspect the saved PDF for both changes.
+
 ```sh
 npm test -- test/annot-roundtrip.test.ts test/fdfannot.test.ts test/xfdfannot.test.ts
 ```

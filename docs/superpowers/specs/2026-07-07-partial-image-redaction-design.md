@@ -181,8 +181,9 @@ building a page with a Flate DeviceRGB image XObject placed by a known `cm`:
   clears the top left 2 × 2 pixels of the quarter-turned 4 × 4 test image.
 - A truncated JPEG that cannot be decoded raises `UnsupportedFeatureError`
   on partial coverage.
-- Shared image drawn twice, one placement partially covered: the other
-  placement's image is byte-for-byte unchanged (COW verified).
+- Shared image drawn twice, one placement partially covered. The Flate
+  control keeps the other placement unchanged. [Repeat with no filter](../notes/2026-12-16-redaction-coverage.md#compare-two-draws-of-an-unfiltered-image)
+  to check for changes to the source buffer and the second draw (`sqd2`).
 - The opaque marker box is still painted over the region.
 
 ## Subsequent changes

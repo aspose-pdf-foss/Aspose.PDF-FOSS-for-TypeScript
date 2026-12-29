@@ -30,8 +30,9 @@ export interface HtmlOptions extends OperationControlOptions {
    *  OS/2 fsType bit 0x0002 set. 'embed-all' bypasses that check.
    *  Each generated font maps span characters to glyph IDs. A ligature
    *  can use a private-use character, which affects copy and search.
-   *  Check redistribution rights. Standalone HTML inlines the fonts,
-   *  bundles can store assets separately and fragments omit font CSS. */
+   *  Check redistribution rights. Standalone HTML inlines the fonts.
+   *  Split bundles build a map per page and share byte-identical WOFF
+   *  files. Keep each page's CSS with its assets. Fragments omit font CSS. */
   fonts?: 'map' | 'embed' | 'embed-all';
   /** Graphics behind positioned text in fixed mode.
    *  - 'vector' (default) uses inline SVG and visible text spans. SVG

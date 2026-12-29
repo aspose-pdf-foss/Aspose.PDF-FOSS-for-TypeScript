@@ -4,10 +4,14 @@ For text clipping, stroke differences and shading patches in a vector
 backdrop, see [page rendering checks](2026-12-18-page-rendering.md).
 
 For semantic output, check [tables with page references on cells](2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference),
+[header scope and escaped IDs](2026-12-19-semantic-figures-and-tables.md#check-html-header-associations),
 [image order in composite figures](2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure),
 [ruled cards](2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables),
 [vector plots in split bundles](2026-12-19-reflow-figures.md#crop-ownership-and-size)
 and [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
+Check [text after slicing](2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)
+against the unsliced source. A semantic export can repeat lines clipped
+from view in the PDF (`tctk`).
 For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
 
 For fixed output, check the [WOFF options](../../../README.md#embed-fonts-in-fixed-html)
@@ -165,6 +169,27 @@ as private-use text even when the glyphs display correctly. For non-Identity
 encoding, [check two codes sharing one CID](../../../test/raster-cid-encoding.test.ts).
 For Type 1, compare the converted outline of `B` with the original after
 the converter moves `.notdef` to glyph zero.
+
+### Compare fonts across split pages
+
+Create one `doc.AddFont` handle from [Liberation Sans](../../../fonts/LiberationSans-Regular.ttf).
+Use `page.AddText` at 18 pt to write `A`, `B` and `A` on three separate
+pages with that handle. Save and reopen, then call `ToHtmlBundle` with
+`mode: 'fixed'` and `fonts: 'embed'`. For each entry point follow the
+URL in its `@font-face` rule. Load the referenced bytes with
+[`parseSfnt`](../../../src/sfnt.ts) and call `cmapLookup` for 65 and 66.
+
+| Options | Distinct WOFF files | Mappings found |
+|---|---:|---|
+| Default combined output | 1 | `index.html` maps A to glyph 1 and B to glyph 2 |
+| `split: true` | 2 | Pages 1 and 3 share A → 1. Page 2 has B → 2. Each lacks the other mapping. |
+| `split: true, pages: [3, 1]` | 1 | Both entries reference the same A → 1 file |
+
+The [bundle writer](../../../src/exportbundle.ts) compares encoded
+bytes. A repeated CSS family name across files does not establish
+that the maps match. This check also works with [bookmark navigation](2026-12-18-bookmark-interchange.md#check-bookmark-links-in-html)
+enabled. Inspect the PDF font used for page text separately from the
+HTML navigation labels.
 
 ## Check the backdrops
 

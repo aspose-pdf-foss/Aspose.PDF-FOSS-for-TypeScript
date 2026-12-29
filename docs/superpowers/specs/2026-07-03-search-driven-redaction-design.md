@@ -22,7 +22,9 @@ search text encoded in the page content, including hidden layers.
 For words stored only as pixels, supply explicit rectangles to `Redact`.
 FreeText comments outside the removal boxes can retain a match in
 both their dictionary and their appearance. [Check each separately](../notes/2026-12-16-redaction-coverage.md#password-protected-pages-with-a-freetext-comment)
-after a full save.
+after a full save. If only a comment matches, the count is zero.
+[Flattening the drawing](../notes/2026-12-16-redaction-coverage.md#compare-redaction-and-flattening-order)
+can subsequently make the words searchable on the page.
 [Partial image handling](../../../README.md#images-under-a-redaction)
 applies to either entry point.
 
@@ -48,6 +50,13 @@ To reproduce the earlier search count, use `page.Search` with
 `includeHidden: true` and the same region, case and whole-word settings.
 For the [redaction count](../../../README.md#redact-matching-text), count
 only results with `quads.length > 0`.
+
+Nonempty `quads` does not guarantee that the rectangles cover all the
+matched letters. [`unionQuad`](../../../src/textedit.ts) combines
+stored glyph boxes. At 90° this can give a zero-width result. At 180°
+the pen moves towards decreasing x, and the coverage test can miss the
+first and last glyphs. [Check both immediate and reviewed edits](../notes/2026-12-16-redaction-coverage.md#check-rotated-text-after-saving)
+against individual fragments as well as a repeat search (`i2b5`).
 
 [Document.RedactText](../../../src/document.ts) finds all targets first.
 When several pages supply rectangles, it checks affected Form placements and tagged

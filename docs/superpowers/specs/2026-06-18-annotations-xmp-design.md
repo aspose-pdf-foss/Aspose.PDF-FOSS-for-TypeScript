@@ -5,6 +5,9 @@
 > properties. See [link actions and destinations](../../../README.md#add-and-inspect-links)
 > and [metadata mirroring](../../../README.md#mirror-document-properties)
 > for the current public API.
+> The [saved review checks](../notes/2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review)
+> cover editing, deleting and exchanging the four `tum` annotation
+> families while retaining the target document's Info and XMP authors.
 >
 > The [text markup example](../../../README.md#mark-up-text-on-a-page) shows
 > the shipped `vpm` API and the later popup option. See the [appearance and

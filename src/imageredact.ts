@@ -114,8 +114,9 @@ export function blankPixels(img: ImageRgba, boxes: PixelBox[]): void {
 /** Zero every component of each covered pixel, in place, within packed image
  *  samples. Rows are byte-aligned; `bpc` ∈ {1,2,4,8,16} is packed MSB-first.
  *  Blank value is 0 (index 0 / all-zero color). Sub-byte depths clear only the
- *  covered pixel's bit-field, so a byte shared with an uncovered pixel at a box
- *  edge stays bit-identical. */
+ *  covered pixel's bits. A shared byte can change while its neighbouring
+ *  sample and row padding stay intact. Use a private buffer if the original
+ *  stream must survive for another placement. */
 export function blankSamples(
   samples: Uint8Array, w: number, h: number, nc: number, bpc: number, boxes: PixelBox[],
 ): void {

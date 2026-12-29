@@ -87,7 +87,10 @@ through `removeField(doc, fieldDict)` (`formremove.ts`), which unwires it from
 pages, and untags. A radio group with a single widget in the region loses the
 whole group; that is the honest consequence of a shared `/V`.
 
-`doc.Form` is rebuilt on each access, so no held handle goes stale.
+Read `doc.Form` again to see the current field list. An independent
+[Hide action targeting the widget](../notes/2026-12-16-redaction-coverage.md#check-a-widget-targeted-by-a-hide-action)
+can retain the detached dictionary and its value after a full rewrite
+(`iifw`). Check both the field tree and surviving references.
 
 ## Popups
 
@@ -168,8 +171,9 @@ pass on a document that still carries every secret.
    visible half of the leak.
 4. An annotation entirely outside the region survives, with its `/Contents`
    intact. Over-removal would be as wrong as under-removal.
-5. A covered widget takes its whole field: `/V` gone from the bytes, the field
-   gone from `/AcroForm /Fields`.
+5. A covered widget takes its whole field out of `/AcroForm /Fields`.
+   Check for the old value in the saved bytes separately. Compare the
+   ordinary fixture with an explicit Hide target (`iifw`).
 6. A radio group with one widget in the region loses the group, including the
    widget on a page the redaction never touched.
 7. A `/Popup` orphaned by its parent's removal is removed too.

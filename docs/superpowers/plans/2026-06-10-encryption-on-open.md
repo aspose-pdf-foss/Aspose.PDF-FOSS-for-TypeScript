@@ -4,6 +4,8 @@
 > The [current reader](../../../README.md#open-encrypted-pdfs) reports
 > authentication separately from permissions. Task 10 reflects the later
 > change to preserve supported encryption on save.
+> [Compare the saved output and all three open methods](../notes/2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+> with both user and owner credentials.
 
 > `9w91.2` extends Standard input through V6/R7 with authenticated AESV4 values.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).

@@ -7,17 +7,12 @@ Issue: `aspose-pdf-foss-for-ts-menf`, the last follow-up filed by
 `2026-07-30-axial-gradient-fill-design.md` (epic `lqp5`).
 Date: 2026-08-04.
 
-## Correcting the premise
+## Stroke rendering
 
-As with the fill design, most of this already exists. A gradient stroke is
-`/Pattern CS` + `/<key> SCN` over the *same* `shadingPattern()` a fill registers:
-`gradient.ts` needs nothing new, `registerShadingPattern` needs nothing new, and
-the renderers already resolve stroke shading patterns (`pagerender.ts:450-458`,
-which narrows the clip to the stroke outline through `clipToStroke`).
-
-What is actually new is alpha. `ca` and `CA` are separate channels and the
-shipped fill path writes both; a soft mask has no channel split at all. Those two
-facts are the whole design.
+A gradient stroke uses `/Pattern CS` and `/<key> SCN` with the same
+`shadingPattern()` as a fill. The [renderer](../../../src/pagerender.ts)
+calls `clipToStroke` to restrict the shading to the outline. Fill and
+stroke have separate alpha constants (`ca` and `CA`) and share one soft mask.
 
 ## Scope
 
@@ -25,20 +20,16 @@ facts are the whole design.
 varying stop alpha, symmetric with `setFillGradient` in every respect the two can
 be symmetric in.
 
-Includes one correction to shipped behaviour: `setFillGradient`'s uniform-alpha
-path currently writes `ca` **and** `CA`, so a translucent gradient fill also
-fades strokes. It becomes `ca`-only. See "Alpha channels" below.
-
-Out of scope: a public `setStrokeOpacity` / `setFillOpacity` pair. `setOpacity`
-keeps setting both channels, which is what its name says and what its eight
-callers across `stamp.ts`, `decorate.ts`, `compose.ts` and `imageembed.ts` mean.
+Before `menf`, a translucent gradient fill also faded strokes. A uniform
+opacity below one now writes only `ca` for fills or `CA` for strokes.
+`setOpacity` continues to set both channels.
 
 ## Module boundaries
 
 ```
-src/pagecontent.ts   registerExtGState gains an AlphaChannel parameter
-src/graphics.ts      + setStrokeGradient, + the shared gradientPaint core,
-                     + the live-soft-mask guard
+src/pagecontent.ts   registerExtGStateIn selects channels in the target resources
+src/graphics.ts      VectorGraphics shares gradientPaint and the mask guard
+                     between page and coloured tile builders
 ```
 
 No new module. `gradient.ts` is untouched — it is already paint-agnostic, which
@@ -54,32 +45,24 @@ export function registerExtGState(
 ): string
 ```
 
-`'fill'` writes `/ca`, `'stroke'` writes `/CA`, `'both'` writes both. The default
-keeps all eight existing call sites byte-identical.
+`'fill'` writes `/ca`, `'stroke'` writes `/CA`, `'both'` writes both. This
+page helper delegates to [registerExtGStateIn](../../../src/pagecontent.ts),
+which also accepts a tile's resource dictionary.
 
-**Invariant: the dedup compare must match the exact key set, not just the
-values.** The loop today asks whether `ca` and `CA` both equal the wanted
-opacity. Left alone, it would hand a `<< /ca 0.5 >>` back to a caller asking for
-`<< /ca 0.5 /CA 0.5 >>` — silently dropping the stroke half of `setOpacity`. The
-compare therefore reads both keys as `number | undefined` and requires each to
-equal what the channel wants, absence included. Presence is read off the **raw**
-dict, since `doc.resolve(undefined)` returns `null` and a resolved absent key
-therefore does not compare equal to `undefined` — the trap that already fired
-once in the PDF/X rules.
+Match both the presence and the values of `ca` and `CA` before reusing a
+graphics state. For example, `<< /ca 0.5 >>` would leave stroke opacity
+unchanged when the caller asked for `setOpacity(0.5)`. Check key presence
+on the raw dictionary because `doc.resolve(undefined)` returns `null`.
 
-Found while planning, and fixed in the same loop: **a state carrying an `/SMask`
-must never be reused.** The mask states `registerSoftMaskExtGState` builds set
-`ca = CA = 1`, so a request for opacity 1 matches one on both channels and
-silently inherits its soft mask. Latent today only because every current caller
-guards on `opacity < 1`, but `setOpacity(1)` after a masked gradient reaches it.
+Skip states containing `/SMask` when looking up a plain opacity. Mask
+states also have `ca = CA = 1`, so reusing one for `setOpacity(1)` could
+install an unrelated mask.
 
-`setFillGradient` moves to `'fill'` and `setStrokeGradient` uses `'stroke'`. This
-applies to the degenerate collapse too, which today routes through the public
-`setOpacity()`: a single-stop translucent stroke gradient must not fade fills any
-more than a full ramp does, so the collapse calls the scoped register directly.
-
-Both still **override** rather than multiply with an earlier `setOpacity()` — now
-only in their own channel. Documented on both methods.
+A single stop, zero-length axis or zero radius selects the last stop's
+colour and opacity. In this case and for a uniform ramp, opacity below
+one replaces the earlier constant in that channel. An opaque stop or
+opaque ramp leaves earlier opacity settings in force. A varying ramp
+sets **both** constants to one and installs its luminosity mask.
 
 ## One core, two entry points
 
@@ -90,7 +73,7 @@ degenerate predicate, the shading twins, pattern registration, the soft mask —
 shared. So the shipped body becomes:
 
 ```ts
-private gradientPaint(g: Gradient, ch: 'fill' | 'stroke'): this
+private gradientPaint(g: Gradient, ch: PaintChannel, m?: Matrix): this
 setFillGradient(g: Gradient): this   { return this.gradientPaint(g, 'fill'); }
 setStrokeGradient(g: Gradient): this { return this.gradientPaint(g, 'stroke'); }
 ```
@@ -110,16 +93,17 @@ entirely, and a `fillStroke()` paints the fill through the *stroke's* ramp. The
 fix is to paint in two operations, the split `svgdraw.ts` already makes in
 `resolvePaint`/`gsOps`.
 
-Left undetected that is a silently wrong render, so `PageGraphics` tracks which
-channel owns the mask currently in force:
+`VectorGraphics` tracks which channel has selected a mask since the
+last paint. The [two-line check](../notes/2026-12-18-authoring.md#check-the-stroke-after-a-fade)
+distinguishes this guard from the mask in the PDF graphics state.
 
 ```ts
 private liveMask?: 'fill' | 'stroke';
 ```
 
 - Set when a varying-alpha gradient registers its mask.
-- Cleared by every paint op — `stroke()`, `fill()`, `fillEvenOdd()`,
-  `fillStroke()`. The mask has done its job; replacing it now is harmless.
+- Each paint operator clears the guard and consumes the path. The PDF
+  mask can still affect later shapes until replaced or restored.
 - Saved and restored with the CTM. The stack becomes `{ ctm, liveMask }[]`, so a
   `restore()` returns to whatever was live at the matching `save()`.
 - Setting the **other** channel's mask while one is live throws
@@ -131,19 +115,19 @@ g.setFillGradient(varyingA);
 g.setStrokeGradient(varyingB);   // throws
 ```
 ```ts
-g.setFillGradient(varyingA);
-g.fill();                        // clears the live mask
-g.setStrokeGradient(varyingB);   // fine
-g.stroke();
+g.save().setFillGradient(varyingA).rect(72, 600, 240, 80).fill().restore();
+g.save().setStrokeGradient(varyingB).rect(72, 600, 240, 80).stroke().restore();
 ```
 
-The class comment stating the CTM is tracked "for ONE reason" is updated: the
-stack now carries two pieces of state, for two reasons.
+Use separate builders for the two examples. The first call pair throws
+after [registering the second pattern](../notes/2026-12-18-authoring.md#check-resources-after-a-mask-conflict)
+(`mgq9`). The second example draws the rectangle twice and restores the
+original graphics state after each paint.
 
 ## Inherited invariants
 
-Both restated on `setStrokeGradient`, because both bite a stroke caller exactly
-as they bite a fill caller:
+The [scaled chart](../notes/2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer)
+checks both the gradient and its mask.
 
 - **Gradient coordinates are in the page's DEFAULT user space and ignore the
   CTM** (PDF 32000-1 §8.7.3.1). A `transform()` moves the path, not the ramp.
@@ -171,15 +155,15 @@ helpers:
 - Uniform alpha writes `<< /CA a >>` **and no `/ca`**; the fill side gets the
   mirrored assertion, pinning the `ca`-only correction.
 - Varying alpha produces the `/SMask` ExtGState over the `/DeviceGray` twin.
-- A rejected gradient leaves the document byte-identical.
+- A gradient rejected by input validation leaves the document byte-identical.
+  The pending-mask conflict happens later (`mgq9`).
 - The CTM invariant: a `transform()` before the call does not move the `/Coords`.
 - The guard throws on `fill-then-stroke` and does not throw when a paint op
   separates them.
 
-**`test/graphics-gradient-render.test.ts`** — one end-to-end case: a thick
-gradient-stroked line through `Save` / `Open` / `ToImage`, sampling red at one
-end of the axis and blue at the other. This is the only test that exercises the
-whole chain and the one that catches a wrong operator case or a wrong `/Matrix`.
+The [render tests](../../../test/graphics-gradient-render.test.ts) reopen
+a thick horizontal line and a radial circle. Check colours on the outline
+and unpainted pixels outside the stroke.
 
 **Mutation check.** Per CLAUDE.md, passing on the first run is not evidence.
 Break each path deliberately and confirm the suite goes red: swap the `/Coords`
@@ -188,6 +172,5 @@ belongs, and remove the live-mask guard.
 
 ## Docs
 
-`README.md` gains `setStrokeGradient` beside `setFillGradient` in the graphics
-API overview, and the `ca`-only correction is noted where the fill method's
-alpha override is described.
+The [public example](../../../README.md#draw-a-gradient-stroke) compares
+opaque, uniformly translucent and varying stop opacities.

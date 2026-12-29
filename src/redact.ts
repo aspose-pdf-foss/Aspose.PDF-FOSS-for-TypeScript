@@ -391,6 +391,8 @@ function sampleRedactPlan(doc: Document, stream: PdfStream): { nc: number; bpc: 
  *  ImageInfo.Decode() returns encoded JPEG bytes, so DCT images need the
  *  RGBA path. Finish decoding and encoding before requesting the owned
  *  resource dictionary. Other placements can still use the original.
+ *  For an unfiltered stream, Decode() can alias the source bytes. In-place
+ *  blanking can then change the input and every draw of that stream (sqd2).
  *  Edge contact can reach this path with no covered samples (hjtp).
  *  Rebuilding the dictionary drops the image's own /OC and can expose
  *  previously hidden pixels (shrt).
@@ -614,7 +616,9 @@ function appendStringElement(out: PdfObject[], strObj: PdfObject, glyphs: GlyphR
 /** Immediately redact a literal string or RegExp on one page, including
  *  hidden layers. Each matched line contributes a page-space box to one
  *  {@link redactPage} call. Count each match with glyph rectangles once,
- *  even across lines. A zero count leaves content and metadata untouched. */
+ *  even across lines. A zero count leaves content and metadata untouched.
+ *  Inspect the saved text as well as the count. Rotated search boxes
+ *  can exclude part of the match (i2b5). */
 export function redactText(
   doc: Document, page: Page, find: string | RegExp, opts: RedactOptions = {},
 ): number {

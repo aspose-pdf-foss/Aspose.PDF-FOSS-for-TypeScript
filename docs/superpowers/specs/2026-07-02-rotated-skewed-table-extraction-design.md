@@ -27,8 +27,11 @@ therefore push a horizontal grid past the threshold (`2h24`).
 
 ## Detection
 
-1. For a rotated page frame, test segment midpoints and glyph box
-   centres against the supplied page-space rectangle.
+1. For rotated content, test segment midpoints and the centres of
+   stored glyph quads against the supplied page-space rectangle.
+   The stored quad for horizontal writing uses the baseline y plus
+   the font height even when the baseline is rotated. A [tight region](../notes/2026-12-18-extraction-fidelity.md#check-a-letter-near-the-grid-edge)
+   can drop a letter before the frame conversion (`z9z7`).
 2. Rotate segment endpoints about the origin by `−θ` and classify
    the results into horizontal and vertical rules. Stroked lines keep
    their direction. A filled strip is collapsed to a centreline only
@@ -51,6 +54,8 @@ therefore push a horizontal grid past the threshold (`2h24`).
 Rotate each corner `(x, y)` back about the page origin using
 `(x cos θ − y sin θ, x sin θ + y cos θ)`. Negative upright coordinates
 are valid. At zero rotation the two coordinate systems coincide.
+The page's `/Rotate` entry affects display. It leaves the detected
+angle and the page-space selection coordinates unchanged.
 For nested geometry, the outer grid and all its descendants share
 this frame. Carry the top-level angle through the traversal. A child
 table currently retains its default angle of zero (`8ump`).

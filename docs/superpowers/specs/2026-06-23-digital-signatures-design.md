@@ -256,6 +256,8 @@ checked-in secrets):
 - **PKCS#12 fixtures (`u75`).** [Parser tests](../../../test/pkcs12.test.ts)
   always exercise Node-built bundles. Check the [CLI and legacy provider](../notes/2026-12-16-protected-document-interoperability.md#pkcs12-fixtures)
   separately for independent exports. Keep those probes out of the parser.
+  [Identify the selected executable](../notes/2026-12-16-protected-document-interoperability.md#identify-the-fixture-environment)
+  and check for generated files after the suite exits (`zc0g`).
 - **Ed25519 in PDF has thin reader support.** Ship as experimental.
 - **Async `Sign`/`Verify` is a new convention** for this codebase (everything
   else is synchronous). Documented and consistent across the signature API.

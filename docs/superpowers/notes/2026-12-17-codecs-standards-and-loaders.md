@@ -227,6 +227,19 @@ maps the final cluster through the end of the source string, so extraction
 retains the mark even though the glyph run lost it. The fixture gives
 marks synthetic advances. For a real font inspect the painted positions too.
 
+For a search control, give one font all three mappings with
+`cmap: [[101, 5], [233, 4], [769, 6]]`. Write one label per file with
+the README example. On the reopened first page use literal `Search`
+with the two spellings. Both inputs now have full coverage.
+
+| Label | Width at 18 pt | `Search('\u00e9').length` | `Search('e\u0301').length` |
+|---|---:|---:|---:|
+| NFC | 7.2 pt | 1 | 0 |
+| NFD | 19.8 pt | 0 | 1 |
+
+Check the code points in `GetText()` as well. A caller that normalizes
+the label before writing must apply the same form to the query.
+
 For a mark-order check, use `[[101, 5], [233, 4], [769, 6], [803, 7], [7865, 8]]`.
 Pass `'e\u0301\u0323'` directly to `shapeText` and compare the normalized
 strings. Raw input gives glyph IDs `[5, 6, 7]`, NFD gives `[5, 7, 6]` and

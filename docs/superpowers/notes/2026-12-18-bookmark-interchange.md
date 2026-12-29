@@ -51,6 +51,24 @@ check typed targets, chains and unknown actions from a different document.
 npm test -- test/outline.test.ts test/outline-actions.test.ts
 ```
 
+### Check bookmark links in HTML
+
+In the [native example](../../../README.md#read-and-write-outlines-bookmarks),
+call `saved.ToHtmlBundle({ outlineNav: true })` before clearing the tree.
+Read `<nav aria-label="Bookmarks">` in each entry point. Repeat with
+`mode: 'fixed'`. The parent stays a heading and both children are present
+even though `Open` is false in the PDF.
+
+| Selection | Findings (explicit `FitH`) | Results (named) |
+|---|---|---|
+| All pages, one HTML file | `#page-3` | `#page-3` |
+| All pages, `split: true` | `page-3.html#page-3` | `page-3.html#page-3` |
+| `pages: [1, 2]` | Text only | Text only |
+
+The HTML target identifies a page. Reopen the PDF to check the view,
+destination key and expansion state. [Bundle tests](../../../test/export-bundle.test.ts)
+also cover a legacy destination colliding with a name-tree entry.
+
 ## Run locally
 
 ```sh
@@ -83,6 +101,10 @@ can re-export matching XML after changing a view. Inspect the PDF too.
    `&#0;` still raises `PdfParseError`. A load limit still raises `ResourceLimitError`.
 
 ## Reproduce the README examples
+
+For Java export, [compare a named action and an embedded target](2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction).
+With `allowLoss` the exporter writes two headings. Import can succeed
+without further losses even though neither action survived the conversion.
 
 On Node.js 24.16.0 the [C++ example](../../../README.md#exchange-bookmarks-with-cpp)
 produced the exact `actions.xml` text. The receiving PDF reopened with

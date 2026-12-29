@@ -152,7 +152,9 @@ export abstract class VectorGraphics {
    *  Varying stop opacity installs a soft mask affecting both paints.
    *  Selecting a varying-opacity fill and stroke before painting throws
    *  UnsupportedFeatureError. Draw the path twice, with a separate
-   *  save() and restore() around each paint, to use independent masks. */
+   *  save() and restore() around each paint, to use independent masks.
+   *  stroke() consumes the path but leaves the mask active. Selecting an
+   *  opaque stroke colour alone also leaves that mask in force. */
   setStrokeGradient(g: Gradient): this { return this.gradientPaint(g, 'stroke'); }
 
   /** Fill subsequent paths with `pattern`, a tiling pattern from

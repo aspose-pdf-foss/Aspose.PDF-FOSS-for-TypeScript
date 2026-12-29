@@ -46,7 +46,10 @@ export interface HtmlOptions {
 [The registry](../../../src/htmlfontembed.ts) groups runs by PDF font
 dictionary identity within one fixed-layout output. Each eligible
 dictionary used for text gets its own character map and `@font-face`.
-A split bundle builds the rules per page and shares identical WOFF assets.
+In [a split bundle](2026-11-26-export-bundles-design.md#assets-and-rendering),
+`fixedBodySteps` creates a registry for each page. The same PDF font can
+produce different WOFF bytes when the pages use different glyphs. Only
+byte-identical assets share a path. [Compare the maps on three pages](../notes/2026-12-18-html-export.md#compare-fonts-across-split-pages).
 Standalone HTML uses data URLs. A fragment omits the generated CSS.
 
 The renderer and exporter share `gidForCode`. Use the decoded CID for
@@ -211,8 +214,9 @@ Font eligibility applies to the whole run.
   bytes, and `sfntFromWoff(sfntToWoff(x))` reproduces every table of `x`.
 - **cmap format switch**: an all-BMP set emits format 4; a set including a
   codepoint > U+FFFF emits format 12.
-- **Dedup**: two runs sharing one `fontDict` emit exactly one `@font-face`; two
-  distinct programs emit two.
+- **Reuse** — two runs sharing one eligible `fontDict` in an entry point
+  emit one `@font-face`. Two eligible dictionaries can produce separate
+  rules even when they refer to one program.
 - **Default unchanged**: `mode:'fixed'` with no `fonts` (and explicit
   `fonts:'map'`) produces byte-identical output to the pre-change fixed mode.
 

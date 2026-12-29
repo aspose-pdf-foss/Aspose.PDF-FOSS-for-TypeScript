@@ -109,7 +109,8 @@ fields](../../../src/xlsxcalculations.ts) and [paper forms barcodes](../../../sr
 - **XFA.** Removing an AcroForm field leaves the XFA packets intact
   (`txgg`). A hybrid PDF can still display the old answer in an XFA
   reader. Check [both representations](../../../README.md#choose-a-form-editing-workflow)
-  before distributing the saved PDF.
+  before distributing the saved PDF. A later [review import](../notes/2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field)
+  skips the removed field even if the native dataset still has its answer.
 
 ## Testing
 

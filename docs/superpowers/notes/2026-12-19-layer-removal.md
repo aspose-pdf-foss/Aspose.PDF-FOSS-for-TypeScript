@@ -248,6 +248,36 @@ the page's `/Resources /Properties` maps `/MC0` straight to Layer A and
 The [regression cases](../../../test/ocg.test.ts) remove B here and
 remove A in the following membership test.
 
+### Check unused names on another page
+
+Start with the [line chart](../../../README.md#export-a-line-chart-on-a-layer).
+Before saving, add a second Letter page and a layer named `Other`. Draw
+a filled rectangle inside `BeginLayer(other)` and `EndLayer()` on that
+page and call `apply()`. Both pages now have a property named `OC0`.
+The first points to `Trend` and the second to `Other`.
+
+In the fixture, resolve each page's `Resources.get('Properties')` with
+`doc.resolve`. Add an unused key `Alias` pointing to `trend.Ref` in
+**both** dictionaries. Save and reopen before removing `Trend` by its
+new handle. There are no membership dictionaries in this example.
+
+| Page | Keys before removal | Keys afterward | Paths including hidden ones |
+|---|---|---|---:|
+| 1 | `OC0`, `Alias` | None | 0 |
+| 2 | `OC0`, `Alias` | `OC0` pointing to `Other` | 1 |
+
+Check the keys in memory and after reopening classic, compressed,
+balanced and incremental saves. All four gave the same current page
+resources. The [cleanup pass](../../../src/ocg.ts) compares references
+across pages even when no path uses the alias. An [incremental append](../../../README.md#save-an-incremental-revision)
+still contains the original revision.
+
+For a second case, [slice the chart](2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)
+before removing its layer. Reopen the two bands and get `Trend` from
+the copy. After removal both property dictionaries lack `OC0` and the
+export has no plot. Each band still has a clipping path. Check which
+paths paint before interpreting a nonzero `GetPaths()` count.
+
 ## Inspect a shared membership dictionary
 
 Issue `10p` shipped in `fdd4de9c`. The [pruning fixture](../../../test/helpers/build-ocmd-prune-pdf.ts)

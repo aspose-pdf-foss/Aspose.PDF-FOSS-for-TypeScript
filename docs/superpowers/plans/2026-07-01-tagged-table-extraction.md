@@ -4,6 +4,9 @@
 > and [compare the two passes](../notes/2026-12-18-extraction-fidelity.md#compare-a-tagged-directory-with-its-drawing).
 > On a mixed page, any selected tagged table suppresses the geometry pass.
 
+> `tqw` corrected the [HTML scope mapping and attribute escaping](../notes/2026-12-19-semantic-figures-and-tables.md#check-html-header-associations).
+> Keep the PDF names on the extracted cells.
+
 > `84u` added [child tables](../../../README.md#walk-nested-tables).
 > Follow the [current traversal](../specs/2026-07-02-nested-table-extraction-design.md#tagged-path-srctablestructts)
 > when checking cell text. The initial implementation below predates nesting.
@@ -81,7 +84,7 @@ export interface TableCell {
 export interface TableRow { cells: TableCell[]; quad: Rect; section?: 'head' | 'body' | 'foot'; }
 
 const escHtml = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** A reconstructed table: a rows×cells model with page-space quads and text,
  *  serializable to HTML or Markdown. */
@@ -720,7 +723,7 @@ describe('GetTables dispatcher + serialization', () => {
     expect(html).toContain('<caption>Employee directory</caption>');
     expect(html).toContain('<thead>');
     expect(html).toContain('<tbody>');
-    expect(html).toContain('<th scope="Column" id="h1">Name</th>');
+    expect(html).toContain('<th scope="col" id="h1">Name</th>');
     expect(html).toContain('colspan="2"');
     expect(html).toContain('headers="h1"');
   });
@@ -786,10 +789,11 @@ Replace the `toHtml()` method body (from Task 1) with the section/header-aware v
       lines.push('  <tr>');
       for (const c of row.cells) {
         const tag = c.isHeader ? 'th' : 'td';
+        const scope = c.scope === 'Column' ? 'col' : c.scope === 'Row' ? 'row' : undefined;
         const attrs =
           (c.colSpan > 1 ? ` colspan="${c.colSpan}"` : '') +
           (c.rowSpan > 1 ? ` rowspan="${c.rowSpan}"` : '') +
-          (c.scope ? ` scope="${escHtml(c.scope)}"` : '') +
+          (scope ? ` scope="${scope}"` : '') +
           (c.id ? ` id="${escHtml(c.id)}"` : '') +
           (c.headers && c.headers.length ? ` headers="${escHtml(c.headers.join(' '))}"` : '');
         lines.push(`    <${tag}${attrs}>${escHtml(c.text).replace(/\n/g, '<br>')}</${tag}>`);

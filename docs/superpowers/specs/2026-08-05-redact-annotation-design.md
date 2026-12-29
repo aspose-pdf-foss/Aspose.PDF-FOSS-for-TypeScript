@@ -45,7 +45,9 @@ The search forwards `region`, `ignoreCase` and `wholeWord` and always
 includes hidden layers. Like [immediate redaction](2026-07-03-search-driven-redaction-design.md#behavior),
 it skips matches with no glyph rectangles (`g0rl`). A match across two
 lines adds one annotation with two quads. The return value counts
-annotations added.
+annotations added. On [rotated text](../notes/2026-12-16-redaction-coverage.md#check-rotated-text-after-saving),
+one mark and one application can still leave the first and last
+characters of a match on the page (`i2b5`).
 
 `ApplyRedactionsOptions` accepts `scrubMetadata` and `keepAnnotations`,
 both false by default. Each applied region takes its colour from the mark.

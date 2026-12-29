@@ -16,6 +16,9 @@ most four page units. The resulting component must span at least 12 units
 on both axes and contain two substantial fills or a qualifying curved or
 bent trace. Each qualifying fill or trace spans at least three units on
 both axes before stroke padding. Plain stroked frames are excluded.
+An open trace of straight segments needs at least four points and a
+bend. [Drop the last segment](../notes/2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer)
+to check that the shorter path alone produces no crop.
 [Vary the gap](../notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
 without adding a connecting baseline to test the boundary.
 

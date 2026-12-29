@@ -394,6 +394,8 @@ export class TextFont {
   }
 
   private advance(key: number): number {
+    // For simple fonts even a partial /Widths array takes this path.
+    // Uncovered Symbol and ZapfDingbats bytes do not fall through to AFM.
     if (this.hasWidths) {
       const w = this.widths?.get(key);
       if (w !== undefined) return w * this.widthScale;

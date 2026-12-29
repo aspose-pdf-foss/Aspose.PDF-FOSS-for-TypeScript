@@ -87,6 +87,22 @@ npm test -- test/fieldflags.test.ts test/form-create.test.ts test/field-rich.tes
 
 ### Compare plain and rich values after editing
 
+Run the [field example](../../../README.md#create-file-selection-and-rich-text-fields)
+twice. In each saved file, verify that `receipt` has `FileSelect` set
+and `Value` equal to `receipt.pdf`. For `note`, inspect the decoded
+widget `/AP /N` stream **before flattening**. Flattening regenerates
+the drawing and can hide a stale appearance.
+
+| Last operation before saving | `Value` | `RichTextPlain` | Text in `/AP /N` |
+|---|---|---|---|
+| Assign bold `Approved` to `RichTextValue` after updating `Value` | Approved | Approved | `(Draft) Tj` |
+| Also call `note.GenerateAppearance()` | Approved | Approved | `(Approved) Tj` |
+
+The [plain setter](../../../src/formfield.ts) redraws while the old
+markup is still present. The markup setter leaves that drawing alone
+(`a2l8`). Check [form imports](../../../README.md#import-and-export-form-data-fdf--xfdf)
+separately (`729j`).
+
 Create a rich text field with `Value` set to `Plain` and `RichTextValue`
 set to `<body><p><b>Styled</b></p></body>`. Make each edit independently.
 Call `Form.GenerateAppearances()`, save and reopen to read both values.
@@ -444,6 +460,10 @@ for each format.
 3. Rename `name` on another target before import. Expect `no such field`
    for that name. Verify the other fields still import. Compare source
    metadata separately if the application requires a matching template.
+
+On a [hybrid target](2026-12-19-form-removal-and-flattening.md#import-a-review-with-a-hybrid-field),
+repeat step 3 after removing the AcroForm field. The native dataset still
+contains the answer. Check the annotation report even if no fields matched.
 
 ### Update a checked box
 

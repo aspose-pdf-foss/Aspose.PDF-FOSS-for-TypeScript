@@ -1,6 +1,9 @@
 # Persistent content stamps (n4mi.3)
 
 > `n4mi.3` shipped in `af1c5cd1`. See [content stamp checks](../notes/2026-12-19-interactive-actions-and-stamps.md#content-stamps) for paint order, tagged removal and pixel comparisons.
+> [Check partially redacted images](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-a-redacted-image-stamp-with-a-rubber-stamp)
+> separately. Rewriting the draw can lose the placement ID while
+> retaining visible artwork (`2hp6`).
 
 The original design below describes TypeScript placement streams.
 The [mixed inventory](2026-12-21-content-stamp-inventory-design.md)

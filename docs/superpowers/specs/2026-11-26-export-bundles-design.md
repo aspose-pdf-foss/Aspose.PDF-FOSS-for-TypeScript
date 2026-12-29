@@ -16,7 +16,12 @@ Beads `1t5g.3` adds two in-memory exports for callers who need separate files fo
 
 ## Assets and rendering
 
-Each bundle stores identical encoded assets once, under `assets/<sha256>.<ext>`. Paths depend on the bytes and media type and stay stable across changes in page order. HTML and SVG reference the emitted JPEG or PNG directly. Fixed HTML can also reference WOFF fonts and PNG backdrops, following the existing font embedding and backdrop options.
+Each bundle stores identical encoded assets once under `assets/<sha256>.<ext>`.
+The same bytes and extension give the same path. HTML and SVG reference
+the emitted JPEG or PNG directly. Fixed HTML can also reference WOFF
+fonts and PNG backdrops. [Font maps](2026-07-16-html-font-embedding-design.md#core-approach)
+are local to each HTML file. Page selection and glyph encounter order
+can change the map and therefore the WOFF bytes in a combined file.
 
 `patchDpi` controls the resolution of raster shading patches in SVG and fixed HTML vector backdrops. It defaults to 144 and accepts positive finite numbers. Native SVG gradients stay vector. For shadings supported by the raster renderer that lack native SVG output, render the shading on transparent pixels at the selected DPI and place the image at the original paint position. Preserve clip, opacity and paint order. SVG viewport, page geometry and source image dimensions are independent of patch DPI. Apply the document's canvas pixel limit before allocating patch pixels. The existing `backdropScale` continues to size full-page HTML backdrops.
 
@@ -24,4 +29,9 @@ Each bundle stores identical encoded assets once, under `assets/<sha256>.<ext>`.
 
 Use original page numbers for anchor IDs. Resolve local explicit and named PDF destinations against the selected pages. Combined HTML targets `#page-N` and split HTML targets `page-N.html#page-N`. Missing or omitted destinations retain visible text. Fixed output keeps the underlying page content visible and adds clickable regions only for resolved links. URI links follow the existing export rules.
 
-With `outlineNav: true`, add nested bookmark navigation to each HTML entry point. Preserve bookmark order and hierarchy, including linked children of an unlinked parent. Escape titles as text and use the same destination resolver for bookmark links. The existing inline HTML and SVG methods retain their output and defaults.
+With `outlineNav: true`, each HTML entry point includes a nested list.
+Titles are escaped as text. The list preserves order and hierarchy,
+including linked children of an unlinked parent. It shows children
+of collapsed PDF bookmarks and links to pages without applying PDF
+view coordinates. [Compare explicit and named destinations](../notes/2026-12-18-bookmark-interchange.md#check-bookmark-links-in-html)
+with and without the target page.

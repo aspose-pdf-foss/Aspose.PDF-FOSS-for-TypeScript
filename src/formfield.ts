@@ -624,8 +624,9 @@ export class TextField extends Field {
 
   /** Raw XHTML markup from a string or stream /RV. Assign a string with
    *  {@link RichText} enabled or assign undefined to remove /RV. The setter
-   *  leaves /V unchanged. Keep Value in sync and regenerate appearances
-   *  after editing to draw the supported styling. Disabling RichText
+   *  leaves /V and the existing widget drawing unchanged. Set Value
+   *  separately and call GenerateAppearance() after the final markup
+   *  edit to avoid saving an older drawing (a2l8). Disabling RichText
    *  retains /RV. Refresh the handle if another handle changed that flag. */
   get RichTextValue(): string | undefined {
     return readRichTextValue(this.doc, this.Dict);

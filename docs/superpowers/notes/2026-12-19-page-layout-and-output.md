@@ -23,8 +23,9 @@ After both stacks, `AnalyzeGaps()` on each page reports `normalGap: 6`,
 no moves and `no-large-gap`. The pair now fits with `shiftY: -144`.
 Reopen the joined PDF. The first eight fragments end with `Bravo line 4`
 and the next eight start with `Alpha continued 1`. Both source documents
-still report two columns. Repeat with a blank second page to exercise
-the `complex-content` return after the first stack.
+still report two columns. Check the joined page again with `AnalyzeGaps()`.
+It still reports a normal gap of six and no large gap. Repeat with a blank
+second page to exercise the `complex-content` return after the first stack.
 
 On the joined page cut at `heights: [264]`. Save each copy with
 `balancePageTree: true` and reopen. A cut 264 units from the top of
@@ -40,6 +41,28 @@ The first full sheet clips the second block from view but keeps it
 inside the page bounds. The second sheet shifts the first block above
 the page. Use the [65-page check](#balanced-page-trees) to exercise
 multiple child nodes separately.
+
+### Check editable text after a cut
+
+For `m9ax`, compare the [sliced pages](../../../README.md#slice-pages-at-unequal-heights)
+with the unsliced join. The joined Markdown has one `Alpha line 1`.
+Both sliced versions contain it twice. Isolate this behavior with just
+two lines on a new Letter page. Place `Upper` at (72, 650) and `Lower`
+at (72, 200). Cut at `[{ page: 1, heights: [396] }]`, save and reopen.
+
+| Readout | `crop` | `fullSheet` |
+|---|---|---|
+| Visible text on pages 1 and 2 | Upper / Lower | Upper / Lower |
+| `GetText({ limitToPageBounds: true })` | Upper / Lower | Upper and Lower / Lower |
+| Semantic HTML, Markdown and reimported flow DOCX | Both lines twice | Both lines twice |
+
+The [copy](../../../src/document.ts) retains content outside the clip.
+The full sheet also keeps the original page bounds, so a bounds check
+alone cannot isolate the first band. Track the duplicated exports in
+`tctk`. Use the joined source for editable output and the sliced copy
+for printing. For a [chart with a caption](2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer),
+a cut at 210 on Letter puts the plot above the cut and the caption below.
+Markdown gives one PNG but repeats the caption in both modes.
 
 ## Page boundaries
 
@@ -206,5 +229,7 @@ The [save tests](../../../test/save-balanced-pages.test.ts) check classic,
 compressed and linearized output. Check inherited values past null entries
 and preserve missing references during renumbering. Cancel during balancing,
 verify the open tree is unchanged, and retry. Also check refusal on sealed
-signatures and incremental saves. The [recorded measurements](2026-12-04-balanced-page-tree-verification.md)
+signatures and incremental saves. For reopened signatures, [compare a
+rotation with a rewrite](2026-12-19-historical-adobe-signatures.md#compare-a-rotation-with-a-rewrite).
+The [recorded measurements](2026-12-04-balanced-page-tree-verification.md)
 explain the opt-in policy and 32-child limit.

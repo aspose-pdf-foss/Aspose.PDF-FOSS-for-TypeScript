@@ -75,6 +75,35 @@ Calling `Flatten()` on the popup alone returns `false` in all three cases.
 npm test -- test/annotation.test.ts test/annot-noap-shapes.test.ts test/flatten-annotations.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts
 ```
 
+### Check the popup parent
+
+For `vdp` and `ur5`, reopen the [FreeText example](../../../README.md#add-a-freetext-callout-and-popup)
+with a new copy for each row. Call `Flatten()` on the FreeText parent
+or run `FlattenAnnotations()` on the page. Compare the return values
+and reopen the full save. [The second pass](../../../src/flatten.ts)
+tests the popup's direct `/Parent` against the dictionaries painted
+on that page.
+
+| Change before flattening | Parent result | Page count | Remaining entries |
+|---|---|---:|---|
+| Reverse `/Annots` | `true` | 1 | None |
+| Delete only the parent's `/Popup` | `true` | 1 | None |
+| Delete only the window's `/Parent` | `true` | 1 | One open popup with no parent |
+| Set `Hidden` on the parent | `false` | 0 | Parent and window |
+| Attach a second window to the same parent (`nul7`) | `true` | 1 | None |
+| Attach a second window to the first window (`l3ip`) | `true` | 1 | One popup whose `Parent.Parent` resolves to the baked FreeText |
+
+The last row shows why to check the parent chain as well as the page
+count. The surviving window can still reach the original comment text.
+Use a markup parent for `AddPopup` and edit its existing window in place.
+
+For the appearance check, start with `Case 1234` as the original comment
+and drawing. Set only `Contents` to `Approved`. The flattened page still
+reads `Case 1234`. Repeat with `RegenerateAppearance()` before flattening
+and expect `Approved`. Both runs paint one appearance and leave no popup.
+[Compare the order of redaction and flattening](2026-12-16-redaction-coverage.md#compare-redaction-and-flattening-order)
+when the drawing contains sensitive text.
+
 ### Check for missing coordinates
 
 For `gijy` start with `const q = [10, 100, 60, 100, 10, 70, 60, 70]`.
@@ -266,6 +295,43 @@ and a text field `f1_01`. Use this datasets packet.
 
 To change the saved XFA answer, follow the [native dataset checks](2026-12-18-xfa-data-and-events.md).
 Check both representations again after any conversion.
+
+### Import a review with a hybrid field
+
+For `txgg` and `tum`, run [checkReview](../../../README.md#check-a-review-imported-into-a-hybrid-form)
+with the template and dataset above. Use `POSITIONED_TEMPLATE` from the
+[fixture builder](../../../test/helpers/build-xfa-pdf.ts). Open the same
+bytes twice. The fixture's full field name and indexed data path are both
+`form1[0].Page1[0].f1_01[0]`.
+
+1. On the source set `Field.Value` to `New` and call
+   `SetXfaDatasetValue(dataPath, 'Native')`. Set the title to
+   `Reviewer copy` and the XMP authors to `['QA']`. Add the four named
+   annotations from [the saved review](../../../README.md#edit-a-saved-review-without-changing-the-document-authors)
+   before its reviewer edit. Keep Jo as the note author.
+2. On the target use `SetMetadata({ title: 'Master' })` and
+   `SetXmp({ authors: ['Ada', 'Lin'], subjects: ['proof'] })`.
+   Leave the native answer at `Old`.
+3. Use fresh copies for each row below. Test FDF and XFDF, both with
+   a single XDP stream and with a packet array. For the last three
+   rows make the edit after import but before saving the target.
+
+| Variation | AcroForm after reopening | Named annotations after reopening |
+|---|---|---|
+| `annotations: true` on both calls | `New` | All four |
+| Export only | `New` | None |
+| Import only | `New` | None |
+| Neither call | `New` | None |
+| Remove the target field before import | Absent, skipped with `no such field` | All four |
+| Call `ClearMetadata()` | `New` | All four, including Jo's note |
+| Remove the target field after import | Absent, listed in `imported` | All four |
+| Remove the imported note | `New` | Link, highlight and stamp |
+
+Use both annotation options unless the row says otherwise. Count the
+named annotations separately from the form widget. The dataset still
+reads `Old` in all 32 cases. The title and document authors stay with
+the target unless explicitly cleared. For review properties and
+artwork, [inspect the saved handles](2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review).
 
 ### Compare a tagged hybrid widget
 

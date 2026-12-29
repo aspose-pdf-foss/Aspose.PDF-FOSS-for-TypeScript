@@ -14,7 +14,8 @@ export interface PageSliceCut {
 
 export interface PageSliceOptions {
   /** Crop to each strip (default), or place each strip at the displayed top
-   *  of a full-size copy of the page, without scaling. */
+   *  of a full-size copy of the page, without scaling. In fullSheet mode
+   *  the CropBox can still enclose text below the visible strip. */
   mode?: 'crop' | 'fullSheet';
 }
 

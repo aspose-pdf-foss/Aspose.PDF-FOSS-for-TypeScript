@@ -6,36 +6,32 @@
 **Issue:** `0cr3`, which absorbed `61z2`. The two were halves of one missing
 concept, failing in opposite directions.
 
-**Decision:** retain the file key recovered at open, reuse the original
-`/Encrypt` dict verbatim, and encrypt on **both** write paths — the full
-rewrite and the incremental append. `Save()` preserves encryption **by
-default**; `Save({ encrypt: false })` is how a caller asks for plaintext.
+**Current behaviour.** `Save()` preserves supported input encryption
+on a full rewrite or incremental append. For an unsigned input use
+`Save({ incremental: false, encrypt: false })` to write a plaintext copy.
+[Reopen both outputs](../notes/2026-12-16-protected-document-interoperability.md#reopen-an-edited-comment)
+to check the role and permissions. AESV4 requires an explicit full rewrite
+with changed protection or plaintext.
 
-## What is broken today
+## Behaviour before preservation
 
 | path | behaviour |
 |---|---|
-| `Save()` | Writes **plaintext** with no `/Encrypt` and no signal. Measured: an `/Info /Title` of `SecretTitle` is visible in the clear and reads back fine — a valid, unprotected file. |
-| `Save({ incremental: true })`, `Sign`, `Certify` | Would write plaintext objects into an encrypted file **and** omit `/Encrypt` from the appended trailer, so a reader takes the newest trailer at its word and decodes every pre-existing encrypted string to garbage (`Title` → `CÞQjþ{}3`). Refused today (`x8kx`, `msdn.3`) rather than done wrong. |
+| `Save()` | Wrote plaintext without `/Encrypt`. The Info title `SecretTitle` was visible in the saved bytes. |
+| `Save({ incremental: true })`, `Sign`, `Certify` | Refused encrypted input (`x8kx`, `msdn.3`). Appending plaintext objects and omitting `/Encrypt` from the new trailer would have made existing strings unreadable. |
 
-Neither is a special case. The rewrite writes plaintext because the mark-sweep
-roots are `/Root` and `/Info` and `/Encrypt` hangs off the trailer alone, so it
-is simply collected; the append omits it because `layout` builds its trailer
-from scratch with only `/Size /Root /Prev /Info /ID`.
+The original rewrite traced objects from `/Root` and `/Info` and lost
+the trailer's `/Encrypt` entry. The original append built a trailer
+with only `/Size /Root /Prev /Info /ID`.
 
 ## The trap this design exists to avoid
 
-**Encryption cannot be re-derived from what we retain, and the convenient
-shortcut is worse than the bug.** `EncryptOptions` needs an owner password,
-which is hashed into `/O` and unrecoverable from the file. `buildEncryptor`
-defaults `ownerPassword ?? userPassword ?? ''`
-([encrypt.ts:138](../../../src/encrypt.ts#L138)) — so "carry forward using the
-retained password" would **silently equate the owner and user passwords**, a
-permissions downgrade shipped under the banner of fixing a confidentiality
-leak. Nothing in the output would look wrong.
-
-The faithful route is to reuse what the file already has: its key and its
-`/Encrypt` dict.
+A caller can open a document with just the user password. When creating
+new encryption, [`buildEncryptor`](../../../src/encrypt.ts) defaults the
+owner password to `ownerPassword ?? userPassword ?? ''`. Rebuilding the
+settings from the user password alone would silently make both credentials
+the same. Preserving the original settings keeps distinct credentials
+working across saves.
 
 ## Mechanism
 
@@ -43,64 +39,30 @@ The faithful route is to reuse what the file already has: its key and its
 carries `/O /U /P /V /R` — or `/Recipients` and `/CF` for `Adobe.PubSec` —
 which are statements about credentials we do not hold and cannot reconstruct.
 
-**Invariant: the retained state is the three values `buildDecryptor` already
-computes** — `fileKey`, `streamCipher`, `stringCipher`
-([crypto.ts:186-199](../../../src/crypto.ts#L186)). Everything else in that
-function is password validation, which has already happened by the time we
-have a key.
+On successful Standard or PubSec authentication, the
+[open path](../../../src/document.ts) passes the original encryption
+dictionary and recovered settings to
+[`buildEncryptorFromKeys`](../../../src/encrypt.ts). The document keeps
+this encryptor for supported saves. The public `Authentication` record
+reports the role separately and exposes no file key.
 
-Both decrypt entry points widen to return their keys beside `decryptObject`:
-`buildDecryptor` and `buildPubSecDecryptor`. That is what makes PubSec cost one
-extra return value rather than a second implementation — its decryptor has the
-same shape, recovering a file key and applying ciphers, so it needs no
-encryptor of its own.
-
-`buildEncryptorFromKeys(keys, encryptDict)` mirrors `applyCipher`, swapping
-`aesCbcDecrypt` for AES-CBC encrypt; RC4 is symmetric and `identity` passes
-through. It returns the **existing** `Encryptor` interface
-([encrypt.ts:26](../../../src/encrypt.ts#L26)), so every consumer already
-written works unchanged.
-
-`Document` retains the resulting encryptor. `build()` constructs a `Decryptor`
-locally and discards it today; this is the same shape of change `msdn.2` made
-for `OpenOptions`.
-
-**Two things the earlier issue text got wrong, corrected by reading:**
-
-- **Rooting `/Encrypt` in the mark-sweep is NOT needed.** The encrypted
-  serialize path writes it explicitly
-  ([serializer.ts:304](../../../src/serializer.ts#L304),
-  [:386](../../../src/serializer.ts#L386)). It vanishes today only because the
-  *plaintext* path never emits it, so preserving means routing through a path
-  that already exists.
-- **Object renumbering is harmless.** `serializeClassicEncrypted` re-encrypts
-  under fresh numbers 1..N. The file key does not depend on object numbers —
-  only the per-object key does, via `objectKeyV4(fileKey, num, gen, …)` — and
-  it is derived consistently on write and on the next read.
+The [serializer](../../../src/serializer.ts) writes the encryption
+dictionary explicitly. A full rewrite can renumber objects because
+the writer encrypts each object using its output number and generation
+when the cipher requires them.
 
 ## The rewrite path
 
-`serializeDocument` takes the retained encryptor as a **separate argument**,
-not through `SaveOptions`, which is public API and has no business carrying an
-`Encryptor`.
+`serializeDocumentSteps` receives the retained encryptor separately
+from the public save options. Explicit `encrypt` settings select new
+protection. `encrypt: false` requests plaintext. When omitted, the
+writer uses the retained encryptor if available.
 
-Precedence, in order: an explicit `encrypt` option wins (re-encrypt with stated
-credentials); else the retained encryptor; else plaintext exactly as now.
-
-**The opt-out is `encrypt: false`.** The field is already
-`EncryptOptions | PubSecEncryptOptions`, so widening it to `| false` spells "no
-encryption" without inventing a second option name.
-
-**Invariant, and it is a hard refusal: `/ID` must be preserved exactly.** For
-R≤4 the file key hashes `/ID[0]`, so a retained key is valid only against the
-same `/ID`. `resolveIds` falls back to `randomBytes(16)` when `/ID` is absent
-([serializer.ts:236](../../../src/serializer.ts#L236)) — which, combined with a
-retained key, yields a file **nothing can decrypt**, including us. Preservation
-therefore requires the trailer to carry `/ID`: `Save()` throws
-`UnsupportedFeatureError` when a document was opened encrypted, encryption
-would be preserved, and the trailer names no `/ID`. R5/6 do not hash it, but
-one rule is better than two, and an encrypted document without `/ID` is already
-pathological.
+Preservation requires the trailer's original `/ID` array. For R2–R4
+the file key depends on its first entry. [The document writer](../../../src/document.ts)
+checks for the array before serialization and raises `UnsupportedFeatureError`
+if it is missing when preserving encryption. The same check applies
+to R5 and R6.
 
 ## The append path
 
@@ -133,16 +95,16 @@ the signer's name in cleartext from a document whose point is encryption.
 
 ## Refusals that remain unchanged
 
-`Save({ incremental: true })` still refuses `compressed`, `linearized` and
-`streamFilter`; linearization still refuses `encrypt` outright.
+`Save({ incremental: true })` refuses compression, linearization, stream
+filter changes and changes to encryption. Linearized output requires
+plaintext. On an encrypted input request a full rewrite with `encrypt: false`.
 
-## What this deletes when it lands
+## Original refusal paths replaced by this change
 
-- `assertNotEncrypted` in `document.ts` and its three call sites (`x8kx`)
-- the encrypted-document check in `saveIncremental` (`msdn.3`)
-- `test/sign-encrypted-refusal.test.ts` inverts from refusal to round trip
-- the encrypted refusal case in `test/save-incremental.test.ts` inverts
-- the README Limitations entry stating signing refuses encrypted documents
+The original signing (`x8kx`) and append (`msdn.3`) refusals preceded
+support for preserving encryption. See [encrypted signing](../../../test/sign-encrypted.test.ts)
+and [encrypted save tests](../../../test/preserve-encryption.test.ts)
+for the current round trips.
 
 ## Testing
 

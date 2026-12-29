@@ -46,7 +46,10 @@ automatic conversion. Font coverage can favour either spelling, and
 changing the string can change the cluster indices used for extraction.
 [Normalize before measuring and drawing](../../../README.md#choose-a-normalization-form-for-shaping)
 when the application has chosen an appropriate form. Keep the original
-string if its exact spelling must survive elsewhere.
+string if its exact spelling must survive elsewhere. Apply the same
+normalization to literal search queries for that label. In the
+[full-coverage example](../notes/2026-12-17-codecs-standards-and-loaders.md#normalization-and-font-coverage)
+each spelling finds only its own saved sequence.
 
 ## If revisited (recommended approach)
 

@@ -8,8 +8,9 @@ export type Rect = TextRect;
 export interface TableExtractOptions {
   /** Page-space selection. A tagged result qualifies when its outer
    *  bounds have their centre in the rectangle. Geometry estimates the
-   *  page angle before applying the rectangle. In the rotated
-   *  path it selects segment midpoints and glyph box centres. For
+   *  page angle before applying the rectangle. The rotated path tests
+   *  segment midpoints and the centres of stored glyph quads. A tight
+   *  region can miss letters near the edge (z9z7). For
    *  adjacent borderless tables, pass one region per call with
    *  structure: 'off' to infer columns separately. */
   region?: Rect;
@@ -41,11 +42,13 @@ export interface TableCell {
   quad: Rect; text: string;
   /** Tagged path only: true for a `TH` cell. */
   isHeader?: boolean;
-  /** Tagged path only: `/Scope` — 'Row' | 'Column' | 'Both'. */
+  /** Tagged PDF /Scope. HTML maps Column to col and Row to row.
+   *  Both has no HTML scope equivalent. Supply explicit header IDs. */
   scope?: string;
   /** Tagged path only: the element's `/ID`, for header association. */
   id?: string;
-  /** Tagged path only: `/Headers` — ids of the header cells that describe this cell. */
+  /** Tagged /Headers lists the IDs of associated header cells. HTML joins
+   *  the IDs with spaces, so use IDs without whitespace for HTML output. */
   headers?: string[];
   /** Immediate child grids in traversal order. Row and column indices
    *  restart in each grid. Child text is excluded from this cell's text,
@@ -73,9 +76,6 @@ export interface TableRow { cells: TableCell[]; quad: Rect; section?: 'head' | '
 const escHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Map a PDF table-header `/Scope` to a valid HTML `scope` value. HTML permits
- *  only col|row|colgroup|rowgroup, so 'Both' (no HTML equivalent) is omitted —
- *  the `/Headers` association carries that relationship instead. */
 const cssHex = (rgb: readonly number[]): string =>
   '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16)
     .padStart(2, '0')).join('').toUpperCase();
@@ -100,6 +100,8 @@ function cellStyle(c: TableCell): string {
   return ` style="${escHtml(parts.join('; '))}"`;
 }
 
+/** PDF Both has no corresponding HTML scope. Keep any explicit /Headers
+ *  independently of this mapping. */
 const htmlScope = (scope: string): string | undefined =>
   scope === 'Column' ? 'col' : scope === 'Row' ? 'row' : undefined;
 
@@ -141,7 +143,9 @@ export class Table {
   }
 
   /** Return an HTML table with escaped cell text, row and column spans,
-   *  nested tables and any available tagged headers and sections. */
+   *  nested tables and any available tagged headers and sections. IDs
+   *  and header references are escaped for double-quoted attributes.
+   *  No IDs or header associations are inferred from scope. */
   toHtml(): string { return this.htmlWithAssets(); }
 
   /** @internal Reflow may add already-escaped image markup to a cell. */

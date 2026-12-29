@@ -5,6 +5,8 @@
 > registers in the normal appearance, including for callouts.
 > [Check the local font](../notes/2026-12-18-authoring.md#compare-page-and-appearance-fonts)
 > after `SetFont`. A bound resource can use a key other than `F0`.
+> For `ur5`, [edit a saved leader](../../../README.md#edit-a-saved-callout)
+> and [check the popup link after flattening](../notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -10,3 +10,6 @@ Extend `Document.VerifySignatures()` with verification-only dispatch for `adbe.x
 Expose the legacy subfilter and byte-range digest algorithm in the report alongside integrity, signature validity and the existing certificate-chain trust verdict. A successful historical verification does not assign a PAdES baseline level. Keep SHA-1 outside the signing API. DSA support requires a representative archive fixture.
 
 Prove both paths through the public verifier using independently produced fixtures, altered content and trust-anchor checks.
+Also [compare an append with a standalone rewrite](../notes/2026-12-19-historical-adobe-signatures.md#compare-a-rotation-with-a-rewrite).
+Check coverage after reopening the output and record any structural
+findings before interpreting the signature verdict.

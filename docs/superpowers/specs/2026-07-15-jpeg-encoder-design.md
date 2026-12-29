@@ -90,8 +90,10 @@ consistent with `addImage`'s rect validation.
 
 **Quality scaling** uses the standard IJG formula over the Annex K base tables:
 `scale = quality < 50 ? 5000 / quality : 200 - 2 * quality`, then
-`value = clamp(floor((base * scale + 50) / 100), 1, 255)`. Quality is clamped to
-1..100.
+`value = clamp(floor((base * scale + 50) / 100), 1, 255)`. Before scaling,
+`scaleQuantTable` rounds a finite quality to an integer and clamps it
+to 1..100. A [nonfinite quality check](../notes/2026-12-19-image-optimization.md#check-the-jpeg-settings)
+is important because `NaN` can produce zero table entries (`9bv0`).
 
 The `floor` is load-bearing, not a rounding preference: libjpeg computes this
 with C integer division, which truncates. At `quality: 50` the scale is exactly

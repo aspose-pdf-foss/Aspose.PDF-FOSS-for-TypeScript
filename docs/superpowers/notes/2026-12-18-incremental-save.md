@@ -52,6 +52,8 @@ Verify both the original byte prefix and page membership after reopening.
 - [Page-tree balancing](2026-12-19-page-layout-and-output.md#balanced-page-trees)
   requires standalone output. Check that `balancePageTree: false` keeps
   the ordinary append path and that enabling it rejects an incremental save.
+  Repeat with the [historical Adobe fixtures](2026-12-19-historical-adobe-signatures.md#compare-a-rotation-with-a-rewrite)
+  to check the default choice and the effects on signature coverage.
 
 ## Reproduce the checks
 

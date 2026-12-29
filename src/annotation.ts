@@ -998,7 +998,10 @@ export class FreeTextAnnotation extends Annotation {
     this.Dict.set('IT', name(v));
   }
 
-  /** /CL callout line: 4 or 6 finite numbers; undefined when absent/malformed. */
+  /** /CL in page coordinates, tip first. Supply four or six finite
+   *  numbers with no missing entries (lu1g). Assigning or clearing the
+   *  line leaves Rect, InnerRect, Intent and CalloutEnding unchanged.
+   *  Call RegenerateAppearance() after the final edit. */
   get CalloutLine(): number[] | undefined {
     const a = this.doc.resolve(this.Dict.get('CL'));
     if (!isArray(a) || (a.length !== 4 && a.length !== 6)) return undefined;
@@ -1015,7 +1018,9 @@ export class FreeTextAnnotation extends Annotation {
     this.Dict.set('CL', [...v]);
   }
 
-  /** /LE single line-ending name; undefined when absent. */
+  /** /LE at the callout tip. Use 'None' for a plain line. When /LE
+   *  is absent the getter returns undefined and the appearance builder
+   *  defaults to OpenArrow. Redraw after changing the ending. */
   get CalloutEnding(): LineEnding | undefined {
     const le = this.doc.resolve(this.Dict.get('LE'));
     return isName(le) ? (le.name as LineEnding) : undefined;
@@ -1545,7 +1550,8 @@ export interface PopupSpec {
   /** Page-space window box. Defaults to 200 × 100 points to the right of
    *  the parent, with both top edges aligned. */
   rect?: [number, number, number, number];
-  /** /Open initial state. Default false. */
+  /** /Open initial state. Default false. Pass a boolean. At creation
+   *  a nonempty string such as 'false' opens the window (bjir). */
   open?: boolean;
 }
 
@@ -2477,7 +2483,8 @@ export function addRedact(doc: Document, page: Page, opts: RedactAnnotationOptio
 
 /** Options for Page.AddPopup. */
 export interface PopupOptions extends PopupSpec {
-  /** Handle or dictionary of an indirect annotation on the same page. */
+  /** Handle or dictionary of an indirect markup annotation on this
+   *  page. Use the markup itself as parent even if it has a popup. */
   parent: Annotation | PdfDict;
 }
 

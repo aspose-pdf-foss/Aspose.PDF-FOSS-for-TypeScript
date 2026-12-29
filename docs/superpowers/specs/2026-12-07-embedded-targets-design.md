@@ -1,6 +1,9 @@
 # Inspect embedded PDF destinations
 
 > `n4mi.2` shipped in `1b3461ab`. See [embedded destination checks](../notes/2026-12-19-interactive-actions-and-stamps.md#embedded-destinations) for passive reads, resolution and failure steps.
+> [Remove the page link](../../../README.md#check-links-and-bookmarks-after-applying-a-mark)
+> and resolve the bookmark independently. Removing the link leaves
+> the embedded file in the catalog.
 
 Links and bookmarks expose a passive `GoToEmbeddedAction` through the existing action API. Its ordered path may ascend to a parent, select a child by its embedded-files name-tree key, or select a file-attachment annotation on a page. Keep named destinations, explicit page views, external file references and the optional new-window flag when saving.
 

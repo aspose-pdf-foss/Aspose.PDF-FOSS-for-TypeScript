@@ -65,6 +65,14 @@ keeping the old annotation reachable on save. A standalone popup or a
 popup whose parent survived stays in `/Annots`. See the [green square
 and yellow popup checks](../notes/2026-12-19-form-removal-and-flattening.md#text-markup-and-popup-windows).
 
+The test uses the window's direct `/Parent`. A missing reverse `/Popup`
+link does not prevent removal. Two windows pointing to the same baked
+parent both leave the list. A window pointing to another window can
+retain a chain back to the baked markup (`l3ip`). [Compare all three
+flattening entry points](../notes/2026-12-19-form-removal-and-flattening.md#check-the-popup-parent)
+on fresh copies. Check the saved annotation list and reachable parents
+separately from the draw count.
+
 ### `src/pagerender.ts`
 
 [`interpret`](../../../src/pagerender.ts) walks page content and then
