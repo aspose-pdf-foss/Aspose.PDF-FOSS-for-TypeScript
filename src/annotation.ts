@@ -149,7 +149,9 @@ function requireReplyMarkup(doc: Document, dict: PdfDict): void {
   }
 }
 
-/** A live, mutable handle over an annotation dictionary. */
+/** A live, mutable handle over an annotation dictionary. Page.Annotations
+ *  returns typed subclasses where supported and this base class for
+ *  widgets and unknown subtypes. Repeated reads can wrap the same Dict. */
 export class Annotation {
   constructor(
     protected readonly doc: Document,
@@ -192,7 +194,8 @@ export class Annotation {
     return isName(s) ? s.name : '';
   }
 
-  /** /Rect as [llx, lly, urx, ury], undefined when missing or malformed.
+  /** The first four /Rect entries describe two opposite corners in page
+   *  space. Returns undefined if any is missing or nonnumeric.
    *  Assign four finite numbers to replace the entry. Editing the returned
    *  array alone has no effect on the dictionary. */
   get Rect(): [number, number, number, number] | undefined {
@@ -206,7 +209,9 @@ export class Annotation {
     this.Dict.set('Rect', checkNums('Rect', v, 4));
   }
 
-  /** /C as RGB [r, g, b] in 0..1; undefined when absent or not 3-component. */
+  /** Assign RGB [r, g, b] in 0..1. Reads the first three /C entries if
+   *  all are numeric, otherwise undefined. Check the stored array length
+   *  before using imported colours. CMYK is truncated to three values. */
   get Color(): [number, number, number] | undefined {
     const c = numArray(this.doc, this.Dict.get('C'), 3);
     return c ? [c[0], c[1], c[2]] : undefined;
@@ -333,8 +338,9 @@ export class Annotation {
     this.Dict.set('NM', pdfText(v));
   }
 
-  /** Optional-content layer this annotation belongs to (via /OC); undefined when
-   *  absent. Setting to undefined removes /OC. */
+  /** Layer referenced directly by /OC, or undefined if no layer matches.
+   *  Assign a layer from this document. A foreign reference can select
+   *  an unrelated local layer. Setting undefined removes /OC. */
   get Layer(): Layer | undefined {
     return this.doc.OptionalContent.layerForRef(this.Dict.get('OC'));
   }
@@ -345,7 +351,8 @@ export class Annotation {
     this.Dict.set('OC', v.Ref);
   }
 
-  /** /M modification date (parsed Date, or raw string when unparseable). */
+  /** /M modification date (parsed Date, or raw string when unparseable).
+   *  Assign it explicitly when changing the note text or position. */
   get ModDate(): Date | string | undefined {
     const s = this.doc.resolve(this.Dict.get('M'));
     return isString(s) ? parsePdfDate(decodePdfByteString(s.bytes)) : undefined;
@@ -1536,7 +1543,8 @@ export function wrapAnnotation(doc: Document, dict: PdfDict): Annotation {
 /** The page's own live /Annots array, created and attached when absent.
  *  @internal Shared with formcreate.ts, which attaches widget annotations the
  *  same way — a widget must land on the page's *own* array, never an inherited
- *  one. */
+ *  one. A directly referenced array can still be shared between pages.
+ *  Mutating that array affects every page that references it (ccra). */
 export function ownAnnots(doc: Document, page: Page): PdfObject[] {
   const existing = doc.resolve(page.Dict.get('Annots'));
   if (isArray(existing)) return existing;
@@ -1548,7 +1556,8 @@ export function ownAnnots(doc: Document, page: Page): PdfObject[] {
 /** Popup placement for AddPopup / auto-popup. */
 export interface PopupSpec {
   /** Page-space window box. Defaults to 200 × 100 points to the right of
-   *  the parent, with both top edges aligned. */
+   *  the parent, with both top edges aligned. Moving the parent later
+   *  leaves this rectangle unchanged. */
   rect?: [number, number, number, number];
   /** /Open initial state. Default false. Pass a boolean. At creation
    *  a nonempty string such as 'false' opens the window (bjir). */

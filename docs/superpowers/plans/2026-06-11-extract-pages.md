@@ -182,7 +182,11 @@ git commit -m "feat: Document.ExtractPages(numbers[]) — subset extraction into
 
 ### Task 2: Reuse-benefit tests — shared-resource dedup and inheritance flattening
 
-These verify the design claims that motivated reusing `importPages` over the per-page `extractPage` loop. They are expected to pass immediately; if one fails, the implementation (not the test) is wrong — stop and fix.
+`ry4` strengthened these tests in `87cb9786`. Use the
+[current helper and assertions](../../../test/extract-pages.test.ts)
+and [check all three saved results](../notes/2026-12-19-whole-document-merge.md#check-inherited-geometry-and-shared-fonts).
+Keep the one-font count on the minimal fixture. A generated review
+appearance can already contribute a second font before extraction.
 
 **Files:**
 - Modify: `test/extract-pages.test.ts` (append a second `describe` block)
@@ -204,7 +208,9 @@ describe('Document.ExtractPages — importPages reuse benefits', () => {
       if (!isRef(f1)) throw new Error('F1 not a ref');
       return f1.num;
     };
-    expect(f1Num(0)).toBe(f1Num(1)); // same object: copied once, not per page
+    expect(f1Num(0)).toBe(f1Num(1));
+    const reopened = Document.Open(out.Save());
+    expect(countTypedObjects(reopened, 'Font')).toBe(1);
   });
 
   it('flattens MediaBox inherited from the source /Pages root onto extracted pages', () => {
@@ -220,6 +226,8 @@ describe('Document.ExtractPages — importPages reuse benefits', () => {
     const src = Document.Open(buildClassicPdf(1, { rotate: 90 }));
     const out = src.ExtractPages([1]);
     expect(out.Pages[0].Rotate).toBe(90);
+    const reopened = Document.Open(out.Save());
+    expect(reopened.Pages[0].Rotate).toBe(90);
   });
 });
 ```

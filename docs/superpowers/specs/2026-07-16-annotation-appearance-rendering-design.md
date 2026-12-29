@@ -8,7 +8,9 @@ Date: 2026-07-16
 `57b` added normal appearances to static renders. `vdp` then aligned
 [flattening](../../../README.md#flatten-annotations-and-forms) with
 rendering. Both skip popup windows, including an open popup with a
-usable appearance. The original implementation sequence follows.
+usable appearance. [Flatten one of two copies](../notes/2026-12-19-form-removal-and-flattening.md#flatten-one-copy-of-a-review)
+to check that the other copy keeps an interactive popup even though
+both page rasters match. The original implementation sequence follows.
 
 ## Approach
 

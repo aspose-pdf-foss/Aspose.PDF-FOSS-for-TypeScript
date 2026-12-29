@@ -33,9 +33,9 @@ const content = (doc: Document) =>
 
 describe('redaction marker box tagging', () => {
   it('wraps the marker box as an artifact in a tagged document', () => {
-    // UntaggedContent covers path fills, so an unartifacted box would fire it —
-    // but the rule reports only that *something* on the page is unmarked, so
-    // assert on the stream to pin the wrapping to the box itself.
+    // UntaggedContent covers path fills and reports once per affected page.
+    // This fixture isolates the marker. In a page with several artifacts,
+    // inspect the marked sequence enclosing the rectangle and its fill.
     // (untagged-vector.test.ts holds the validator half for this same box.)
     const doc = taggedDoc();
     doc.Pages[0].Redact([REGION]);

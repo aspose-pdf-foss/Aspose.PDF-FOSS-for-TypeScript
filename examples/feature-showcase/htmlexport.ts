@@ -29,6 +29,8 @@ export function addHtmlShowcase(doc: Document, page: Page): void {
 
   // Export after AutoTag so the structure tree supplies the image descriptions.
   // Untagged pages can still produce headings and tables from layout.
+  // In the saved HTML, check each image source alongside its alt text
+  // and inspect the cell text to distinguish grids from framed labels.
   const semantic = doc.ToHtml();
   const fixed = doc.ToHtml({ mode: 'fixed', fonts: 'embed' });
 

@@ -61,11 +61,11 @@ export function lzwDecode(input: Uint8Array, earlyChange = 1, maxOut = Infinity,
   return Uint8Array.from(out);
 }
 
-/** Variable-width (9..12-bit) LZW encode, the inverse of lzwDecode. Emits a
- *  leading CLEAR (256), grows the string table one entry per emitted data code,
- *  bumps the code width when `next === (1 << width) - earlyChange` (mirroring the
- *  decoder), resets the table with a CLEAR when it fills (`next === 4096`), and
- *  ends with EOD (257). Codes are packed MSB-first. */
+/** Encode PDF LZW bytes, MSB first, with 9 to 12 bits per code. Match
+ *  /EarlyChange on decode (default 1, also supports 0). CLEAR starts
+ *  the stream and resets a full table. During a run the encoder leads
+ *  the decoder by one entry. After the last data code the decoder
+ *  catches up, so EOD can require one more bit than that code. */
 export function lzwEncode(input: Uint8Array, earlyChange = 1): Uint8Array {
   const out: number[] = [];
   let bitBuf = 0, bitCnt = 0;

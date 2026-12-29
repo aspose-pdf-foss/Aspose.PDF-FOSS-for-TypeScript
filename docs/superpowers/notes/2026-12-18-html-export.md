@@ -7,6 +7,7 @@ For semantic output, check [tables with page references on cells](2026-12-19-sem
 [header scope and escaped IDs](2026-12-19-semantic-figures-and-tables.md#check-html-header-associations),
 [image order in composite figures](2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure),
 [ruled cards](2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables),
+[image descriptions and inferred headers on the same page](2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration),
 [vector plots in split bundles](2026-12-19-reflow-figures.md#crop-ownership-and-size)
 and [character styles](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 Check [text after slicing](2026-12-19-page-layout-and-output.md#check-editable-text-after-a-cut)

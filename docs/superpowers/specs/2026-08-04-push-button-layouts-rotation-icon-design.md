@@ -4,6 +4,10 @@ Closes `26w0`. Picks up the three things `dbpr.5` deferred (see
 `2026-07-27-push-button-creation-design.md`): the `/TP` layouts 3, 4 and 5,
 `/MK /R` caption rotation, and exposing the icon as a `/MK /I` form XObject.
 
+After rotation and a [filtered save](../notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form),
+compare the three appearance resources with `/MK /I`. Rendering the
+normal face alone leaves hover and pressed icon references unchecked.
+
 ## 1. The remaining three /TP layouts
 
 `buttonRegions` covered four of the seven layouts PDF 32000-1 table 189

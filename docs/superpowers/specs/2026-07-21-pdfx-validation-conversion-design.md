@@ -145,6 +145,10 @@ image header, codestream start, colour descriptions and mapped colour
 channel count excluding opacity. Reject multiple descriptions, CIEJab
 and counts outside 1, 3 or 4. Pixel decoding is a separate operation.
 
+Continue checking file specifications and image headers when the PDF/X
+declarations are missing. The [six probes after clearing metadata](../notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy)
+show which independent errors should remain.
+
 ## Converter passes
 
 The [converter](../../../src/pdfxconvert.ts) applies these passes in order.

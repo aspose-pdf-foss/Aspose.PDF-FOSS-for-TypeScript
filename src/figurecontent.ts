@@ -7,8 +7,8 @@
  *
  *  **Invariant:** both maps are memoized per page and built LAZILY, each in one
  *  content walk — a page with N figures is walked once per map, not N times.
- *  The image map and the extent map are separate because the exports need only
- *  the first, and the extent walk subscribes to glyphs and paths as well.
+ *  Looking up image sources needs only the image map. A rendered crop
+ *  also needs the extent walk, which includes glyphs and paths.
  *
  *  **Invariant:** keyed by MCID, never by page position or resource order;
  *  `page.Images` is `/Resources` order and says nothing about which figure

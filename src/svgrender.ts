@@ -332,7 +332,9 @@ export class SvgSink implements RenderSink {
 
   /** Define a clipPath chained onto the enclosing clip and make it current.
    *  SVG intersects a <clipPath> with its own clip-path, so the innermost id
-   *  alone denotes the full active clip. */
+   *  alone denotes the full active clip. In the nested-clip fixture,
+   *  pixel (85, 70) lies in the inner band only. Losing the reference
+   *  to its parent turns that pixel red. */
   private pushClip(child: string, prefix: string, area?: Rect): void {
     const id = this.w.nextId(prefix);
     const parent = this.currentClip();

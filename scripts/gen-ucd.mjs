@@ -2,8 +2,10 @@
 // Generates src/unicode-data.ts from the Unicode Character Database.
 // Downloads pinned-version UCD files into a gitignored unicode/ dir (cached),
 // parses them into range-compressed lookup tables, and emits the committed
-// src/unicode-data.ts. Also refreshes the committed BidiCharacterTest.txt
-// conformance fixture. Run via: npm run gen:ucd
+// src/unicode-data.ts and both committed conformance fixtures under
+// test/fixtures/unicode/ (BidiCharacterTest.txt and LineBreakTest.txt).
+// Run npm run gen:ucd with a fresh cache when changing UNICODE_VERSION.
+// fetchAll reuses existing files by basename without checking their version.
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { get } from 'node:https';
 import { dirname, join } from 'node:path';

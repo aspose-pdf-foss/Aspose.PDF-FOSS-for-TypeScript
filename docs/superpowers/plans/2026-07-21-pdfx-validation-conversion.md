@@ -17,6 +17,8 @@
 > conversion. Use the [current tests](../../../test/pdfx4-preflight.test.ts)
 > for expected results. The [callas profiles](../../../test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
 > gave no findings on the six probes or either profile-free X-3 spelling.
+> To check validation before repairs, [clear Info and XMP on separate copies](../notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy).
+> The external file and bare codestream should still produce their own errors.
 
 > **Identification correction (`34f`, `34i`).** The original validator
 > skeleton below required XMP for every level. The [producer checks](../../../test/fixtures/pdfx/PROVENANCE.md#compare-x-3-and-x-4-identification)

@@ -2,6 +2,8 @@
 
 > [Compare the review stroke and applied marker](../notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
 > Only the flattened preview triggers the page warning in this tagged example.
+> [Add an unmarked square after application](../notes/2026-12-16-redaction-coverage.md#locate-a-warning-after-application)
+> to check that the validator still catches unrelated paint (`p7se`).
 
 > `hdsx` · The [shipped rule](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) checks painted paths and follows
 > marking into Forms. An MCID must resolve. For [barcodes](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels)

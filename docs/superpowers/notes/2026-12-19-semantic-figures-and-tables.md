@@ -218,6 +218,37 @@ Remove the four body values and keep the label in the frame as a control.
 The count should drop to zero. A count of zero **with** the aligned body
 can mean the ruled pass discarded the outline but still claimed its text.
 
+### Compare a schedule with an illustration
+
+Run the [ruled card example](../../../README.md#distinguish-ruled-tables-from-cards)
+twice, using `doc.AddFont` with the bytes of `NimbusSans-Regular.otf`
+and then `NimbusSans-Regular.woff2` from [the font fixtures](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2).
+Pass `{ font, fontSize: 12 }` to all three `AddText` calls. Before saving,
+call `page.AddImage(jpeg, [260, 660, 90, 60])` with the bytes of
+[the RGB JPEG](../../../test/fixtures/jpeg/synth-rgb444-baseline.jpg).
+
+On each reopened page, `GetTables({ structure: 'off' })` returned one
+two-row, one-column grid. The font program was `CIDFontType0C`.
+Decoding the two `ToImage()` PNGs gave identical 612 × 792 pixels
+(maximum channel difference zero). [Compare source font tables](2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+separately.
+
+Replace the example's `AutoTag()` call with
+`saved.AutoTag({ alt: () => 'Route map' })`. Use this constant only
+for the single-image check. Expect one paragraph, one table and one
+figure. Save, reopen and compare the fragments in order.
+
+| Export | Expected sequence |
+|---|---|
+| Page `ToHtml({ fragment: true })` before tagging | Paragraph “Delivery instructions”, table with two bordered data cells, image with empty `alt`. |
+| Document `ToHtml({ fragment: true })` after reopening | Image with `alt="Route map"`, same paragraph, table with `<th scope="col">Monday</th>` and `<td>Tuesday</td>`. |
+
+Decode the image data URI in each fragment and compare with the original
+JPEG bytes. Both copies matched. The card stayed out of the grid, but
+the reading order changed and the first day became a header. Review
+both decisions before publishing. The detector cannot infer from the
+divider alone that the two days have the same role.
+
 ## Showcase comparison
 
 Run `npm run example:showcase` from the repository root. The [example](../../../examples/feature-showcase/htmlexport.ts)
@@ -225,7 +256,8 @@ exports the tagged document before filling the HTML and signing sections.
 Inspect the generated `docs/feature-showcase.html` directly. Its headings
 alone cannot distinguish tagged from inferred markup.
 
-On 2026-12-19 the 21-page showcase produced **11 images with data URIs**,
+On 2026-12-19 and again on 2026-12-29 the 21-page showcase produced
+**11 images with data URIs**,
 each with the sample description from the [alt callback](../../../examples/feature-showcase/tagged.ts),
 and **six tables**, all containing text. All six tagged tables in the
 saved PDF lacked their own `/Pg`. The original `6g6o` fix (`ea062ad4`)

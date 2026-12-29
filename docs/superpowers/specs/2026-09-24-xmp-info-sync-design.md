@@ -90,8 +90,10 @@ doc.SyncMetadata(direction: 'infoToXmp' | 'xmpToInfo'): MetadataSyncReport
 
 - Reads RAW text on both sides: the /Info strings through `decodePdfText`
   (not `GetMetadata()`, whose `Date` loses the offset), and the XMP side from
-  the `parseRdfPacket` model (x-default item of an Alt, items of `dc:creator`,
-  simple values otherwise).
+  the `parseRdfPacket` model (`x-default` item of an Alt or the first
+  item when absent, items of `dc:creator`, simple values otherwise).
+  [Compare the first item with the default translation](../notes/2026-12-18-standards-and-document-properties.md#compare-summary-and-namespace-reads)
+  before using `GetXmp().title` to predict a synchronization result.
 - Canonicalizes the source value into the target's syntax and compares it
   with the target's current text. Equal → nothing is written.
 - Absent on source, present on target → deleted on target.

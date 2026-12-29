@@ -5,6 +5,8 @@
 > The decoder now uses the document's limits and compact glyph encoding.
 > For `8me`, compare [packing and outlines separately](../../../test/fixtures/fonts/PROVENANCE.md#woff2-fixtures).
 > The follow-up fixtures from wawoff2 and fontTools are committed.
+> For `p6p`, [check both omitted arrays](../notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+> and [stored signed values](../notes/2026-12-18-font-sourcing.md#check-stored-bearings) separately.
 > [Compare the PDF subsets and exported WOFF files](../notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output)
 > with the same label and point size.
 

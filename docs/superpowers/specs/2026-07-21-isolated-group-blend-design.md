@@ -2,6 +2,9 @@
 
 > `0k7` added Chrome reference images cross-checked with resvg.
 > See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+> [Rotate copies of the Multiply pair](../notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction).
+> The centre colours stay cyan and green. Inspect the CSS isolation
+> and clip placement separately from those raster samples.
 
 Issue: `aspose-pdf-foss-for-ts-vp8`. Follows `0k7` (SVG golden verification) and
 its spec, `2026-07-21-svg-golden-verification-design.md`.

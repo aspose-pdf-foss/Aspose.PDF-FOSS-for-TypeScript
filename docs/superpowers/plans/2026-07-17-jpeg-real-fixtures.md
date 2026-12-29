@@ -5,6 +5,8 @@
 > added gray, RGB 4:4:4, CMYK and YCCK. Use the [current comparisons](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > for the bounds and measured values after centred chroma interpolation.
 > [Compare the saved pages](../../../test/fixtures/jpeg/PROVENANCE.md#compare-the-saved-page-with-the-source) with the PPM as a separate check.
+> [Extract the arithmetic page twice](../../../test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams)
+> to check that rotation changes placement while the original JPEG survives.
 > For `hof`, [compare the two renders](../../../README.md#compare-arithmetic-and-baseline-jpegs)
 > and [omit the DAC segment in memory](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 > For `ehd`, compare [the 61 × 37 rasters](../../../test/fixtures/jpeg/PROVENANCE.md#grayscale-and-444-sample-checks)

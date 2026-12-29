@@ -8,7 +8,9 @@ import { ID_NS, idValue, readPdfaIdentification } from './xmpid.js';
 
 /** Structured view of a document's XMP packet (read side). */
 export interface XmpMetadata {
-  title?: string;                 // dc:title
+  /** First listed dc:title alternative or simple text. Use
+   *  Document.GetXmpValue with asText(lang) for language selection. */
+  title?: string;
   authors?: string[];             // dc:creator (ordered)
   description?: string;           // dc:description
   subjects?: string[];            // dc:subject
@@ -164,9 +166,10 @@ function parseXmpDate(s: string): Date | string {
   return isNaN(d.getTime()) ? s : d;
 }
 
-/** Parse an XMP packet's bytes into a structured XmpMetadata. Lenient: missing
- *  or malformed fields are skipped; resource-limit refusals propagate.
- *  `raw` holds the packet text. */
+/** Read a lenient summary and preserve decoded text in `raw`.
+ *  Dublin Core, XMP basic and PDF fields use literal prefixes here.
+ *  The scan may match commented markup or miss CDATA. GetXmpValue
+ *  reads the parsed RDF model by URI. Resource-limit errors propagate. */
 export function readXmp(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults): XmpMetadata {
   const raw = decodeXmpText(bytes);
   const meta: XmpMetadata = { raw };

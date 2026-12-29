@@ -722,6 +722,8 @@ export class ChoiceField extends Field {
    *  After removing the last selection on a looked-up field, look it up
    *  again and call GenerateAppearance on the new handle. The first
    *  handle can still report and draw its original value (2dme).
+   *  To select a replacement, set Value to its export on a fresh
+   *  doc.Form lookup. Assigning Value clears /I.
    *  A non-string throws TypeError. An unknown export throws RangeError. */
   RemoveOption(exportValue: string): void {
     if (typeof exportValue !== 'string')

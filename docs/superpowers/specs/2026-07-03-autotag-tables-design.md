@@ -5,6 +5,8 @@
 
 > `b96c` · The ruled detector now leaves a framed label out of the table
 > count. Check [the label and the grid](../notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables) before and after tagging.
+> Review [the resulting first-row header](../notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
+> when a two-row grid contains two peer values.
 
 > `blmd.2` lets adjacent pages share a table. See the [continuation checks](../notes/2026-12-18-accessible-structure.md)
 > for repeated headers, linked cells and `stitch: false`.

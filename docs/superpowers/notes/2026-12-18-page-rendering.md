@@ -93,6 +93,28 @@ patterns through this glyph clip. Patterned text strokes are outside this
 path. An unavailable outline can lead to solid fallback text. Type 3
 procedures take their own rendering path.
 
+### Compare a wordmark at two sizes
+
+Run [`placeWordmark`](../../../README.md#reuse-gradient-lettering-at-two-sizes)
+with the preceding `HHH` SVG. This combines the SVG reuse and glyph
+fill checks from `ny1p` with the stroke gradient from `ogon`. Open the
+LZW output, render each Letter page at scale 1 and read RGB from the
+top left. Check the white gap above the line too.
+
+| Page | Near the left end | Near the right end | White gap |
+|---|---|---|---|
+| 1, double size | (96, 216) → 249, 0, 6 | (432, 216) → 5, 0, 250 | (96, 206) |
+| 2, original size | (84, 224) → 248, 0, 7 | (252, 224) → 5, 0, 250 | (84, 219) |
+
+In `ToSvg()`, follow the two gradient rectangles to their clips.
+One uses `text` containing `HHH`, the other a closed path around the
+underline. The outer template adds another bounding box clip. Compare
+the text transforms and gradient coordinates across pages, allowing
+the identifiers to change. With the line omitted, compare [direct
+imports and the shared form](2026-12-18-authoring.md#reusing-svg-artwork).
+Both methods gave the same horizontal ink bounds, x = 101–421 on the
+first page and 86–246 on the second.
+
 ### Pattern fills and solid strokes
 
 For `p6rr`, start with the 200 × 200 `patternTextPdf()` above. Set
@@ -469,6 +491,59 @@ Toggle `/K` off in each builder and run `ToSvg()` again. Both wrappers
 disappear while the path colours and opacities stay the same. A markup
 difference here only establishes grouping. Check `(100, 100)` against
 the [raster controls](#knockout-groups) to distinguish the two composites.
+
+### Check the stroke and blend references after saving
+
+`otk` added the first two [reference PNGs](../../../test/fixtures/svg/PROVENANCE.md#goldens)
+below. `7wg` supplied the third as a control. Open each PDF from
+[the fixture list](../../../test/helpers/svg-golden-fixtures.ts). Use
+`Save()` and then each of the [five full-save filters](../../../README.md#choose-a-stream-filter)
+on the original document. Reopen every result.
+
+| File stem | Interior and exterior RGB | Check in `ToSvg()` |
+|---|---|---|
+| `stroke-pattern` | Blue (50, 50), white (50, 10) | The tiled rectangle references a closed path from y = 40 to 60. The tile itself has no stroke clip. |
+| `isolated-blend-group` | Cyan (100, 100), yellow (20, 20) | An opacity-1 group specifies `isolation:isolate`. The cyan path carries Multiply and the clip. |
+| `non-isolated-blend-group` | Green (100, 100), yellow (20, 20) | The same path blends directly against the yellow page. |
+
+On 29 December 2026 all 18 reopened pages had `maxDelta` 0 against
+their committed PNGs using [`diffImages`](../../../test/helpers/compare-image.ts)
+on decoded `ToImage()` output. Each SVG string matched its own pre-save
+output. This checks the PDF save and rendering paths. The original
+[Chrome and resvg comparison](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
+measured a different pair of images.
+
+### Check nested clips after page extraction
+
+Open `nestedClipPdf()` from [the transparency builders](../../../test/helpers/build-transparency-fixtures.ts).
+Extract `[1, 1]`, set `copies.Pages[1].Rotate = 90` and reopen
+`copies.Save({ compressed: true })`. Compare both `ToSvg()` strings
+and sample the decoded `ToImage()` PNGs at scale 1. Pixel coordinates
+start at the top left. The two clips intersect in a 60 × 60 square.
+
+| Page | (30, 70) | (85, 70) | (30, 15) | (85, 15) | Transform on each clip path's geometry |
+|---|---|---|---|---|---|
+| Original orientation | Red | White | White | White | `matrix(1 0 0 -1 0 100)` |
+| Rotated clockwise 90° | White | White | Red | White | `matrix(0 1 1 0 0 0)` |
+
+For `sel` follow the references from the red path to the inner
+`clipPath` and from there to the enclosing one. The red path already
+has device-space coordinates. On the first page, (85, 70) would
+turn red if the inner clip lost its parent. The point (30, 15)
+detects the old vertical reflection (`cul`). Merely checking the red
+area would miss that reflection.
+
+Repeat with `isolatedBlendGroupPdf(true)` and `isolatedBlendGroupPdf(false)`
+for `vp8`. The 200 × 200 renders keep the centre cyan and green
+respectively after rotation. The point (20, 20) remains yellow.
+Both SVGs place the clip and Multiply style on the cyan path. Only
+the isolated case wraps it in a group with `isolation:isolate`.
+
+On 2026-12-29 all three unrotated first pages matched their
+[committed PNGs](../../../test/fixtures/svg/PROVENANCE.md#goldens)
+with maximum channel difference zero. The rotated results above are
+local PDF raster and SVG markup checks. The [browser comparison](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
+uses the original unrotated pages.
 
 ### Group isolation
 

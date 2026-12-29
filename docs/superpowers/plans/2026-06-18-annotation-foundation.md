@@ -4,6 +4,12 @@
 > and [current tests](../../../test/annotation.test.ts). The public page
 > API uses subtype-specific creation methods. The shared dictionary builder
 > remains internal. Remove a handle from its owning page.
+> For `pjo`, [move both rectangles](../notes/2026-12-19-interactive-actions-and-stamps.md#move-a-note-and-its-popup),
+> check [shared lists](../notes/2026-12-19-interactive-actions-and-stamps.md#check-annotation-list-ownership)
+> and [verify rejected edits on signed input](../notes/2026-12-19-historical-adobe-signatures.md#check-a-rejected-annotation-edit).
+> [Read the common properties](../../../README.md#read-annotations-on-a-page)
+> and [compare imported entries](../notes/2026-12-19-interactive-actions-and-stamps.md#read-common-annotation-properties)
+> before copying colours or assigning layers.
 > For the later popup API, [check both directions after removal](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup).
 > An entry can leave `/Annots` while another dictionary still references it.
 
@@ -157,13 +163,13 @@ export class Annotation {
     return isName(s) ? s.name : '';
   }
 
-  /** /Rect as [llx, lly, urx, ury]; undefined when missing or malformed. */
+  /** Read the first four /Rect entries if they are all numeric. */
   get Rect(): [number, number, number, number] | undefined {
     const r = numArray(this.doc, this.Dict.get('Rect'), 4);
     return r ? [r[0], r[1], r[2], r[3]] : undefined;
   }
 
-  /** /C as RGB [r, g, b] in 0..1; undefined when absent or not 3-component. */
+  /** Read the first three /C entries if numeric. Longer arrays are truncated. */
   get Color(): [number, number, number] | undefined {
     const c = numArray(this.doc, this.Dict.get('C'), 3);
     return c ? [c[0], c[1], c[2]] : undefined;

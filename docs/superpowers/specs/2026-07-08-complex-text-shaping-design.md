@@ -212,21 +212,24 @@ doc.Pages[0].AddText(txt, 520, 660, { font: ar, align: 'right', dir: 'rtl', scri
 
 ## Unicode data (`unicode-data.ts` + `gen:ucd`)
 
-- `scripts/gen-ucd.mjs` (wired as `npm run gen:ucd`) reads UCD files
-  (`extracted/DerivedBidiClass.txt`, `ArabicShaping.txt`, `extracted/DerivedJoiningType.txt`,
-  `Scripts.txt`, `UnicodeData.txt` for `Canonical_Combining_Class`, `BidiBrackets.txt`,
-  `BidiMirroring.txt`) and emits `src/unicode-data.ts` as sorted range tables with
-  binary-search lookups. Full Unicode coverage stored as ranges (generated TS,
-  comparable to `std14data.ts`). It is a plain `.mjs` script (matching the
-  existing `gen-std14-fonts.mjs` precedent — no TypeScript-runner dev dependency).
-- The generator **downloads the pinned-version raw UCD sources on demand** into a
-  gitignored `unicode/` dir (cached across runs). Only the generated
-  `src/unicode-data.ts` and the committed conformance fixture
-  `test/fixtures/unicode/BidiCharacterTest.txt` are in-tree; the raw UCD sources
-  are not committed. Unicode version pinned in the generator and in a header
-  comment of the generated file.
-- Exposes `bidiClass(cp)`, `joiningType(cp)`, `joiningGroup(cp)`, `script(cp)`,
-  `scriptTag(id)`, `combiningClass(cp)`, `bracket(cp)`, and `mirror(cp)`.
+[Phase 2](2026-07-09-bidi-unicode-phase2-design.md) settled the generator
+format and download policy (`qg9`). `npm run gen:ucd` runs the plain Node
+module [scripts/gen-ucd.mjs](../../../scripts/gen-ucd.mjs). It downloads
+missing Unicode 16.0.0 files into the ignored `unicode/` directory. The
+generated [lookup module](../../../src/unicode-data.ts) uses binary search
+over coalesced ranges for character properties.
+
+| UCD inputs relative to `ucd/` | Generated lookups or test data |
+|---|---|
+| `extracted/DerivedBidiClass.txt`, `BidiBrackets.txt`, `BidiMirroring.txt` | `bidiClass`, `bracket`, `mirror` |
+| `extracted/DerivedJoiningType.txt`, `ArabicShaping.txt`, `Scripts.txt` | `joiningType`, `joiningGroup`, `script`, `scriptTag` |
+| `UnicodeData.txt` | `combiningClass`, `quoteClass`, `unicodePunctuation` |
+| `LineBreak.txt`, `EastAsianWidth.txt`, `CaseFolding.txt` | `lineBreak`, `eastAsianWidth`, `caseFold` |
+| `BidiCharacterTest.txt`, `auxiliary/LineBreakTest.txt` | Both conformance files under `test/fixtures/unicode/` |
+
+Commit the lookup module and both fixtures together. Follow the
+[regeneration checks](../notes/2026-12-17-codecs-standards-and-loaders.md#regenerate-unicode-data)
+when the pin changes. Cached files have no version in their paths.
 
 ## Phasing (each phase = its own implementation plan, PR, and `bd` sub-issue)
 
@@ -236,7 +239,8 @@ doc.Pages[0].AddText(txt, 520, 660, { font: ar, align: 'right', dir: 'rtl', scri
   and the riskiest part.
 - **Phase 2 — Unicode/bidi** (`unicode-data.ts` + `gen:ucd` + `bidi.ts`):
   reordering, base-direction, script itemization, Arabic joining-type derivation.
-  Pure functions, unit-tested against UAX #9 samples.
+  The [bidi tests](../../../test/bidi-conformance.test.ts) run every data
+  row of `BidiCharacterTest.txt`.
 - **Phase 3 — Integration** (`shape.ts` + `otemit.ts` + driver/stamp/layout/API/
   README): wire phases 1–2 into `AddText`/`AddTextBlock`, positioned emission,
   opt-in API, Arabic/Latin end-to-end vitest, README i18n note.

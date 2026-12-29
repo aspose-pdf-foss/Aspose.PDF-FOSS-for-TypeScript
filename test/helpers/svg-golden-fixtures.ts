@@ -125,8 +125,8 @@ export const GOLDEN_FIXTURES: GoldenFixture[] = [
     name: 'nested-clip',
     pdf: nestedClipPdf,
     width: 100, height: 100,
-    // Two clip edges (x=60, y=60) bound the red corner; a modest budget above
-    // the flat-fixture default covers their antialiasing.
+    // The PDF edges x=60 and y=60 land at column 60 and row 40 in
+    // the unrotated PNG. Allow for antialiasing along both edges.
     maxFailFraction: 0.05,
     probes: [
       { x: 30, y: 70, rgb: RED, note: 'user (30,30) inside both clips' },

@@ -5,6 +5,9 @@ C# and C++ title trees. Run the [interchange checks](../../../docs/superpowers/n
 when changing shared outline projection or append logic. The
 [Java verification guide](../../../docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#java-bookmark-xml)
 describes the expected append order and loss paths.
+The [attachment selector check](../../../docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
+builds two PDF bookmarks in memory to show what the page numbers in
+these XML files cannot express.
 
 These fixtures were generated with Oracle JDK 26 (build 26+35-2893) and the
 public Aspose.PDF FOSS for Java library at commit

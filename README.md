@@ -52,6 +52,7 @@ PDF 2.0 migration.
   - [Read a Factur-X or ZUGFeRD invoice](#read-a-factur-x-or-zugferd-invoice)
   - [Assemble or replace a hybrid invoice](#assemble-or-replace-a-hybrid-invoice)
   - [Read and write XMP metadata](#read-and-write-xmp-metadata)
+  - [Compare XMP and Info without editing](#compare-xmp-and-info-without-editing)
   - [Mirror document properties](#mirror-document-properties)
   - [Clear document metadata](#clear-document-metadata)
   - [Validate and convert a PDF/X print copy](#validate-and-convert-a-pdfx-print-copy)
@@ -105,6 +106,7 @@ PDF 2.0 migration.
   - [Check a layer inside a nested Form](#check-a-layer-inside-a-nested-form)
   - [Tag drawings and mark decoration](#tag-drawings-and-mark-decoration)
   - [Choose between annotations and content stamps](#choose-between-annotations-and-content-stamps)
+  - [Read annotations on a page](#read-annotations-on-a-page)
   - [Add a rubber stamp annotation](#add-a-rubber-stamp-annotation)
   - [Inspect, move or hide content stamps](#inspect-content-stamps)
   - [Preview annotation imports](#preview-annotation-imports)
@@ -172,6 +174,7 @@ PDF 2.0 migration.
   - [Read several tables on one page](#read-several-tables-on-one-page)
   - [Separate nearby tables by region](#separate-nearby-tables-by-region)
   - [Extract selected pages](#extract-selected-pages)
+  - [Check a repeated review page](#check-a-repeated-review-page)
   - [Identify repeated pages by position](#identify-repeated-pages-by-position)
   - [Slice pages into strips or full-size sheets](#slice-pages-at-unequal-heights)
   - [Mix fixed and percentage page margins](#mix-fixed-and-percentage-page-margins)
@@ -205,6 +208,8 @@ PDF 2.0 migration.
   - [Encode raw raster samples](#encode-raw-raster-samples)
   - [Decode JBIG2 scans](#jbig2-decoding)
   - [Compress bilevel scans with JBIG2](#compress-bilevel-scans-with-jbig2)
+  - [Encode one stream](#encode-one-stream)
+  - [Choose a stream filter for a full save](#choose-a-stream-filter)
   - [Save streams with Brotli](#save-streams-with-brotli)
   - [Flatten transparency on selected pages](#flatten-transparency-on-selected-pages)
   - [Flatten transparency for PDF/A-1](#flatten-transparency-for-pdfa-1)
@@ -278,9 +283,10 @@ flowchart TD
 - Render [page thumbnails](#render-page-thumbnails) with `doc.ToThumbnails({ maxSize: 256 })`: one image
   per page, fitted to a pixel bound with rotation and aspect ratio preserved.
 - Parse both classic cross-reference tables and cross-reference streams, including object
-  streams (`/ObjStm`); every filter (`FlateDecode` with PNG/TIFF predictors, `LZWDecode`,
+  streams (`/ObjStm`). Every byte filter (`FlateDecode`, `LZWDecode`,
   `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode` and
-  [`BrotliDecode`](#save-streams-with-brotli)) has a matching encoder.
+  [`BrotliDecode`](#save-streams-with-brotli)) has a matching [byte encoder](#encode-one-stream).
+  The Flate, LZW and Brotli decoders also support PNG and TIFF predictors.
   [Open a damaged PDF](#check-and-repair-a-salvaged-document) and inspect
   `doc.recovery` for rebuilt references and known losses. Check the surviving
   page tree with `doc.Validate()` and fix repairable issues with `doc.Repair()`.
@@ -2467,6 +2473,12 @@ the default save appends the rotation. Both verdicts stay valid, but
 `coversWholeFile` becomes `false`. A [balanced standalone rewrite](#balance-the-page-tree-on-save)
 changes the signed bytes. Keep the signed original separately.
 
+The same coverage check applies to [review comments and content stamps](#choose-between-annotations-and-content-stamps).
+On the four fixtures, appending a note, a link and a text placement
+left the original signature valid. Removing the placement in a second
+append still left `coversWholeFile` false. [Compare the saved revisions](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends)
+to see which objects and actions remain.
+
 Historical reports omit `padesLevel`. SHA-1 support here is for verification
 only. Optional legacy seed hints leave `Sign` and `Certify` on the default
 `adbe.pkcs7.detached` with SHA-256. A field that requires only SHA-1 or
@@ -2762,6 +2774,49 @@ of page 2 has no structure mapping. To omit all imported tags, pass
 `{ preserveStructure: false }` as the second argument.
 Only `Split` accepts a custom `prunePolicy`.
 
+##### Check a repeated review page
+
+Two copies can share a font or image and still have separate review
+marks. This example keeps the second copy interactive. Pass a PDF
+whose first page has a visible [text markup annotation](#mark-up-text-on-a-page)
+with an appearance. The optional popup belongs to that mark.
+
+```ts
+import { Document, MarkupAnnotation } from '@asposefoss/pdf';
+
+export function copyReviewPage(input: Uint8Array) {
+  const source = Document.Open(input);
+  try {
+    const copies = source.ExtractPages([1, 1]);
+    try {
+      const first = copies.Pages[0];
+      const mark = first.Annotations.find(a => a instanceof MarkupAnnotation);
+      if (!mark) throw new Error('No text markup on page 1');
+      const words = mark.GetMarkedText();
+      if (!mark.Flatten()) throw new Error('Could not flatten the mark');
+      return { words, bytes: copies.Save() };
+    } finally {
+      copies.Close();
+    }
+  } finally {
+    source.Close();
+  }
+}
+```
+
+Reopen `bytes` and compare `page.MediaBox`, `page.Rotate` and
+`page.Annotations` on both pages. The inherited box and rotation
+survive on both copies. Only page 1 loses the flattened mark and
+its popup. The selected words remain searchable on both pages.
+[Compare the saved font references](docs/superpowers/notes/2026-12-19-whole-document-merge.md#check-inherited-geometry-and-shared-fonts)
+separately from the number of page or annotation dictionaries.
+
+Extraction copies the trailer's Info dictionary. The catalog XMP
+packet stays with the source. If the excerpt needs the same metadata,
+[inspect both stores](#compare-xmp-and-info-without-editing) and
+[copy the packet](#copy-the-original-xmp-packet) before saving. Check
+that any document identifiers and conformance claims still apply.
+
 ##### Identify repeated pages by position
 
 `ExtractPages` takes one-based **source page numbers**. In the result,
@@ -2852,6 +2907,7 @@ import { Document, PageFormat } from '@asposefoss/pdf';
 function chapter(title: string, lang: string) {
   const doc = Document.New(PageFormat.Letter);
   doc.Lang = lang;
+  doc.SetMetadata({ title, custom: { Key: lang } });
   doc.SetNamedDestination('intro', { page: 1 });
   doc.SetOutlines([{ Title: title, Dest: { name: 'intro' } }]);
   doc.AddAttachment('notes.txt', new TextEncoder().encode(title));
@@ -2866,6 +2922,7 @@ second.Close();
 const saved = Document.Open(merged.Save());
 merged.Close();
 console.log(saved.Lang, saved.ValidateNavigation().Passed); // en true
+console.log(saved.GetMetadata(), saved.GetXmp().title); // { custom: {} } Opening
 console.log(saved.GetNamedDestinations().map(d => [d.name, d.dest.page]));
 // [['intro', 1], ['intro_2', 2]]
 console.log(saved.GetAttachments().map(a => [a.Name, new TextDecoder().decode(a.GetBytes())]));
@@ -2892,8 +2949,16 @@ The first input supplies the catalog XMP, language, supported opening
 action, page mode, page layout and viewer preferences, even when it has
 zero pages. Missing settings stay absent. A new merge starts without a
 trailer Info dictionary. `ExtractPages` copies the source Info dictionary,
-including custom entries. Append and insert keep the destination's Info
+including custom entries, and leaves catalog XMP absent in the result.
+Append and insert keep the destination's Info
 and catalog settings.
+
+To remove the inherited XMP, call
+[`merged.ClearMetadata()`](#clear-document-metadata) before saving. The
+bookmark titles and the text inside both attachments still say `Opening`
+and `Suite`. Clearing just the first chapter before merging also leaves XMP
+absent. The second chapter never supplies a fallback title. The same
+[catalog rules apply to buffered and streaming merges](docs/superpowers/notes/2026-12-19-whole-document-merge.md#compare-merged-metadata).
 
 #### Merge compatible XFA forms
 
@@ -3302,6 +3367,12 @@ Start with where the PDF stores the mark.
 
 Review import leaves page content in place. Flattening paints an annotation
 into the page and removes its interactive identity. It creates no stamp ID.
+
+An annotation `Name` and a placement `stampId` can both be `'proof'`
+on the same page. `RemoveContentStamps('proof')` removes matching
+placements. The note and a [visibility action](#control-layer-and-annotation-visibility)
+targeting it survive. Use [`page.Annotations`](#read-annotations-on-a-page)
+to find the note.
 
 ### Inspect content stamps
 
@@ -3828,6 +3899,23 @@ handle and size. These advances are in points, rounded to three decimals.
 | [`LiberationSans-Regular.woff2`](test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2) | 91.037 | `/FontFile2` | Transformed TrueType outlines and offsets, including composites and hinting. |
 | [`LiberationMono-Italic.woff2`](test/fixtures/fonts/PROVENANCE.md#liberationmono-italicwoff2) | 118.819 | `/FontFile2` | Reconstructed horizontal metrics (`hmtx`), including trailing side bearings. |
 | [`NimbusSans-Regular.woff2`](test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2) | 91.026 | `/FontFile3` | OpenType CFF outlines, which bypass the TrueType transforms. |
+
+To check text placement with a transformed `hmtx` table, run the
+example with `fonts/LiberationMono-Italic.ttf` and its WOFF2 counterpart.
+The label has the same width and renders identically in both PDFs.
+An advance controls where the next glyph starts. A left side bearing
+locates the ink relative to the current glyph's origin. Two glyphs
+in this face share the last advance but have different bearings.
+Neither has a Unicode mapping in the selected character map, so
+[check their metrics directly](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+when testing a font loader.
+
+To compare Nimbus Sans with the original, run `webFontLabel` once with
+`NimbusSans-Regular.otf` and once with `NimbusSans-Regular.woff2`.
+Open each result with `Document.Open` and inspect `doc.Fonts[0].program`.
+Both report `'CIDFontType0C'`. The [reconstruction check](docs/superpowers/notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+compares the source tables before subsetting. The [illustrated schedule](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
+compares the rendered pages.
 
 The loader expands WOFF tables individually. For WOFF2 it decodes the
 Brotli block and rebuilds transformed outlines, offsets and horizontal
@@ -4510,6 +4598,14 @@ Look for **Delivery instructions** outside the single `<table>`. The
 table contains **Monday** and **Tuesday**. The detector also feeds
 [`AutoTag()`](#infer-and-review-reading-order), so the card border adds
 no table to the reading order. A blank rectangle receives the same treatment.
+
+Check the cell roles as well as the count. After `AutoTag()`, save
+and reopen the document and call `ToHtml({ fragment: true })`. The
+first row becomes a column header (`<th scope="col">Monday</th>`).
+Here the days are peers. For a schedule like this, [author the table
+tags](#tagged-tables) with two data cells or add a real heading above
+the days. See [the same check with an illustration](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
+to verify the image and reading order too.
 
 For an existing tagged PDF, compare `page.GetTables()` with
 `page.GetTables({ structure: 'off' })`. An authored `/Table` can describe a
@@ -6263,6 +6359,9 @@ Choose the two-pass approach before setting both gradients. Catching
 the mask conflict and retrying can leave [unused patterns in the saved
 PDF](docs/superpowers/notes/2026-12-18-authoring.md#check-resources-after-a-mask-conflict) (`mgq9`).
 
+For a line that scales with a wordmark, [put the gradient and the SVG
+on the same template](#reuse-gradient-lettering-at-two-sizes).
+
 #### Tag drawings and mark decoration
 
 Give a meaningful drawing a place in the reading order. Here the filled
@@ -6350,6 +6449,10 @@ shading command (`sh`) can paint inside a clip without raising a warning
 (`2txj`). [Compare a fill, a clip and a shading](docs/superpowers/notes/2026-12-18-authoring.md#compare-path-paints-with-direct-shading)
 when reviewing vector artwork. A clean warning list alone cannot
 establish that every meaningful drawing has a tag.
+
+For redactions, [check the replacement in the structure tree](#check-the-replacement-in-the-structure-tree).
+A warning on the marked page can come from an unrelated drawing
+even when the replacement is tagged correctly.
 
 #### Fill and stroke with tiling patterns
 
@@ -6487,6 +6590,9 @@ streams before saving. To run only that optimization, call
 This cannot recover the time spent importing each copy. In a
 [15-page comparison](docs/superpowers/notes/2026-12-18-authoring.md#reusing-svg-artwork),
 the template shared one wrapper and one SVG form from the start.
+
+To combine imported lettering with a line drawn in PDF, [draw both
+on the template](#reuse-gradient-lettering-at-two-sizes) before placing it.
 
 The first `PlaceOn` freezes the drawing. Use `fit: 'meet'` when importing
 the SVG and `fit: 'contain'` when placing the template to preserve proportions
@@ -6816,6 +6922,11 @@ doc.Pages[0].AddImage(pngBytes, [0, 0, 200, 120], { layer: draft });
 const stamp = doc.Pages[0].AddStamp({ rect: [10, 10, 60, 40], name: 'Approved' });
 stamp.Layer = notes;
 ```
+
+Assign a layer from the annotation's own document. A layer from a
+different PDF can share an object number with a local layer. The
+assignment can then appear to succeed and link the annotation to the
+wrong layer (`rlbu`). Set `stamp.Layer = undefined` to clear the link.
 
 `AddLayer` appends the new group to `/OCProperties /OCGs` and the default
 configuration's `/Order`. A `parent` in the panel can have its own
@@ -9946,6 +10057,25 @@ can supply different annotation appearances. An opaque box alone proves
 nothing about the text beneath it. [Inspect the saved PDF](#check-the-saved-redaction)
 and keep the review copy separate.
 
+##### Review a mark over a shared field
+
+A mark around **one widget** can remove the answer and every other
+widget of the same field when applied. Before approval, check the
+[field inventory](#export-an-acroform-field-inventory) for other pages
+that display the answer. After application, get a fresh `doc.Form`.
+A form held since the review can still list a removed field (`vh22`).
+
+| Action on a fresh review copy | Shared answer and widgets | Review outline |
+|---|---|---|
+| [`RemoveField`](#remove-a-field) | Removes the field and all its widgets | Still pending |
+| `ApplyRedactions()` | Removes the overlapping field and all its widgets | Replaced on the marked page |
+| `ApplyRedactions({ keepAnnotations: true })` | Keeps the answer and both widgets, which can still display it | Replaced on the marked page |
+| `FlattenAnnotations()` | Can paint the answer onto both pages and leave it in the form | Baked into the page |
+
+These results use [two visible widgets and one mark](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-a-mark-over-a-shared-field).
+Check the reopened form, rendered pages and extracted text separately.
+`GetText()` can return an empty string on a page displaying a widget.
+
 ##### Compare review and release copies
 
 On a tagged page, flattening the outline can introduce an
@@ -9974,6 +10104,9 @@ export function inspectReviewCopy(bytes: Uint8Array) {
 In the [single-mark comparison](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies),
 both deletion and application return zero annotations and an empty warning
 list. Only the applied copy reads `REMOVED` instead of `Sample code 4821`.
+Setting `mark.Hidden = true` leaves the mark pending. A later
+`ApplyRedactions()` still consumes it. To withdraw a mark, call
+`page.RemoveAnnotation(mark)` and check the remaining marks before applying.
 For a release, also [check images, annotations and earlier revisions](#check-the-saved-redaction).
 
 ##### Find pending redactions
@@ -10060,7 +10193,10 @@ console.log(result.Annotations.length); // 0, the note touched the right edge
 console.log(result.SearchAnnotationText('Private note').length); // 0
 console.log(result.SearchAnnotations('Private note').length); // 0
 console.log(saved.GetStructTree()?.GetText().includes('REMOVED')); // true
-console.log(saved.ValidatePdfUa().Warnings.filter(w => w.rule === 'UntaggedContent').length); // 0
+for (const part of [1, 2] as const) {
+  const hits = saved.ValidatePdfUa(part).Warnings.filter(w => w.rule === 'UntaggedContent');
+  console.log(hits.map(w => w.page?.Number)); // [] for each part
+}
 saved.Close();
 doc.Close();
 ```
@@ -10079,6 +10215,12 @@ It reports at most one warning per page, so the warning cannot tell you
 which part lacks marking. To verify both, [inspect the marker and overlay
 separately](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging).
 Checking this warning alone cannot establish that the source text is gone.
+
+Try adding `page.Graphics().rect(18, 18, 8, 8).fill().apply()` **after**
+applying the mark and before saving. Both reports now list page 1.
+The replacement paragraph still reads `REMOVED`. [Compare the saved
+operators](docs/superpowers/notes/2026-12-16-redaction-coverage.md#locate-a-warning-after-application)
+to see which rectangle caused the new warning.
 
 #### Check links and bookmarks after applying a mark
 
@@ -10229,7 +10371,11 @@ const count = doc.Form.Get('customer')?.Flatten(); // number of widgets baked
 const baked = doc.Pages[0].Annotations[0]?.Flatten(); // true if painted
 ```
 
-Use `page.FlattenAnnotations()` for a single page. Both page and document
+Use `page.FlattenAnnotations()` for a single page. To flatten just
+one mark on a [repeated page](#check-a-repeated-review-page), call
+`mark.Flatten()` on the handle from that copy. [Check both popup
+lists](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#flatten-one-copy-of-a-review)
+after reopening. Both page and document
 annotation passes can bake widgets without removing their fields. Use
 `field.Flatten()` for all widgets of one field. It removes the field even
 when no widget could be painted. `annotation.Flatten()` returns a boolean
@@ -10654,6 +10800,8 @@ assign in code separately.
 When another handle edits the same field, call `doc.Form.Get('code')`
 again or export a fresh inventory. A previously acquired handle can
 still report the old flags (`jzct`).
+For a form with a dropdown and a reset button, [check all three fields
+after saving](docs/superpowers/notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form).
 
 #### Set field actions
 
@@ -10801,6 +10949,11 @@ Check the reopened field and the [rendered widget](#preview-annotations-and-widg
 separately. A fresh lookup also matters for a list box if you add the
 same export back and then remove another option.
 
+To select a replacement, append it on the fresh handle and assign its
+**export** to `Value`. For example, `AddOption({ export: 'fr', display: 'France' })`
+followed by `Value = 'fr'` stores `fr` and displays `France`. A value
+assignment clears `/I`. Read the selected export from `Value`.
+
 #### Position a push button icon
 
 A push button carries an appearance and an optional activation action.
@@ -10866,6 +11019,8 @@ one icon form, also published under `/MK /I` with fit settings in `/MK /IF`.
 Omitted hover and pressed captions default to the normal caption.
 An explicit empty string initially hides that caption. Restyling can
 bring back the normal text, so check the result after `SetStyle`.
+The page preview shows the normal face. [Check the other two faces](docs/superpowers/notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form)
+separately after changing a layout or saving with a different filter.
 Change `button.Action` to replace the activation action or assign
 `undefined` to clear it.
 
@@ -11249,12 +11404,14 @@ saved.Close();
 doc.Close();
 ```
 
-The first call removes both phone boxes without painting their values on
+The call with `phone` removes both boxes without painting their values on
 the pages. The `client` branch remains because it still contains `city`.
 Removing that last child also prunes the empty branch. The operation
 removes the field and pruned parents from the calculation order and clears
 structure references to the deleted widgets. Read `form.Fields` again
 after removal. An array you saved earlier still lists the original fields.
+If you [apply a redaction over a widget](#review-a-mark-over-a-shared-field)
+instead, read `doc.Form` again before checking which fields remain.
 
 An unknown name, a parent group name, a previously removed handle or a
 handle from another document returns `false` without changes. A stale
@@ -12985,7 +13142,8 @@ as a heading. Accepting export losses leaves the import check in place.
 For a bookmark that opens an attachment, the page number inside the
 attachment belongs to another PDF. [Compare the live destination with
 the exported heading](#check-links-and-bookmarks-after-applying-a-mark)
-before accepting that loss.
+before accepting that loss. A [named file-attachment annotation](#target-a-file-attachment-by-annotation-name)
+also loses its action in Java XML, even if its name survives edits in the PDF.
 
 <a id="exchange-bookmarks-with-csharp"></a>
 ### Exchange bookmarks with C#
@@ -13186,6 +13344,56 @@ the zero-based `step` and `reason`.
 Malformed caller-supplied actions can throw during validation. Child
 documents share the traversal's decode budget and load limits still
 raise `ResourceLimitError`. Resolution never runs document actions.
+
+#### Target a file attachment by annotation name
+
+For a file attached to a page, give the attachment a unique
+[annotation name](#read-annotations-on-a-page) (`/NM`) on that page.
+Use that exact string in both a link and a bookmark. The filename
+and icon name are separate. Pass a PDF with at least one page.
+
+```ts
+import { Document, LinkAnnotation, PageFormat } from '@asposefoss/pdf';
+
+export function attachAppendix(bytes: Uint8Array) {
+  const doc = Document.New(PageFormat.Letter);
+  const page = doc.Pages[0];
+  page.AddFileAttachment({
+    name: 'appendix.pdf', bytes, rect: [36, 600, 56, 620],
+  }).Name = 'appendix-copy';
+  const link = page.AddLink({
+    rect: [72, 600, 160, 620],
+    action: {
+      type: 'gotoEmbedded',
+      target: [{ kind: 'annotation', page: 1, annotation: 'appendix-copy' }],
+      dest: { page: 1, view: { type: 'Fit' } },
+    },
+  });
+  doc.SetOutlines([{ Title: 'Appendix', Action: link.Action }]);
+  const output = doc.Save();
+  doc.Close();
+
+  const saved = Document.Open(output);
+  try {
+    const action = saved.Pages[0].Annotations.find(a => a instanceof LinkAnnotation)?.Action;
+    if (action?.type !== 'gotoEmbedded') throw new Error('Missing appendix link');
+    const result = saved.ResolveEmbeddedDestination(action);
+    if (result.status !== 'resolved') throw new Error(result.reason);
+    console.log(result.destination.page); // 1 in appendix.pdf
+    result.document.Close();
+    return output;
+  } finally {
+    saved.Close();
+  }
+}
+```
+
+Numeric targets count every slot in the page's `/Annots` array,
+including notes and widgets. Removing an earlier note can silently
+redirect an existing link or bookmark to the next attachment (`negd`).
+After an edit, [check which file opens](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
+even when the status is `'resolved'`. A name selects the first matching
+file attachment. Update the action if you rename it.
 
 ### Read and Write Page Labels
 
@@ -13854,6 +14062,56 @@ page content, form fields and popup windows. An out-of-range page raises
 `RangeError`. A dictionary shared with an unselected page raises
 `UnsupportedFeatureError` before any changes are made.
 
+### Read annotations on a page
+
+Use `page.Annotations` to list entries, including hidden comments,
+popups and form widgets. Each read builds a new array of handles in
+page order. Handles for the same entry share a live `Dict`. Use
+`instanceof` to access properties specific to a subtype.
+
+```ts
+import { Document, LinkAnnotation, TextAnnotation } from '@asposefoss/pdf';
+
+export function readReview(input: Uint8Array) {
+  const doc = Document.Open(input);
+  try {
+    return doc.Pages.flatMap(page => page.Annotations.map(a => ({
+      page: page.Number, subtype: a.Subtype, name: a.Name,
+      rect: a.Rect, contents: a.Contents, modified: a.ModDate,
+      hidden: a.Hidden, printable: a.Print, layer: a.Layer?.Name,
+      author: a instanceof TextAnnotation ? a.Author : undefined,
+      border: a instanceof LinkAnnotation ? a.BorderWidth : undefined,
+    })));
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+| Property | What the reader returns |
+|---|---|
+| `Subtype` | PDF name without the slash, or `''` if missing. Unrecognized subtypes and widgets use the base `Annotation`. Read field answers through [`doc.Form`](#export-an-acroform-field-inventory). |
+| `Name`, `Contents` | Optional strings from `/NM` and `/Contents`. A note's icon and a stamp's designation use `/Name`. |
+| `ModDate` | A `Date` for a parsed `/M`, the original string if parsing fails, or `undefined` for a missing entry. |
+| `Rect` | Two opposite corners in page space. If any of the first four entries in `/Rect` is missing or nonnumeric, the result is `undefined`. Assign a new tuple to move the annotation. |
+| `Color` | The first three entries of `/C` if all are numeric. Gray yields `undefined`. A four-component CMYK value can be mistaken for RGB (`ct4m`). Check `doc.resolve(a.Dict.get('C'))` before copying a colour from an imported file. |
+| `Opacity` | Stored `/CA` or `undefined` when absent. Existing artwork can supply its own opacity. |
+| `Flags`, `Hidden`, `Print` | `/F` defaults to zero. `Hidden` tests bit value 2 and `Print` tests 4. A separate NoView flag (32) or a hidden layer can suppress a preview. |
+| `Layer` | A matching document layer for a direct group reference in `/OC`. A membership dictionary can affect visibility even when this property is `undefined`. |
+
+For links, FreeText and drawing annotations, read `BorderWidth` on
+the typed handle. A `/BS` dictionary takes precedence over the entire
+`/Border` array. Without `/BS` the third array entry supplies the width.
+The fallback is one point. An explicit zero remains zero.
+
+For edits, keep the document open. Changing a returned `Rect` or
+`Color` array leaves the dictionary untouched. Assign the property
+to write it. Removing an item from the returned array leaves the
+page unchanged. Use [`RemoveAnnotation`](#create-edit-and-remove-a-note)
+on the owning page. After reopening, look up the item again using a
+unique `Name` on that page.
+For links into an attached PDF, [use that name in the target](#target-a-file-attachment-by-annotation-name).
+
 ### Create and Search Annotations
 
 ```ts
@@ -13910,7 +14168,9 @@ page.RemoveAnnotation(review);
 [`InkAnnotation`](#edit-polygons-polylines-and-ink) (`InkList`/`BorderWidth`),
 [`CaretAnnotation`](#mark-a-text-insertion) (`Symbol`/`Author`),
 [`RedactAnnotation`](#review-a-redaction-outline) (`QuadPoints`/`OverlayText`/`InteriorColor`),
-[`FreeTextAnnotation` and `PopupAnnotation`](#add-a-freetext-callout-and-popup), and `PrinterMarkAnnotation` (`MarkName`).
+[`FreeTextAnnotation` and `PopupAnnotation`](#add-a-freetext-callout-and-popup),
+`PrinterMarkAnnotation` (`MarkName`) and [media annotations](#store-and-inspect-media)
+(`SoundAnnotation`, `MovieAnnotation`, `ScreenAnnotation` and `RichMediaAnnotation`).
 The [four text-markup methods](#mark-up-text-on-a-page) accept `popup`
 to attach a companion window in one call.
 
@@ -14334,6 +14594,8 @@ array of handles. Editing the array itself leaves the page unchanged.
 
 This example adds a note with a popup to page one, saves an annotated
 copy, then reopens it and removes the pair. Choose a name unused on the page.
+Moving the note leaves the window in its original position. Set both
+rectangles if the window should follow the icon.
 
 ```ts
 import { Document } from '@asposefoss/pdf';
@@ -14346,10 +14608,16 @@ export function reviewCopies(pdf: Uint8Array) {
   });
   note.Name = 'proof-17';
   note.Rect = [108, 600, 132, 624];
+  for (const a of page.Annotations) {
+    if (a.Subtype === 'Popup' && doc.resolve(a.Dict.get('Parent')) === note.Dict) {
+      a.Rect = [132, 524, 332, 624];
+    }
+  }
   note.Contents = 'Confirm the figure number.';
   note.Color = [1, 0.8, 0];
   note.Opacity = 0.75;
   note.Print = false;
+  note.ModDate = new Date();
   const annotated = doc.Save();
   doc.Close();
 
@@ -14377,16 +14645,48 @@ export function reviewCopies(pdf: Uint8Array) {
 | `Color`, `Opacity` | An RGB triple and a single number respectively, each component in the range 0 to 1. |
 | `Contents` | A string. Set it to `undefined` to remove the entry. |
 | `Flags` | An integer bitmask. Use `Print` or `Hidden` to change one bit while preserving the others. |
+| `ModDate` | Set a `Date` or a date string, or clear it with `undefined`. Editing the text or rectangle leaves the stored date unchanged. |
 
-Invalid numeric inputs raise `TypeError`. Base setters update dictionary
-entries. An existing appearance stream can still control what a viewer
-draws. `RemoveAnnotation` accepts the handle or its live `.Dict`. Passing
+Invalid numeric inputs raise `TypeError`. On a signed PDF, a rejected
+assignment to `Rect`, `Color`, `Opacity` or `Contents` can still cause
+the next save to append a revision (`9czr`). Validate values first.
+If an edit fails and you need an unchanged copy, keep the input bytes.
+[Compare default saves after a rejected edit](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#check-a-rejected-annotation-edit).
+
+Base setters update dictionary entries. An existing appearance stream
+can still control what a viewer draws. `RemoveAnnotation` accepts
+the handle or its live `.Dict`. Passing
 an absent target has no effect. Removing a parent detaches surviving
 replies. A [popup can still reference a removed note](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#remove-a-note-with-a-popup)
 and keep its text in a full save (`35np`). The loop checks each window's
 parent so it also finds multiple windows attached to the same note.
 To delete a form field with all its widgets, use
 [`doc.Form.RemoveField`](#remove-or-flatten-a-tagged-widget).
+
+##### Check which pages share an annotation list
+
+Ordinarily adding or removing a note changes one page. An imported
+PDF can give two pages the same indirect `/Annots` array. Edits to
+that array currently affect both pages (`ccra`). To check before editing,
+compare the resolved arrays in the same open document.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function pagesSharingFirstList(doc: Document) {
+  const first = doc.Pages[0];
+  if (!first) return [];
+  const list = doc.resolve(first.Dict.get('Annots'));
+  if (!Array.isArray(list)) return [];
+  return doc.Pages.slice(1)
+    .filter(page => doc.resolve(page.Dict.get('Annots')) === list)
+    .map(page => page.Number);
+}
+```
+
+If this returns `[2]`, pause before changing page 1 and check both
+pages in a separate copy. [Compare membership after reopening](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#check-annotation-list-ownership).
+The note's `/P` can still point to page 1 while both pages list it.
 
 #### Add a Watermark annotation
 
@@ -14473,6 +14773,11 @@ const staticCopy = review.Save();
 
 All four methods return a `MarkupAnnotation`. Choose the appearance when
 creating the mark. The example uses the default yellow fill at 40% opacity.
+To keep an interactive copy alongside the painted one, pass `doc.Save()`
+from the example to [`copyReviewPage`](#check-a-repeated-review-page).
+The example flattens the separate `review` document.
+Read `GetMarkedText()` while the mark is still attached. Its comment
+and popup are separate from the words covered by the quads.
 
 | Method | `MarkupType` | Default appearance |
 |---|---|---|
@@ -15050,12 +15355,56 @@ doc.SetXmp({                              // merged over the current packet
 doc.WriteTo('out.pdf');
 ```
 
-`GetXmp()` parses the `/Root /Metadata` packet (Dublin Core, XMP basic, and PDF
-schemas) leniently, preserving the original text in `raw`. PDF/A identification
-uses namespace URIs, so alternate prefixes and XML entity forms work in both
-`GetXmp()` and PDF/A validation. Empty values remain distinct from absent ones;
-malformed packets retain a lenient fallback. Decode and XML resource-limit
-refusals still propagate under the document's `LoadLimits`.
+`GetXmp()` reads the catalog's `/Metadata` stream. It returns `{}`
+when the stream is absent, even if `GetMetadata()` has a title.
+`raw` holds decoded packet text. Use [`GetXmpRaw()`](#copy-the-original-xmp-packet)
+for the bytes. A malformed packet can yield partial fields. Decode and
+XML resource-limit errors still propagate under the document's `LoadLimits`.
+
+#### Compare XMP and Info without editing
+
+Use the summary for common fields and `GetXmpValue` to look up a
+property by namespace URI and local name. This example reads the
+same title through three APIs and preserves individual author names.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function readDocumentProperties(bytes: Uint8Array, language?: string) {
+  const doc = Document.Open(bytes);
+  try {
+    const dc = 'http://purl.org/dc/elements/1.1/';
+    const xmp = doc.GetXmp();
+    const title = doc.GetXmpValue(dc, 'title');
+    return {
+      hasPacket: xmp.raw !== undefined,
+      infoTitle: doc.GetMetadata().title,
+      summaryTitle: xmp.title,
+      localizedTitle: title?.asText(language),
+      authors: doc.GetXmpValue(dc, 'creator')?.asArray()?.map(v => v.asText()),
+      description: xmp.description, subjects: xmp.subjects,
+      keywords: xmp.keywords, creatorTool: xmp.creatorTool, producer: xmp.producer,
+      created: xmp.createDate, modified: xmp.modifyDate,
+    };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+| Summary properties | What they contain |
+|---|---|
+| `title`, `description`, `rights` | First listed language alternative, or simple text. For an imported title with French first and `x-default` second, `title?.asText()` selects the default and `title?.asText('fr')` selects French. |
+| `authors`, `subjects` | The ordered `dc:creator` sequence and the `dc:subject` bag as separate arrays. An empty container can yield `undefined`. Keep commas inside individual author names. |
+| `keywords`, `creatorTool`, `producer` | Scalar strings from `pdf:Keywords`, `xmp:CreatorTool` and `pdf:Producer`. Keywords are separate from the subject bag. |
+| `createDate`, `modifyDate` | A `Date` when parsing succeeds, otherwise the date text. Use [`asDate()`](#edit-custom-xmp-properties) on a typed value to inspect the ISO spelling and instant together. |
+
+For imported packets, [compare the two XMP reads](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-summary-and-namespace-reads).
+The summary can miss an alternate prefix or match a rebound one
+(`p86s`), pick text inside a comment (`rk8e`), or omit CDATA (`a2h1`).
+Use the URI lookup on well-formed packets in those cases. PDF/A
+identification already uses namespace URIs. Check [PDF/X identification](#check-pdfx-3-and-pdfx-4-identification)
+separately.
 
 #### Mirror document properties
 
@@ -15211,7 +15560,10 @@ by its non-ASCII letters reads back through `GetXmpValue` but not through
 #### Reconcile existing metadata
 
 If another tool changed only one store, choose which copy should win
-before calling `SyncMetadata`.
+before calling `SyncMetadata`. For a multilingual title, compare the
+[default translation and the first listed translation](#compare-xmp-and-info-without-editing).
+On a parsed packet, `'xmpToInfo'` prefers `x-default` and falls back
+to the first item.
 
 ```ts
 const report = doc.SyncMetadata('infoToXmp'); // or 'xmpToInfo'
@@ -15268,9 +15620,14 @@ These methods affect document-level entries. Reviewers' names and
 comments remain on annotations. [Remove a note and its popup](#create-edit-and-remove-a-note)
 separately. A page sharing the catalog's
 XMP stream retains its own reference. Inspect page metadata and other
-content separately. Clearing the packet also removes declarations such
-as PDF/X-4 identification, so validate again if the copy needs to meet
-a print or archival standard.
+content separately. A [merged document](#check-bookmarks-and-attachments-after-merging)
+can have no Info dictionary and still carry the first input's
+XMP. Use `GetXmpRaw()` to check for a packet even when the title is absent.
+
+For a print copy, [validate the saved file again](#check-pdfx-4-files-with-attachments-or-jpeg-2000).
+On the PDF/X-4 control file, clearing Info removes `/Trapped` and clearing
+XMP removes the PDF/X identification. For an archival copy, [check the
+saved PDF/A version](#check-the-saved-pdfa-version) and validate against the required profile.
 
 An incremental save keeps earlier revisions and their metadata.
 `clearMetadataFile` uses the default save mode, which can append to a
@@ -15459,6 +15816,11 @@ On the [six X-4 probes](test/fixtures/pdfx/PROVENANCE.md#x-4-embedded-files-and-
 both before conversion and in `unresolved`. Supply the missing file data
 or replace the bare codestream with a boxed image. The other four probes
 pass after saving and reopening. Both images [decode to the same pixels](#jpeg-2000-decoding).
+
+If you [clear metadata](#clear-document-metadata) on separate copies of
+these six inputs, `ValidatePdfX('4')` reports `PdfxIdentification` and
+`Trapped` on every saved copy. The two original errors remain on their
+respective inputs. See the [results for each clearing method](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy).
 
 [callas pdfToolbox 17.1.692](test/fixtures/pdfx/PROVENANCE.md#callas-preflight)
 reported zero findings on all six, including those two cases. For press
@@ -16235,6 +16597,12 @@ exactly. [Compare all four encodings against the source pixels](test/fixtures/jp
 to measure the error of each. To check the conditioning
 bytes independently, [compare explicit and implicit DAC defaults](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 
+Equal pixels can come from different JPEG streams. In this example
+`testimgint.jpg` has 5,756 bytes and `testimgari.jpg` has 5,126.
+To check [extracted and rotated pages](test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams),
+compare `image.RawData` with the corresponding input file and check
+the rendered orientation separately.
+
 #### Compare grayscale and full-resolution colour JPEGs
 
 The [grayscale](test/fixtures/jpeg/synth-gray-baseline.jpg) and
@@ -16441,13 +16809,31 @@ It supports the reversible 5/3 and irreversible 9/7 wavelet transforms,
 MQ arithmetic coding, both EBCOT tiers and the RCT and ICT transforms.
 Colour output includes grayscale, RGB and CMYK.
 
-**Quality layers.** `Decode()` and `DecodeJpx()` combine the contributions
+##### Check JPEG 2000 quality layers
+
+`Decode()` and `DecodeJpx()` combine the contributions
 from all layers into one image. Neither method selects a preview layer.
 The [three-layer grayscale and RGB fixtures](test/fixtures/jpx/PROVENANCE.md#three-quality-layers)
 reproduce the complete lossless images byte for byte. Their layer
 boundaries were chosen for testing packet assembly. Use the
 [truncated input checks](#recover-a-truncated-jpeg-2000-image) to evaluate
 recovery separately.
+
+Run `inspectJpx` on PDFs containing these 16 × 16 images with a
+single `JPXDecode` filter. The first two encode the same grayscale ramp.
+
+| Image | Stored bytes | Centre colour | `Decode().length` |
+|---|---:|---|---:|
+| One-layer grayscale | 164 | `[136]` | 256 |
+| Three-layer grayscale | 181 | `[136]` | 256 |
+| Three-layer RGB | 438 | `[136, 136, 136]` | 768 |
+
+Each quality layer can add detail to the same image. `comps` counts
+colour samples per pixel. The public result does not report a layer
+count. To verify a conversion, [compare every sample and the exported PNG](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png).
+Neither file size nor a centre pixel identifies how many layers were read.
+
+##### Read precision and colour channels
 
 Signed and unsigned components from 1 to 16 bits are scaled over their
 full range to 8 bits, rounding to the nearest value. `DecodeJpx().bitDepth`
@@ -17067,6 +17453,49 @@ the replacement has the same object number. Saving can renumber objects.
 The pass checks the encoding and placement of each image. It cannot
 distinguish a photograph from an eligible screenshot or diagram.
 Resource limits can still stop the operation.
+
+### Encode one stream
+
+Use `encodeFilter(filter, input)` when you need encoded bytes. Use
+`encodeStream(input, filter)` when you also need a stream dictionary.
+Pass the **decoding** name without a leading slash. Both helpers take
+plain bytes and apply one filter.
+
+```ts
+import { encodeFilter, encodeStream } from '@asposefoss/pdf';
+
+const input = Uint8Array.of(0, 0, 0, 0, 255);
+const text = new TextDecoder();
+console.log(text.decode(encodeFilter('ASCIIHexDecode', input))); // 00000000FF>
+
+const stream = encodeStream(input, 'ASCII85Decode');
+console.log(text.decode(stream.raw)); // zrr~>
+console.log(stream.dict.get('Length')); // 5
+```
+
+ASCII85 shortens four zero bytes to `z`. The last byte here needs two
+characters. The length includes the `~>` terminator. Neither helper
+attaches the result to a document.
+
+| Filter | Short name accepted by the helpers | Output |
+|---|---|---|
+| `ASCII85Decode` | `A85` | ASCII ending in `~>`, without a `<~` prefix |
+| `ASCIIHexDecode` | `AHx` | Uppercase hexadecimal ending in `>` |
+| `RunLengthDecode` | `RL` | Literal and repeated runs ending in byte 128 |
+| `LZWDecode` | `LZW` | PDF LZW with `EarlyChange` set implicitly to 1 |
+| `FlateDecode` | `Fl` | Deflate with a zlib wrapper |
+| `BrotliDecode` | — | Brotli bytes. Use the [document writer](#save-streams-with-brotli) for the catalog declaration. |
+
+Use full names for ordinary PDF streams. `encodeStream` stores the name
+as supplied. Unknown names and image codecs such as `DCTDecode` throw
+`UnsupportedFeatureError`.
+
+**Start with a clean dictionary.** The optional third argument to
+`encodeStream` is a map. The helper makes a shallow copy and overwrites
+`Filter` and `Length`. It leaves `DecodeParms` and `DP` in place.
+Remove old settings from your copy before passing plain bytes. For
+example, a leftover TIFF predictor can change the [decoded samples](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#check-copied-decode-parameters)
+because the encoder applies no predictor (`pnwo`).
 
 ### Choose a Stream Filter
 
@@ -18391,6 +18820,12 @@ uses the page and marked-content ID (MCID) to find the image draws owned by
 a `/Figure` or its descendants. The order of `page.Images` reflects the
 resource dictionary and can differ from the reading order.
 
+When adding tags to a scanned or illustrated page, supply a description
+for each meaningful image through `AutoTag({ alt })`. Returning
+`undefined` marks the image as an artifact. [Compare the image bytes,
+description and nearby table](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
+before and after tagging.
+
 When authoring a composite illustration, tag its parts with the same
 figure. Pass two PNG or JPEG files as byte arrays to this example.
 
@@ -18926,6 +19361,45 @@ instead of the outline. Modes 2 and 6 can show only the patterned fill.
 Modes 3 and 7 still suppress the paint. See the [comparison by mode](docs/superpowers/notes/2026-12-18-page-rendering.md#pattern-fills-and-solid-strokes)
 and [shading support by output format](#choose-an-output-for-shaded-artwork).
 
+##### Reuse gradient lettering at two sizes
+
+Import the [gradient lettering above](#check-pattern-fills-on-text)
+once and add a separate underline with `setStrokeGradient`. Finish
+both operations before placing the [template](#place-a-reusable-template).
+The template's coordinates apply to the letters, the line and its colour ramp.
+
+```ts
+import { Document, PageFormat } from '@asposefoss/pdf';
+
+export function placeWordmark(artwork: Uint8Array) {
+  const doc = Document.New(PageFormat.Letter);
+  try {
+    doc.AddPage(PageFormat.Letter);
+    const mark = doc.NewTemplate(200, 100);
+    const report = mark.page.AddSVGObject(artwork, [0, 0, 200, 100]);
+    mark.page.Graphics().setStrokeGradient({
+      kind: 'linear', x1: 8, y1: 8, x2: 184, y2: 8,
+      stops: [
+        { offset: 0, color: [1, 0, 0] },
+        { offset: 1, color: [0, 0, 1] },
+      ],
+    }).setLineWidth(4).drawLine(8, 8, 184, 8).stroke().apply();
+    mark.PlaceOn(doc.Pages[0], [72, 560, 400, 200]);
+    mark.PlaceOn(doc.Pages[1], [72, 560, 200, 100]);
+    return { report, pdf: doc.Save({ streamFilter: 'LZWDecode' }) };
+  } finally {
+    doc.Close();
+  }
+}
+```
+
+For the sample SVG, `report.skipped` and `report.rasterized` are empty.
+Reopen `pdf` and check that both pages yield `HHH` from `GetText()`.
+The first underline is eight points thick and the second is four.
+In `ToSvg()`, the letters and underline have [separate clips](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-a-wordmark-at-two-sizes).
+The [save filter](#choose-a-stream-filter) changes how the drawing
+commands are stored.
+
 ##### Choose an output for shaded artwork
 
 | PDF shading | Built-in raster output | Standalone `page.ToSvg()` | `doc.ToSvgBundle()` |
@@ -19129,6 +19603,32 @@ luminosity mask, blending, group opacity and nested clips. Chrome rendered
 the recorded images and resvg provided an independent comparison.
 The mask cannot establish how coloured masks render. The group samples
 exercise opacity and isolation. They do not cover knockout.
+
+For a patterned path stroke, compare the [blue band](test/fixtures/svg/stroke-pattern.png)
+with the exported `clipPath`. Its closed outline spans rows 40–59 on
+the 100 × 100 image. A centre line with only a stroke width gives
+an empty SVG clip. For a blend, compare the [cyan isolated square](test/fixtures/svg/isolated-blend-group.png)
+with the [green control](test/fixtures/svg/non-isolated-blend-group.png).
+The [saved-page checks](docs/superpowers/notes/2026-12-18-page-rendering.md#check-the-stroke-and-blend-references-after-saving)
+give the sample positions and expected markup.
+
+On the [nested clip reference](test/fixtures/svg/nested-clip.png),
+two bands cross. One keeps the left 60 points and the other keeps
+the bottom 60. Only their intersection is red. At scale 1, measure
+from the top left of the 100 × 100 output.
+
+| Pixel | Expected colour | What it checks |
+|---|---|---|
+| (30, 70) | Red | Both clips admit the paint. |
+| (85, 70) | White | The inner band alone would paint here. The outer clip must still apply. |
+| (30, 15) | White | The outer band alone would paint here. A vertical flip also turns this pixel red. |
+| (85, 15) | White | Both bands exclude this corner. |
+
+In the SVG, the red path references the inner `clipPath` and that
+definition references the outer one. Preserve both references when
+moving the path. On a [copy rotated 90 degrees](docs/superpowers/notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction)
+the red square moves to the upper left. Check the blend samples too.
+Wrapping the paint in a clipped group can change how it blends.
 
 On the [knockout samples](#check-knockout-transparency), toggling `/K`
 changes the SVG group wrapper. Both paths still paint at half opacity.
@@ -20159,7 +20659,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `GoToRemoteAction` | [`gotoRemote`](#link-to-an-external-file) targets a 1-based page, string key or PDF name in another PDF. Supply `file`, `dest` and optionally `newWindow`. |
 | `LaunchAction` | `launch` asks the viewer to open `file`. Omit `newWindow` to leave the choice to the viewer. |
 | `GoToEmbeddedAction` | [`gotoEmbedded`](#inspect-an-embedded-pdf-destination) with ordered `target` steps, `dest`, optional external `file` and optional `newWindow`. |
-| `EmbeddedTargetStep` | A `parent` hop, `attachment` by key or `annotation` by page and file attachment. Numeric selectors are 1-based. |
+| `EmbeddedTargetStep` | A `parent` hop, `attachment` by key or `annotation` by page and file attachment. Numeric selectors are 1-based. Prefer a [unique `/NM`](#target-a-file-attachment-by-annotation-name) over a position in `/Annots`. |
 | `EmbeddedFileSpecification` | File paths and PDF file system for remote, launch and embedded actions. Supports `F`, `UF`, `FS`, `DOS`, `Mac`, `Unix`, `Type` and `Desc`. Other file-specification dictionaries remain opaque. |
 | `EmbeddedDestinationResult` | Narrow on `status` for `'resolved'` with `document` and `destination`, or `'unresolved'` with zero-based `step` and [`reason`](#inspect-an-embedded-pdf-destination). |
 | `Gradient` | Linear or radial paint for [fills](#fill-a-path-with-a-gradient) and [strokes](#draw-a-gradient-stroke). |
@@ -20594,7 +21094,7 @@ for work-unit boundaries and mutation/lifetime rules.
 | `WidgetQueryOptions` | Optional `match` (`'contained'` or `'intersects'`) and `space` (`'pdf'` or `'visual'`). |
 | `WidgetStyle` | /MK + /BS: what a widget's box looks like. |
 | `XObjectWatermark` | A `FindWatermarks` candidate: the same Form or image XObject drawn at the same place on several pages; `Remove()` deletes every occurrence. |
-| `XmpMetadata` | Parsed XMP fields and decoded packet text in `raw`. Use `doc.GetXmpRaw()` for the exact packet bytes. |
+| `XmpMetadata` | [Optional fields, lists and dates](#compare-xmp-and-info-without-editing) with decoded packet text in `raw`. Use `doc.GetXmpRaw()` for the exact packet bytes. |
 | `XmpValue` | A read-only XMP property value: `asText(lang?)`, `asDate()`, `asBool()`, `asInt()`, `asReal()`, `asUri()`, `asArray()`, each `undefined` when the value does not read as that type; `raw` is the underlying model. |
 | `XmpValueInput` | A typed XMP value to write: `string`, `number`, `boolean`, `Date`, or `{ seq \| bag \| alt: [...] }`, `{ lang: { tag: text } }`, `{ uri }`, `{ struct: [{ namespace, name, value }] }`. |
 | `XmpWriteOptions` | Options for `SetXmpValue`: `prefix`, the prefix to write the namespace under (it wins over a foreign namespace holding it). |
@@ -20635,13 +21135,13 @@ for work-unit boundaries and mutation/lifetime rules.
 | `encodeTiff(frames, opts?)` | Encode a nonempty array of [raw frames](#encode-raw-raster-samples) in supplied order as one `Uint8Array`. Frame sizes can vary. One [compression](#choose-tiff-compression) applies to all frames. |
 | `binarizeBradley(data, options?)` | Convert TIFF bytes to a bilevel TIFF `Uint8Array` using [local thresholds](#apply-bradley-thresholding-to-tiff). Accepts `BradleyTiffOptions`. |
 | `composeImages(inputs, options)` | Combine a nonempty `readonly Uint8Array[]` of PNG, JPEG, BMP, GIF or TIFF files. Returns [PNG strip or multipage TIFF bytes](#combine-image-files) as a `Uint8Array`. See `ComposeImagesOptions`. |
-| `encodeStream(bytes, filter, extraDict?)` | Build a `PdfStream` whose payload is `bytes` encoded with `filter`; `decodeStream` returns the input exactly |
+| `encodeStream(bytes, filter, extraDict?)` | [Build one stream](#encode-one-stream) with encoded `raw` bytes and a copied `dict`. Replaces `Filter` and `Length`. Omit stale decode parameters. |
 | `ascii85Encode(input)` | ASCII85 encode, terminated by `~>` |
 | `asciiHexEncode(input)` | ASCIIHex encode, terminated by `>` |
-| `lzwEncode(input, earlyChange?)` | Variable-width (9..12-bit) LZW encode, the inverse of `LZWDecode` |
+| `lzwEncode(input, earlyChange?)` | Return 9–12 bit PDF LZW bytes. The default is 1. For 0, specify the same `EarlyChange` in the reader's decode parameters. |
 | `runLengthEncode(input)` | RunLength (PackBits) encode, terminated by the EOD byte 128 |
 | `encodeG4(bits, columns, rows, opts?)` | Return a raw T.6 strip as a `Uint8Array`. Supply `ceil(columns / 8) * rows` packed bytes, high bit first, 1 for black. See [raw samples](#encode-raw-raster-samples). |
-| `encodeFilter` | Encode bytes into one of the PDF byte filters. |
+| `encodeFilter(filter, input)` | Apply [one byte filter](#encode-one-stream) and return a `Uint8Array`. The filter name comes first. |
 | `quantize(samples, pixels, max?)` | Map `pixels` RGB triples to a `Quantized` palette with at most `max` entries (2–256, default 256). |
 | `STANDARD_STRUCTURE_TYPES` | The PDF 1.7 standard structure types (grouping, block-level, inline-level, and illustration). |
 | `LIMIT_FIELDS` | The nineteen `LoadLimits` field names, in boundary order. |
@@ -20656,7 +21156,7 @@ for work-unit boundaries and mutation/lifetime rules.
 
 | Class | Description |
 |---|---|
-| `Annotation` | A [live, mutable handle](#create-edit-and-remove-a-note) over an annotation dictionary. |
+| `Annotation` | A [live handle](#read-annotations-on-a-page) with common properties and a raw `Dict`. Also used for widgets and unknown subtypes. |
 | `AnnotationImportSource` | Source `document` and optional `pageMap: ReadonlyMap<number, number>` from one-based source pages to one-based destination pages. |
 | `AnnotationImportOptions` | Exact `subtypes` and `authors` filters and an `onNameCollision` policy of `'skip'` or `'rename'`. |
 | `AnnotationImportPlan` | Ordered `items` and `skipped` results from [previewing annotation imports](#preview-annotation-imports). |
@@ -21552,7 +22052,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.RemovePage(numberOrPage)` | Remove a page |
 | `doc.Reorder(order)` | Permute pages (1-based) |
 | `doc.Split(options?)` | One single-page `Document` per page |
-| `doc.ExtractPages(numbers, options?)` | [Copy one-based page numbers](#extract-selected-pages) to one new `Document` in the given order, including repeats. An empty array or invalid entry throws `RangeError`. Explicit self-links stay on their copy. Other primary local links, named destinations and bookmarks target the first copy of their page. Omitted targets are removed. A bookmark with surviving children stays as a heading. Nonlocal bookmark actions can carry scalar operands and flat arrays of scalars. |
+| `doc.ExtractPages(numbers, options?)` | [Copy one-based page numbers](#extract-selected-pages) to one new `Document` in the given order. [Repeated pages](#check-a-repeated-review-page) can share resources. Inherited boxes and rotation survive. An empty array or invalid entry throws `RangeError`. Explicit self-links stay on their copy. Other primary local links, named destinations and bookmarks target the first copy of their page. Omitted targets are removed. A bookmark with surviving children stays as a heading. Nonlocal bookmark actions can carry scalar operands and flat arrays of scalars. |
 | `doc.Append(other, options?)` / `doc.InsertPages(at, other, options?)` | Copy pages and their editable AcroForm fields, using the same field naming policy as `Document.Merge`. |
 | `doc.GetOutlines()` / `doc.SetOutlines(items)` | [Read or replace the full bookmark tree](#read-and-write-outlines-bookmarks) (`OutlineItem[]`). Read again after reordering pages. Pass `[]` to remove bookmarks while retaining named destinations. |
 | `doc.ExportJavaBookmarkXml(options?)` | Return `JavaBookmarkXmlExportResult` for a [Java bookmark tree](#exchange-bookmarks-with-java) with titles, hierarchy and page numbers. |
@@ -21586,7 +22086,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.GetCollection()` / `doc.SetCollection(settings)` / `doc.RemoveCollection()` | Read / write / remove the `/Collection` portfolio (schema, view, sort, initial file) |
 | `attachment.GetField(name)` / `attachment.SetField(name, value)` / `attachment.RemoveField(name)` | Per-file portfolio custom field values (`/CI`); value is `string \| number \| Date` |
 | `doc.GetMetadata()` / `doc.SetMetadata(update)` / `doc.ClearMetadata()` | Read `Metadata` or apply a `MetadataUpdate` to Info and [mirror shared changes to XMP](#mirror-document-properties). [Clear both document stores](#clear-document-metadata) with `ClearMetadata()`. |
-| `doc.GetXmp()` | Read catalog metadata as `XmpMetadata`. For [PDF/X identification](#check-pdfx-3-and-pdfx-4-identification), compare `pdfxVersion` with the namespace-based lookup. |
+| `doc.GetXmp()` | Read catalog metadata as `XmpMetadata`, or `{}` if absent. [Compare translations and namespace lookups](#compare-xmp-and-info-without-editing) independently of Info. For [PDF/X identification](#check-pdfx-3-and-pdfx-4-identification), compare `pdfxVersion` with the namespace-based lookup. |
 | `doc.GetXmpRaw()` / `doc.SetXmpRaw(bytes)` | Read a copy of the decoded packet bytes or replace them verbatim. An absent packet reads as `undefined`. |
 | `doc.ClearInfo()` / `doc.ClearXmp()` | Remove the trailer Info dictionary or the catalog XMP packet independently. |
 | `doc.SetXmp(update)` | Apply an `XmpUpdate` and [mirror supplied shared fields](#mirror-document-properties) to `/Info`. Even XMP-only updates can create an empty Info dictionary. Returns `void`. |
@@ -21671,8 +22171,13 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `doc.CompactPagePair(firstPage)` | Recheck the pair and remove the second page only if it fits in full. Returns a `PagePairReport` with the original page numbers. |
 | `page.Scale(factor)` | [Scale content and boxes](#resize-or-scale-a-page) about the origin. Requires a positive finite factor. Returns `void`. |
 | `page.Contents` | Decoded `Uint8Array` for the page, joining streams with a newline. Empty when absent. Resolves indirect filters. [Parse the operators](#parse-and-serialize-content-streams) or [compare them with extracted text](#check-decoded-content-and-searchable-text). |
-| `page.Annotations` | A fresh array of [live annotation handles](#create-edit-and-remove-a-note). Use `.Dict` for the raw dictionary. |
-| `page.RemoveAnnotation(a)` | Remove an `Annotation` or `PdfDict` from this page, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). [Remove linked popups separately](#create-edit-and-remove-a-note). Returns `void`. |
+| `page.Annotations` | A fresh array of [live handles](#read-annotations-on-a-page) in page order. Skips entries that do not resolve to dictionaries. |
+| `annotation.Subtype` / `annotation.Dict` | Read the subtype name and access the underlying dictionary. |
+| `annotation.Name` / `annotation.Contents` / `annotation.ModDate` | Optional identifier, comment and modification date. A date can also be a raw string. |
+| `annotation.Rect` / `annotation.Color` / `annotation.Opacity` | Assign opposite corners, an RGB triple or an opacity from 0 to 1. Check [stored colours and appearances](#read-annotations-on-a-page) separately. |
+| `annotation.Flags` / `annotation.Hidden` / `annotation.Print` | Replace the flag mask or toggle individual bits. |
+| `annotation.Layer` | Assign a [layer from the same document](#add-layers-and-assign-content) or clear `/OC` with `undefined`. |
+| `page.RemoveAnnotation(a)` | Remove a live `Annotation` or its `PdfDict` by dictionary identity, detach surviving replies and [clean up structure references](#remove-or-flatten-a-tagged-widget). [Remove linked popups separately](#create-edit-and-remove-a-note). Check [shared lists](#check-which-pages-share-an-annotation-list) before editing. Returns `void`. |
 | `page.AddTextNote(opts)` | [Create a printable sticky note](#choose-a-sticky-note-icon-and-window) from `TextNoteOptions`. Returns a `TextAnnotation`. [Remove a linked window](#create-edit-and-remove-a-note) separately when deleting the note. |
 | `textAnnotation.Icon` / `textAnnotation.Author` | Read a string or `undefined`. Assign `undefined` to remove the icon designation or author label. `Name` is the annotation identifier. |
 | `textAnnotation.Open` | Read or set the note's initial open flag. Defaults to `false`. A linked popup has its own flag. |
@@ -21888,7 +22393,7 @@ method and property grouped by the object it belongs to, each with a one-line de
 | `image.Name` / `image.Dict` | Local resource key and live image XObject dictionary. A name can recur in a nested Form. |
 | `image.Width` / `image.Height` / `image.Bits` / `image.ColorSpace` / `image.Filter` | PDF image properties and final filter name. Use `DecodeJpx()` for decoded JPEG 2000 dimensions and source precision. |
 | `image.RawData` / `image.Decode()` | Read stored bytes or [decode the filter chain](#inspect-a-scanned-page). [CCITT](#ccitt-fax-decoding) returns packed one-bit rows using `/Columns`. [JPEG](#jpeg-decoding) passes through as encoded bytes even at 12 bits. [JBIG2](#jbig2-decoding) returns `Math.ceil(image.Width / 8)` bytes per row from the first embedded page, most significant bit first. [JPX](#jpeg-2000-decoding) returns interleaved 8-bit colour samples without opacity. |
-| `image.DecodeJpx(options?)` | Decode a [JPEG 2000](#jpeg-2000-decoding) XObject to a `JpxImage` using `JpxDecodeOptions`. Index `data` with the returned `width` and `comps`. Other terminal codecs raise `UnsupportedFeatureError`. |
+| `image.DecodeJpx(options?)` | Decode a [JPEG 2000](#jpeg-2000-decoding) XObject to a `JpxImage` using `JpxDecodeOptions`. Combines [quality layers](#check-jpeg-2000-quality-layers). Index `data` with the returned `width` and `comps`. Other terminal codecs raise `UnsupportedFeatureError`. |
 | `image.Save(options?)` | Return an [`EncodedImage`](#export-embedded-images-to-files). Unmasked JPEGs pass through by default. PNG supports alpha and newly encoded JPEG flattens transparency onto white. Request `format: 'png'` for [one-bit JBIG2 scans](#jbig2-decoding). Unsupported formats raise `UnsupportedFeatureError`. |
 | `imageExtension(mediaType)` | Return `'jpg'` for `image/jpeg` and `'png'` for `image/png`, without a leading dot. |
 | `image.Replace(data, options?)` | [Replace every use](#replace-or-remove-an-image-resource) on this page. Select a zero-based TIFF frame with `options.page`. Keeps transforms and layer membership. |
@@ -22673,7 +23178,7 @@ distributing a file that must omit active content.
   JPEG 2000 (8-bit samples) and [JBIG2](#jbig2-decoding) (first embedded
   page, arithmetic, Huffman and MMR, 1-bit samples).
   Alongside `ascii85Encode`, `asciiHexEncode`, `lzwEncode` and
-  `runLengthEncode`, use `encodeStream(bytes, filter)` for one stream or
+  `runLengthEncode`, use [`encodeStream(bytes, filter)`](#encode-one-stream) for one stream or
   [`Save({ streamFilter })`](#choose-a-stream-filter) for a full rewrite.
   The pass skips recognised image codecs, XMP and structural streams.
 - **[Sliced pages](#slice-pages-at-unequal-heights)** retain clipped text.
@@ -22858,6 +23363,12 @@ npm run gen:xmpschemas # predefined XMP schema tables
 npm run gen:hyph       # Liang hyphenation patterns
 npm run gen:barcodes   # PDF417 and Data Matrix tables from pinned ZXing sources
 ```
+
+`npm run gen:ucd` refreshes `src/unicode-data.ts` and both Unicode
+conformance fixtures, `BidiCharacterTest.txt` and `LineBreakTest.txt`.
+For a version change, use a fresh checkout without a `unicode/` cache.
+The [regeneration checks](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#regenerate-unicode-data)
+explain how to confirm the version and test both fixtures.
 
 The [CMap verification record](docs/superpowers/notes/2026-12-17-cjk-text.md)
 lists the source versions, collection counts and checks for decoding,

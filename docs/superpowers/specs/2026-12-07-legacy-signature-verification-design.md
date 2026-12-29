@@ -1,6 +1,8 @@
 # Historical Adobe signature verification
 
 > `m8ye.1` shipped in `84a29f58`. See [historical Adobe verification](../notes/2026-12-19-historical-adobe-signatures.md) for the four fixtures and signed revision checks.
+> [Compare a saved review and a later removal](../notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends)
+> to distinguish current page contents from signed coverage.
 
 > `9w91.3` adds opt-in host roots. `9w91.5` retains verification-only support.
 > See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).

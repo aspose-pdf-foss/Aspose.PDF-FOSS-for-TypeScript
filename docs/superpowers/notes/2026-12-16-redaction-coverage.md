@@ -296,6 +296,35 @@ The [overlap tests](../../../test/redact-annots.test.ts) cover the default
 and opt-out. The [orphan widget tests](../../../test/redact-orphan-widget.test.ts)
 check the fallback when the form tree cannot locate the field.
 
+### Compare a mark over a shared field
+
+For `ny1p`, combine the [pending outline](#pending-marks-and-flattening)
+with [terminal field removal](2026-12-18-form-template-editing.md#removing-a-terminal-field).
+On two Letter pages, give one text field named `code` the value `AB-123`
+and a widget at `[72, 650, 252, 674]` on each page. Use `AttachWidget`
+for page 2. Add one mark on page 1 with `rect: [68, 645, 256, 677]`
+and `overlayText: 'REMOVED'`. Save and reopen a fresh copy for each row.
+
+Keep `const held = doc.Form` and look up `code` before editing. Compare
+`held.Fields.length` with a fresh `doc.Form.Fields.length` immediately
+after the edit. Save, reopen and inspect both pages. Here the reopened
+field count always matched the fresh lookup.
+
+| Edit | Return | Held / fresh fields | Annotations on pages 1 / 2 | Pages showing AB-123 in `ToSvg()` |
+|---|---|---|---|---|
+| None | — | 1 / 1 | Widget and Redact / Widget | Both |
+| `held.RemoveField('code')` | true | 0 / 0 | Redact / none | Neither |
+| `doc.ApplyRedactions()` | 1 | 1 / 0 | None / none | Neither |
+| `doc.ApplyRedactions({ keepAnnotations: true })` | 1 | 1 / 1 | Widget / Widget | Both |
+| `doc.FlattenAnnotations()` | 3 | 1 / 1 | None / none | Both |
+
+Both application paths yielded `REMOVED` as page 1 text. Only the
+flattened file yielded `AB-123` from `GetText()` on both pages. The
+[field removal helper](../../../src/redactannots.ts) can leave a
+held form out of date (`vh22`). Use a new lookup and check for
+[other references to the widget](#check-a-widget-targeted-by-a-hide-action)
+before drawing conclusions about the saved answer.
+
 ### Check a widget targeted by a Hide action
 
 For `mssf`, repeat the removal with a [viewer action](../../../README.md#control-layer-and-annotation-visibility)
@@ -371,6 +400,31 @@ For a combined `nmjf` and `mssf` check, [apply a mark beside a link](../../../RE
 The reopened page has one artifact and the tree reads `REMOVED` with
 either annotation setting. Compare the remaining annotations, viewer
 actions and attachment destination independently.
+
+### Locate a warning after application
+
+For `p7se` use [the replacement example](../../../README.md#check-the-replacement-in-the-structure-tree).
+Omit the FreeText annotation to isolate the mark. On each pass reopen
+the saved output, inspect `page.Contents` and compare the extracted
+page text with `GetStructTree()?.GetText()`. Filter `Warnings` by
+`UntaggedContent` for parts 1 and 2. Both gave these page lists.
+
+| Operation on a fresh copy | Text on page and in tree | Pages flagged |
+|---|---|---|
+| Hide the mark and save | `A123` | `[]` |
+| Remove the mark | `A123` | `[]` |
+| Flatten the visible mark | `A123` | `[1]` |
+| Apply the mark, visible or hidden | `REMOVED` | `[]` |
+| Clear `OverlayText` and apply | Empty | `[]` |
+| Apply, then paint an unmarked square at (18, 18) | `REMOVED` | `[1]` |
+
+The applied fill has `68 690 92 30 re` and `f` between `/Artifact BMC`
+and its `EMC`. The caption appears in a separate `/P` sequence with
+an MCID. Without the caption the artifact still encloses the fill.
+The last row adds `18 18 8 8 re` and `f` outside both sequences.
+The flattened copy instead places a preview Form with `Do`. The two
+warnings identify the same page for different reasons. Check the
+operators around each paint and the caption's parent tree entry.
 
 ### What the warning can establish
 

@@ -134,6 +134,8 @@ It loads `@cornerstonejs/codec-openjpeg` only for offline fixture creation.
 [The re-layering script](../../../scripts/jpx-relayer.mjs) creates multi-layer
 inputs and the generator checks them against OpenJPEG before writing.
 For `pol`, check the [three-layer fixture hashes and reference samples](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers).
+Then [compare LRCP and RPCL through a PDF rewrite](../notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+and verify exported and rendered pixels.
 Only the complete decode has a sample guarantee for these two inputs.
 The [extension corpus](../../../test/fixtures/jpx/PROVENANCE.md) is maintained
 separately. Local tests use the checked-in bytes.

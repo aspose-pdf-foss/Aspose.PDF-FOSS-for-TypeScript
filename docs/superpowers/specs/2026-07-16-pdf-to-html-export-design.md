@@ -5,6 +5,9 @@
 > [Compare header associations](../notes/2026-12-19-semantic-figures-and-tables.md#check-html-header-associations)
 > with the standalone table output. Both use the same PDF scope mapping
 > and attribute escaping (`tqw`).
+> [Compare the same page before and after tagging](../notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration).
+> The image source can stay identical while its description, position
+> in the reading order and neighbouring cell roles change.
 
 > **Current behaviour (`btqp`, `b96c`).** Tagged figures include each
 > encodable image and describe the group once. [Check image order](../notes/2026-12-19-semantic-figures-and-tables.md#check-the-order-of-a-composite-figure)

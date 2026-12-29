@@ -185,8 +185,9 @@ which glyphs reach the PDF.
 
 ## LiberationMono-Italic.woff2
 
-Here for exactly one reason: the **`hmtx` transform**, which the wawoff2 fixture
-above cannot reach. Tests in `test/woff2-hmtx-real.test.ts`.
+For `p6p` the [fixture test](../../woff2-hmtx-real.test.ts) checks the
+optional `hmtx` transform. See the [decoded record offsets and bearings](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+for a comparison with the source TTF.
 
 **Encoder:** `fontTools` 4.63.0 (MIT), which unlike wawoff2 will elect the `hmtx`
 transform on request. **Installed one-off and removed** — via an embeddable
@@ -223,10 +224,14 @@ the two Mono Italics qualify:
 
 | Font | numGlyphs | numHMetrics | trailing glyphs |
 |---|---|---|---|
-| every other vendored face | — | equal | **0** |
 | `LiberationMono-Italic.ttf` | 2425 | 2423 | **2** |
+| `LiberationMono-BoldItalic.ttf` | 2425 | 2423 | **2** |
+| Other 12 TTFs in `fonts/` | Varies | Equal to glyph count | **0** |
 
-It is also the smaller fixture (112 KB against 144 KB for Liberation Sans).
+Both italic faces use the last full advance of 1,229 font units
+for their two trailing glyphs. The regular-weight italic has bearings
+−3 and 135. The bold italic has −26 and 92. Only the regular-weight
+italic supplies the committed WOFF2 fixture.
 
 Eligibility is not automatic: the transform may omit an lsb array only where
 `lsb == xMin` for every glyph. All 14 vendored faces satisfy this, Liberation
@@ -240,11 +245,10 @@ were checked for an encoder that already elects the transform — FontAwesome,
 Bootstrap glyphicons, Bootstrap Icons, and the Fira / SourceSerif4 /
 SourceCodePro set shipped by rustdoc:
 
-**35 files, 5+ producers, `glyf` + `loca` and nothing else in every one. Zero
-elect `hmtx`.** The transform is essentially unused in the wild, which is why it
-takes a deliberate `transform_tables=` request to a library that implements it.
-(The same survey found zero `OTTO`-flavoured files, which is why `-spv` cannot be
-closed by scavenging either.)
+All 35 files in that sample transformed only `glyf` and `loca`. None
+used the `hmtx` transform or the `OTTO` flavour. The explicit
+`transform_tables` setting above covers the missing metrics case.
+[Nimbus Sans](#nimbussans-regularwoff2) covers `OTTO` separately.
 
 ### Coverage added
 
@@ -269,21 +273,21 @@ The first of those is the exact mutation that **survived the entire suite** when
 
 ### Outcome
 
-Like the wawoff2 fixture, this one exposed **no correctness defect**:
-`reconstructHmtx` was already right, and is now proven right against bytes we did
-not produce. Its value is that the proof exists.
+The source and reconstructed `hmtx` match byte for byte. This fixture
+exercises the case where **both** bearing arrays are omitted. The
+[constructed sample](../../woff.test.ts) omits the first array and
+has no trailing glyphs. [Check stored bearings](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#check-stored-bearings)
+with nonempty arrays separately (`q2v7`).
 
 ---
 
 ## NimbusSans-Regular.woff2
 
-CFF-flavoured (`OTTO`) WOFF2. A CFF font has no `glyf`/`loca`, so the transform
-machinery is bypassed completely: every table is brotli-compressed and passed
-through, and the `OTTO` flavour has to survive `writeSfnt`. Tests in
-`test/woff2-cff-real.test.ts`.
-
-This is also **the repo's first real CFF font of any kind**. Every other CFF
-assertion in the tree runs on bytes `test/helpers/build-cff.ts` produced.
+This CFF-flavoured (`OTTO`) WOFF2 exercises `spv`. Its single Brotli
+block contains twelve tables with no WOFF2 transforms. The
+[reconstruction tests](../../woff2-cff-real.test.ts) compare them with
+the sibling OTF before embedding. [Check the two changed fields in `head`](../../../docs/superpowers/notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+and verify that the `OTTO` flavour survives `writeSfnt`.
 
 **Encoder:** `fontTools` 4.63.0 (MIT), one-off embeddable Python, removed after.
 
@@ -382,8 +386,10 @@ The last two are the point: before the cross-check existed, both survived.
 
 ### Outcome
 
-No correctness defect. The CFF WOFF2 path and the charstring interpreter were
-both already right; what changed is that a real CFF font now proves it.
+This fixture exposed no reconstruction defect. The bearing check catches
+the interpreter mutations above even when the two paths still agree.
+It constrains the left edge only. The [saved subset checks](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md)
+exercise the same font after glyph selection.
 
 ---
 

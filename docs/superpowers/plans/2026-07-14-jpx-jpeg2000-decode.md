@@ -7,6 +7,8 @@
 > exercise three layers in both grayscale and RGB. Use the
 > [current verification steps](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers)
 > in place of the proposed multi-layer case below.
+> [Repeat the PDF and PNG checks](../notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+> with two and five layers derived from the one-layer ramp.
 
 > **Historical plan from July 2026.** For current support and limitations,
 > see the [JPEG 2000 guide](../../../README.md#jpeg-2000-decoding) and the

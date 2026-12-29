@@ -149,6 +149,11 @@ npm run gen:hyph       # hyphdata.ts     — Liang hyphenation patterns (tex-hyp
 npm run gen:barcodes   # pdf417data.ts and datamatrixdata.ts — ZXing tables
 ```
 
+For `qg9`, [regenerate Unicode data](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#regenerate-unicode-data)
+with `scripts/gen-ucd.mjs`. Check in `src/unicode-data.ts` and the bidi
+and line-break fixtures together. When changing `UNICODE_VERSION`, start
+with a fresh cache. `fetchAll` trusts existing basenames (`obgc`).
+
 `npm run example:showcase` runs the example in `examples/feature-showcase/`
 and writes its PDF and sibling exports under `docs/`. The other `scripts/gen-*`
 entries regenerate committed test fixtures (the corrupt files, the JPX and JBIG2
@@ -228,6 +233,9 @@ For `w6m`, use the [JPEG fixture comparisons](test/fixtures/jpeg/PROVENANCE.md#c
 alongside `test/jpeg.test.ts`. Compare decoded samples with the source
 pixels. A reader and a fixture builder once agreed on reversed DAC nibbles.
 The independent arithmetic stream exposed the mistake (`hof`).
+[Compare copied streams](test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams)
+by input bytes as well as pixels. Rotate one repeated page to check
+placement independently of image identity.
 [Compare the DAC segment with implicit defaults](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-explicit-and-implicit-dac-defaults).
 Both variants match `testimgint.jpg` exactly. Keep the PPM tolerance
 check separate from this byte comparison.
@@ -324,6 +332,9 @@ saved quads, the painted appearance and the surviving annotation list.
 A two-line highlight and its popup contribute one draw. Compare
 [highlight opacity](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#highlight-opacity)
 before and after flattening, including explicit zero and one.
+[Flatten one of two copies](docs/superpowers/notes/2026-12-19-form-removal-and-flattening.md#flatten-one-copy-of-a-review)
+for all four markup types. Check that the other popup still resolves
+to its own parent even when both pages look identical.
 
 ### Appearance fonts and marked drawings (cu3b, hdsx)
 
@@ -417,6 +428,8 @@ when changing image events, the document model or table detection. Check
 two figures with distinct bytes, then one figure with two images. Compare
 the tagged and untagged output after reopening. For a card beside a grid,
 check `GetTables()`, HTML and the tags produced by `AutoTag()` separately.
+[Compare the illustrated schedule](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
+for image bytes, description, reading order and inferred header roles.
 Include a [table with page references only on cells](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference)
 and assert the header and data markup after reopening.
 
@@ -538,6 +551,9 @@ Check decoded samples and rendered glyphs independently of page instructions.
 - Compare [knockout groups](docs/superpowers/notes/2026-12-18-page-rendering.md#knockout-groups)
   with ordinary groups on the same backdrop. For [SVG transparency](docs/superpowers/notes/2026-12-18-page-rendering.md#svg-transparency-checks),
   distinguish checks on current markup from comparisons with saved pixels.
+  For `otk`, [reopen the patterned stroke and full-opacity blend pair](docs/superpowers/notes/2026-12-18-page-rendering.md#check-the-stroke-and-blend-references-after-saving).
+  Check the closed stroke outline and the group CSS separately.
+  For `ny1p` and `ogon`, [scale the lettering and underline together](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-a-wordmark-at-two-sizes).
 
 ### PDF/X declarations, field clipping, CFF and XFDF (ww8, xv8, y18, yuk)
 
@@ -616,7 +632,8 @@ values in the dataset, the saved XFA instance and the AcroForm field.
   and compare the old handle, a fresh lookup and the saved widget.
   Reopen and rotate a
   [push button](docs/superpowers/notes/2026-12-18-form-template-editing.md#push-button-layouts)
-  and check all three appearances.
+  and check all three appearances. [Repeat with ASCII85 and LZW](docs/superpowers/notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form)
+  and follow each icon reference to the shared Form.
 - For appearance, export and save options, compare defaults with explicit
   settings. Verify the filtered data alongside the saved inventory.
   A report callback that throws prevents output but leaves completed
@@ -703,6 +720,8 @@ when editing the shared action model, page placement streams or Java
 bookmark interchange. Inspect raw references as well as typed values.
 Repeated layer names, stamp IDs and bookmark titles are valid inputs.
 For GoToE, test a passive read and an explicit resolution separately.
+[Remove an earlier annotation](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
+and verify the resolved child's text. Numeric targets can shift (`negd`).
 [Follow a link and bookmark through redaction](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction).
 Check Java export losses even when the PDF bookmark resolves. For
 [image stamps](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-a-redacted-image-stamp-with-a-rubber-stamp)
@@ -934,7 +953,9 @@ cover each child issue and include a separate PDFium rendering check.
   to verify what the page warning detects.
 - Compare [annotation removal](docs/superpowers/notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
   with `keepAnnotations: true`. Inspect the saved objects and widgets on
-  other pages. Check [overlay tagging](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging)
+  other pages. [Compare a held form with a new lookup](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-a-mark-over-a-shared-field)
+  after removing a widget through redaction (`vh22`).
+  Check [overlay tagging](docs/superpowers/notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging)
   in the stream and structure tree as well as the validation report.
 - Record a hit for an image or path edit as well as a removed glyph.
   Scrub `/ActualText`, `/Alt` and `/E` on enclosing property lists, the
@@ -1032,6 +1053,8 @@ both historical subfilters out of signing defaults and required seed choices.
 [Rotate and reopen each fixture](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#compare-a-rotation-with-a-rewrite)
 to compare signed coverage after an append with the structural findings
 after a standalone rewrite.
+[Follow a review across two appends](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends)
+to check that coverage and modifications refer to the signed revision.
 
 ### Signature evidence and controlled security edits (lpfg)
 
@@ -1548,6 +1571,10 @@ Source (`src/`):
   importing pages. Allocate a distinct leaf for each occurrence and keep
   the resource map across the selection. Copy inherited page attributes
   onto each leaf. Only `Split` accepts a caller's pruning policy.
+  For `ry4`, [check the saved geometry and font count](docs/superpowers/notes/2026-12-19-whole-document-merge.md#check-inherited-geometry-and-shared-fonts).
+  Check both `F1` references before saving and count `/Type /Font`
+  dictionaries after reopening the minimal input. Markup appearances
+  can add another font to the source (`lbs4`).
   **selectednavigation.ts** (`qgqh.1`) remaps navigation for `ExtractPages` and
   `Document.Merge`. A merge collects the source bookmark trees in input order
   and assigns collision suffixes before copying references to named targets. Each copied
@@ -6369,12 +6396,18 @@ Source (`src/`):
   `InkList`. Regeneration can clip a moved drawing (`cctp`). Check
   sparse coordinates (`u5hi`) and single-point input (`oswm`) separately.
   **Live annotation edits (`pjo`).** The public page methods are subtype
-  factories. `createAnnotation` is internal. Keep `ownAnnots` local to
-  the page, set `/P` to its indirect reference and validate the base
-  rectangle and colour before allocation. The array returned by
+  factories. `createAnnotation` is internal. Check [shared indirect
+  annotation lists](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#check-annotation-list-ownership)
+  before relying on page isolation (`ccra`). Set `/P` to the page's
+  indirect reference and validate the base rectangle and colour before
+  allocation. The array returned by
   `Page.Annotations` is a snapshot of membership. Its dictionaries are
   live. [Reopen after editing](README.md#create-edit-and-remove-a-note)
   and pass a handle from that document to `RemoveAnnotation`.
+  [Move the popup separately](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#move-a-note-and-its-popup).
+  Check [default saves after a rejected setter](docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#check-a-rejected-annotation-edit)
+  on signed input. An unchanged dictionary can still leave the document
+  marked modified (`9czr`).
   **Links (`c9p`).** `addLink` uses `encodeAction` before attachment.
   `parseAction` resolves names for local GoTo actions. `parseDest`
   preserves a name and handles direct `/Dest` without `/A`. Keep
@@ -6385,6 +6418,9 @@ Source (`src/`):
   one-based number changes.
   The [Phase 3 check](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#phase-3-annotation-and-metadata-checks)
   (`crz`) compares stored appearances, note authorship and document metadata.
+  For `tpa`, [compare live handles with stored entries](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#read-common-annotation-properties).
+  Check the component count of imported `/C` (`ct4m`) and the owning
+  document of an assigned layer (`rlbu`).
   For `tum`, [edit a saved review](docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review).
   Check annotation `Name` separately from `StampName`, and the note
   author separately from the ordered XMP creator list.
@@ -6981,7 +7017,11 @@ Source (`src/`):
   (`Save({ encrypt })`: RC4, AES-128, AES-256), the write counterpart to
   crypto.ts.
 - **xmp.ts** — read (`GetXmp`) and edit (`SetXmp`) the `/Root /Metadata`
-  packet. **Structured writes (`82q`).** `mirrorMetaToXmp` and
+  packet. For `rwn`, [compare summary and URI reads](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-summary-and-namespace-reads)
+  before a structured edit normalizes the packet. Include an alternate
+  prefix (`p86s`), a comment (`rk8e`), CDATA (`a2h1`) and a translation
+  before `x-default`.
+  **Structured writes (`82q`).** `mirrorMetaToXmp` and
   `mirrorXmpToMeta` project only supplied fields. Keep `SetMetadata`'s
   packet preparation ahead of its Info write. [Test both stores](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#shared-document-properties)
   after reopening. Missing source fields cause deletions only during
@@ -6996,7 +7036,8 @@ Source (`src/`):
   delegates to `ClearInfo` and `ClearXmp`. Unlink the two references without
   deleting shared streams from the object map. `test/xmp-raw.test.ts`
   checks shared page metadata and both save modes. Earlier revisions can
-  still contain metadata after an append.
+  still contain metadata after an append. [Check both stores on a merge](docs/superpowers/notes/2026-12-19-whole-document-merge.md#compare-merged-metadata)
+  even when the new trailer has no Info entry.
   **Invariant (`5n57`):** custom literals resolve namespaces in their OWN XML
   scope, including declarations on the property itself and on an aliased RDF
   Description. Nested literal fields remain visible, with elements before
@@ -7209,10 +7250,10 @@ Source (`src/`):
   nothing that marks the document modified — pinned through the SIGN path in
   `test/metadata-sync.test.ts`, since a save alone cannot see a spurious
   modified flag (`pagemode.ts`'s trap). `'infoToXmp'` never creates /Info.
-  **Note:** the title and description are read as the `x-default` item, else
-  the first — `readXmp`'s reading, so the sync and `GetXmp` (and hence the
-  PDF/A consistency rule) agree about what the title is — and written to
-  `x-default` alone, so translations survive.
+  **Language alternatives.** Sync reads `x-default` first and falls back
+  to the first item in a parsed Alt. `GetXmp` reads the first listed
+  item. The two can differ on imported packets. A structured title
+  or description update puts `x-default` first and keeps translations.
   **Note:** it depends on `xmp.ts` exporting `NS` and `splitAuthors`; one
   namespace table and one author split, not two.
   **Note, measured:** all six mutations aimed at the sync redden — skipping
@@ -9008,6 +9049,9 @@ Source (`src/`):
   missed fill on the same page still yield one warning. Keep both the
   [page check](test/untagged-vector.test.ts) and the [stream and tree
   assertions](test/redact-tagging.test.ts) for the individual parts.
+  [Add an unrelated unmarked fill](docs/superpowers/notes/2026-12-16-redaction-coverage.md#locate-a-warning-after-application).
+  Both PDF/UA parts should identify the page even with the marker
+  inside an artifact and the caption in a paragraph.
   [Reopen four copies of one mark](docs/superpowers/notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
   Deleting and applying can give identical counts and different text.
   **Invariant:** `redactRegions` uses original operator addresses for glyphs,
@@ -9664,6 +9708,12 @@ Source (`src/`):
   `parseSfnt` to `sfntFromWoff`. Keep the three independent WOFF2 cases
   separate. Liberation Sans exercises `glyf`, Liberation Mono Italic
   exercises transformed `hmtx` and Nimbus Sans takes the CFF path.
+  For `p6p`, [check the signed trailing bearings](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics).
+  The Mono Italic fixture omits both arrays. Use separate inputs to
+  check signed values stored in either array (`q2v7`).
+  For `spv`, [compare the CFF tables and bearings](docs/superpowers/notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction).
+  Use `CffFont.glyphPath` and check a nonempty path. Both copies use
+  the same interpreter, so compare against `hmtx` independently.
   [Compare the saved programs and HTML assets](docs/superpowers/notes/2026-12-18-font-sourcing.md#compare-input-fonts-with-the-pdf-and-html-output).
   Check stored lengths separately from decompression bounds (`4p5q`).
   For `da9`, [compare 16 tables exactly](docs/superpowers/notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction)
@@ -11408,7 +11458,9 @@ Source (`src/`):
   output profile reference from the embedded stream check. The
   [callas run](test/fixtures/pdfx/PROVENANCE.md#callas-preflight) (`dstx`)
   missed both the missing `/EF` and the bare codestream. Keep the
-  ISO-based checks and their negative controls.
+  ISO-based checks and their negative controls. [Clear each metadata store](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy)
+  on fresh copies to verify that identification errors leave independent
+  `EmbeddedFiles` and `JPEG2000` errors visible.
 
   **Identification (`ww8`).** Keep the family selector `'1a'` compatible
   with Ghostscript's single key and the two-key 2001 declaration.
@@ -12410,6 +12462,9 @@ Source (`src/`):
   [Move the start of a dashed rectangle](docs/superpowers/notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join)
   to check the closing join. Raster and SVG can agree on the same
   missing miter (`fjy7`).
+  For `sel`, [check both bands and a rotated copy](docs/superpowers/notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction).
+  Pixel (85, 70) catches a missing parent clip. Pixel (30, 15) catches
+  the old vertical reflection on the unrotated input (`cul`).
   **Invariant:** a painted leaf that carries a `clip-path` must have the identity
   user space — bake the CTM into its `d` (device coordinates), never a
   `transform` attribute. `clip-path` resolves in the *referencing* element's user
@@ -12499,6 +12554,8 @@ Source (`src/`):
   assert the COD layer count before comparing the full grayscale and RGB
   outputs. The offline re-layering script preserves aggregate passes and
   bytes. Its artificial boundaries give no preview-quality guarantee.
+  [Compare one, two, three and five layers](docs/superpowers/notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+  through a PDF rewrite, sample decoding, PNG export and page rendering.
   **Invariant (`u2lw.5`):** Round both edges of a JPEG 2000 tile-component
   separately. Position progressions compare precincts on the reference grid.
   The inverse lift and interleaving both use the absolute resolution origin
@@ -16483,6 +16540,10 @@ Source (`src/`):
 - **filters.ts**, **streamfilter.ts**, **ascii.ts**, **lzw.ts** — stream
   **encoders** (`encodeStream`, `ascii85Encode`/`asciiHexEncode`/`lzwEncode`/
   `runLengthEncode`) and the `Save({ streamFilter })` re-filter pass.
+  **Single streams (`ox6`).** [Check the dispatch and stream dictionary](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#check-one-encoded-stream).
+  `encodeFilter` takes the name first, `encodeStream` takes bytes first.
+  The helper overwrites `Filter` and `Length` but keeps decode parameters
+  (`pnwo`). At LZW width transitions check that the decoder saw EOD.
   **Full saves (`3jf`)** — Run `applyStreamFilterSteps` on remapped
   objects before encryption. ASCII targets prepend a filter and align
   predictor parameters. Replacement targets remove obsolete parameters.
@@ -17446,6 +17507,9 @@ Source (`src/`):
   [Repeated file arguments](docs/superpowers/notes/2026-12-19-whole-document-merge.md#merge-the-same-file-twice)
   count separately for page order and the byte threshold (`hkyg`).
   Public `Document.Merge` results own their streams independently of the inputs.
+  Compare the [same two chapters](docs/superpowers/notes/2026-12-19-whole-document-merge.md#compare-merged-metadata)
+  in memory and on both file routes. Check leading XMP, trailer Info,
+  destination pages and attachment bytes after reopening.
   `htmlFileToPdf` (`zch2.8`) decodes an HTML file, uses the shared paginated
   importer, and returns both diagnostic arrays. Stylesheet font URLs still
   use the caller's `resolveFont` callback. `textFileToPdf` and `docxFileToPdf`

@@ -1,5 +1,8 @@
 # Public reusable Form XObject template API
 
+> [Combine SVG lettering with a PDF underline](../../../README.md#reuse-gradient-lettering-at-two-sizes)
+> before the first placement. Each placement scales both paints.
+
 > Use destination pages from the creating document. A foreign page can
 > save blank (`0z9c`). [Check both rendered pixels and marking](../notes/2026-12-18-authoring.md#check-two-placements-of-one-svg).
 

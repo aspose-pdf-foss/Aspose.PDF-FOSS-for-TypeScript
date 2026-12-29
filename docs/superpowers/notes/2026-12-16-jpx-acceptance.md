@@ -89,6 +89,47 @@ landed in `892fbb05`. Regeneration is unnecessary for these checks.
 npm test -- test/jpx.test.ts test/jpx-relayer.test.ts test/jpx-render.test.ts
 ```
 
+### Compare layer counts through PDF and PNG
+
+Use the [16 × 16 PDF wrapper](#compare-encoded-bytes-and-decoded-samples)
+with one `JPXDecode` filter and no mask. For two and five layers call
+`relayer(lossless_gray_j2k, n)` in memory on the original one-layer
+stream each time. Use the committed arrays for the three-layer LRCP
+cases. To compare progression orders also run `relayer(rpcl_j2k, 3)`
+and compare its decoded samples with `rpcl_rgb.data`.
+Read `parseCodestream(raw).cod.layers` before embedding.
+
+Save with `{ incremental: false }` and reopen. All six `RawData`
+arrays matched their input codestreams byte for byte. Compare
+`Decode()` and `DecodeJpx().data` with `lossless_gray_rgb.data`,
+`multilayer_rgb_rgb.data` or `rpcl_rgb.data` as appropriate.
+Then decode both `image.Save().bytes`
+and `page.ToImage()` with [the PNG helper](../../../test/helpers/decode-png.ts).
+For each coordinate compare `at(x, y)` with the reference RGB triple
+and alpha 255. Repeat gray across the three colour channels.
+
+| Input | Layers | J2K bytes | Decoded colour bytes | Different pixels in export / render |
+|---|---:|---:|---:|---:|
+| `lossless_gray_j2k` | 1 | 164 | 256 | 0 / 0 |
+| Re-layered gray | 2 | 175 | 256 | 0 / 0 |
+| `multilayer_gray_j2k` | 3 | 181 | 256 | 0 / 0 |
+| Re-layered gray | 5 | 193 | 256 | 0 / 0 |
+| `multilayer_rgb_j2k` (LRCP) | 3 | 438 | 768 | 0 / 0 |
+| Re-layered RGB (RPCL) | 3 | 438 | 768 | 0 / 0 |
+
+Both sample APIs matched the complete references on 2026-12-29.
+Every PNG was opaque RGB, including the grayscale exports. The
+[centre sample](../../../README.md#check-jpeg-2000-quality-layers)
+alone would miss errors elsewhere. The COD count is also essential
+because replacing the three-layer ramp with the one-layer ramp
+preserves every pixel.
+
+The two three-layer RGB streams have different bytes despite their
+equal lengths. Check `cod.progression` separately, 0 for LRCP and 2
+for RPCL. Use small layer counts in the offline script. It accepts
+65,536, writes a zero count in the two-byte COD field and produces
+a stream that `parseCodestream` rejects (`jzh0`).
+
 ## Pixel results
 
 | Cases | Required | Observed |

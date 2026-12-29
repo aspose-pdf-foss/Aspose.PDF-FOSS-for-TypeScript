@@ -5,10 +5,14 @@
 > [three-layer acceptance results](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers).
 > `pol` shipped the [grayscale and RGB fixtures](../../../test/fixtures/jpx/PROVENANCE.md#three-quality-layers).
 > The checked-in streams suffice for testing without a generator install.
+> [Compare the saved images and page renders](../notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+> with both LRCP and RPCL input. Keep the requested layer count
+> within the two-byte COD field (`jzh0`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Commit two multi-layer JPEG 2000 fixtures and the tests that finally execute `src/jpxt2.ts`'s multi-layer packet path, which today has zero coverage.
+**Original goal.** Exercise the multi-layer packet path in `src/jpxt2.ts`
+with committed grayscale and RGB codestreams.
 
 **Architecture:** An offline, dev-only transcoder (`scripts/jpx-relayer.mjs`) parses a single-layer codestream produced by the WASM OpenJPEG encoder, redistributes each code-block's already-coded passes and bytes across N packets, and re-emits the codestream with a patched COD layer count. `scripts/gen-jpx-fixtures.mjs` calls it, validates the result through the WASM OpenJPEG **decoder** before writing anything, and bakes the bytes into `test/helpers/jpx-fixtures.ts`.
 

@@ -41,6 +41,42 @@ with either value of `preserveStructure`. See [copied fields and navigation](../
 npm test -- test/extract-pages.test.ts test/page-copy-inheritance.test.ts test/page-copy-catalog.test.ts
 ```
 
+### Check inherited geometry and shared fonts
+
+For `ry4`, keep the three [selection tests](../../../test/extract-pages.test.ts)
+independent. They use [two small builders](../../../test/helpers/build-pdf.ts).
+Save the selection and reopen its bytes before inspecting the final
+object count or page geometry.
+
+| Input and selection | Before saving | After reopening |
+|---|---|---|
+| `buildClassicPdf(2, { mediaBox: [0, 0, 300, 400] })`, `[2]` | Output page 1 carries the box inherited by source page 2. | `MediaBox` is `[0, 0, 300, 400]`. |
+| `buildClassicPdf(1, { rotate: 90 })`, `[1]` | `Rotate` is 90. | `Rotate` is still 90. |
+| `buildSharedFontPdf()`, `[1, 2]` | Resolve each page's `Resources` and `Font` dictionaries. Both `F1` entries reference the same object number. | `countTypedObjects(reopened, 'Font')` returns 1. |
+
+Equal resource names alone would allow two unrelated fonts. Equal
+references alone would miss an extra serialized font. The one-font
+expectation depends on this minimal input. Compare reference numbers
+within one document because a save can renumber objects.
+
+For a combined check, set `Rotate` to 90 and `MediaBox` to
+`[0, 0, 300, 400]` on the shared-font input's `/Pages` root. Call
+`SetXmp({ title: 'Review', authors: ['Sam', 'Li'], subjects: ['Proof'] })`
+on the source, then save and reopen it. Extract `[2, 1, 2]`. Repeat
+with `compressed` false and true on the output save.
+
+- Page text reads `B`, `A`, `B`. All three leaf dictionaries carry
+  their own box and rotation. They share the `F1` reference. Pages
+  1 and 3 share the content stream but have distinct dictionaries.
+- Both source titles read `Review`. In the excerpt, `GetMetadata().title`
+  still reads `Review`, `GetXmp()` returns `{}` and `GetXmpRaw()` returns
+  `undefined`. [Check both stores](../../../README.md#compare-xmp-and-info-without-editing)
+  before deciding whether to copy the packet.
+- Repeat with [a review on B](2026-12-19-form-removal-and-flattening.md#flatten-one-copy-of-a-review).
+  The appearance adds another Helvetica resource to the **source**.
+  The page font is still shared. For a different resource, [repeat a JPEG page](../../../test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams)
+  and rotate only the second copy.
+
 ### Labels and marks on repeated pages
 
 Run the [repeated selection](../../../README.md#identify-repeated-pages-by-position)
@@ -91,6 +127,40 @@ Use `ValidateNavigation().Issues` to locate unresolved links. Also
 compare each resolved target with its intended page. A valid link can
 still point to the wrong chapter. Save both sources before and after the
 merge to check that copying leaves them unchanged.
+
+### Compare merged metadata
+
+Use the [two chapters](../../../README.md#check-bookmarks-and-attachments-after-merging)
+to check `qgqh.1`, `qgqh.2` and `q8t` together. Each chapter writes its
+title to Info and XMP and its language to a custom Info key. Save the two
+source PDFs before closing them if you also want to test the file helper.
+
+| Merge method | Input bytes | Calls to `Document.openMergeInput` |
+|---|---|---:|
+| `Document.Merge(first, second)` | Live documents | 0 |
+| `mergePdfFiles` with distinct paths | Two small, unpadded files | 0 |
+| `mergePdfFiles` with distinct paths | Two files padded to 33,554,432 bytes each | 2 |
+
+Use the [padding helper](../../../test/merge-pdf-files.test.ts) on copies,
+leave save options at their defaults and set `overwrite: false` with a
+fresh output name. Count the internal opens in the test harness. The
+[large file checks](#large-file-checks) cover reader lifetime, offsets
+and fallback options separately.
+
+All three results reopened with `GetMetadata()` equal to `{ custom: {} }`
+and `GetXmp().title` equal to `Opening`. Call `ClearMetadata()` on each
+result, save with `{ incremental: false }` and reopen. `GetXmpRaw()` now
+returns `undefined`. The following checks held before and after clearing.
+
+- `Lang` was `en`. The bookmarks retained the titles `Opening` and `Suite`.
+- `intro` targeted page 1 and `intro_2` targeted page 2. Navigation
+  validation reported no issues.
+- Both files were named `notes.txt`. Their payloads decoded to `Opening`
+  and `Suite` in that order.
+
+As a separate check, clear the first chapter before `Document.Merge`.
+The result has no XMP even though the second chapter still has a title.
+For a print copy, [check the declarations after clearing](2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy).
 
 ## XFA bindings and page masters
 

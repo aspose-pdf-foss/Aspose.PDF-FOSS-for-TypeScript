@@ -13,6 +13,9 @@ A gradient stroke uses `/Pattern CS` and `/<key> SCN` with the same
 `shadingPattern()` as a fill. The [renderer](../../../src/pagerender.ts)
 calls `clipToStroke` to restrict the shading to the outline. Fill and
 stroke have separate alpha constants (`ca` and `CA`) and share one soft mask.
+On a [template with gradient lettering](../notes/2026-12-18-page-rendering.md#compare-a-wordmark-at-two-sizes),
+the stroke clip follows the underline. The glyph clip ends with the
+text run. Both gradients scale with the placement.
 
 ## Scope
 

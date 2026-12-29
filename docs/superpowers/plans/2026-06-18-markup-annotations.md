@@ -1,5 +1,9 @@
 # Markup Annotations Implementation Plan
 
+> [Flatten one copy of a repeated page](../notes/2026-12-19-form-removal-and-flattening.md#flatten-one-copy-of-a-review)
+> with each markup type. Compare selected words, comment text and
+> the surviving popup's parent after reopening.
+
 > `byx` changed the `vpm` [highlight default](../../../README.md#mark-up-text-on-a-page)
 > to 0.4. Strokes remain opaque. See the [saved appearance checks](../notes/2026-12-19-form-removal-and-flattening.md#highlight-opacity)
 > for omitted opacity and explicit values including 0 and 1. Compare

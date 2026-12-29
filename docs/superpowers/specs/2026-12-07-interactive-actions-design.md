@@ -1,5 +1,8 @@
 # Interactive link and field actions
 
+> A Hide action can target a note that shares its name with a content stamp.
+> [Check the action after removing the stamp](../notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends).
+
 > `w7ma.2` added [script formatting](../../../README.md#format-a-viewer-action-as-javascript)
 > for selected actions and destinations. The formatter only produces text.
 

@@ -217,9 +217,10 @@ export function decodeStream(s: PdfStream, opts?: DecodeOptions): Uint8Array {
   return bytes;
 }
 
-/** Encode `input` with a single byte-filter, the inverse of decodeOne. Predictors
- *  are not applied on encode. Throws for unknown/unsupported (incl. image-codec)
- *  filters. */
+/** Return bytes encoded with one PDF byte filter. Pass the decoding name
+ *  without a slash, e.g. `ASCII85Decode`. Uses EarlyChange 1 for LZW and
+ *  applies no predictors. Unknown names and image codecs throw
+ *  UnsupportedFeatureError. Use {@link encodeStream} for a dictionary too. */
 export function encodeFilter(filter: string, input: Uint8Array): Uint8Array {
   switch (filter) {
     case 'FlateDecode': case 'Fl': return new Uint8Array(deflateSync(Buffer.from(input)));
@@ -233,9 +234,12 @@ export function encodeFilter(filter: string, input: Uint8Array): Uint8Array {
   }
 }
 
-/** Build a PdfStream whose /Filter is `filter` and whose raw payload is `bytes`
- *  encoded with that filter (merging any `extraDict` entries). Guarantees
- *  decodeStream(encodeStream(x, f)) deep-equals x. */
+/** Encode plain bytes with {@link encodeFilter} and return a standalone
+ *  stream. Shallow-copies extraDict, sets /Filter to the supplied name
+ *  and /Length to the encoded byte count. Omit old /DecodeParms and /DP
+ *  when reusing metadata. They survive the copy and a predictor can
+ *  change the decoded bytes (pnwo). For a full rewrite of an existing
+ *  document, use the streamFilter save option. */
 export function encodeStream(bytes: Uint8Array, filter: string, extraDict?: PdfDict): PdfStream {
   const dict: PdfDict = new Map(extraDict ?? []);
   dict.set('Filter', name(filter));

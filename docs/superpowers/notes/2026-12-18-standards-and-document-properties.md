@@ -5,6 +5,65 @@ settings, declared artifacts and extracting embedded pictures. Test the
 stored PDF separately from the mutable document. Viewer settings express
 requests, so an unchanged viewer window alone says little about the bytes.
 
+## Compare summary and namespace reads
+
+For `rwn`, use [`readDocumentProperties`](../../../README.md#compare-xmp-and-info-without-editing)
+on a PDF without catalog metadata first. Expect `hasPacket: false`.
+Next, call `SetMetadata({ title: 'Info' })` and then use `SetXmpRaw`
+with the UTF-8 bytes of this packet. Save and reopen before comparing.
+
+```xml
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"
+        xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+        xmlns:pdf="http://ns.adobe.com/pdf/1.3/"
+        pdf:Keywords="quarterly" xmp:CreatorTool="Recorder">
+      <dc:title><rdf:Alt>
+        <rdf:li xml:lang="fr">Budget FR</rdf:li>
+        <rdf:li xml:lang="x-default">Budget</rdf:li>
+      </rdf:Alt></dc:title>
+      <dc:creator><rdf:Seq>
+        <rdf:li>Doe, Jo</rdf:li><rdf:li>Li &amp; Co</rdf:li>
+      </rdf:Seq></dc:creator>
+      <dc:subject><rdf:Bag><rdf:li>proof</rdf:li></rdf:Bag></dc:subject>
+      <xmp:CreateDate>2026-03-01T10:00:00+05:00</xmp:CreateDate>
+      <xmp:ModifyDate>pending</xmp:ModifyDate>
+    </rdf:Description>
+  </rdf:RDF>
+</x:xmpmeta>
+```
+
+The Info title remains `Info`. `GetXmp().title` is the first item,
+`Budget FR`. The URI lookup returns `Budget` with `asText()` and
+`Budget FR` with `asText('fr')`. On a separate copy,
+`SyncMetadata('xmpToInfo')` chooses `Budget`. A raw write lets the
+test control item order. Structured title writes place `x-default` first.
+
+The summary keeps `['Doe, Jo', 'Li & Co']`, `['proof']`, keywords
+`quarterly` and creator tool `Recorder`. The creation date represents
+`2026-03-01T05:00:00.000Z`. The modification date stays `'pending'`.
+Use [the typed reader](../../../src/xmpvalue.ts) for the original ISO
+spelling and [the byte API](../../../README.md#copy-the-original-xmp-packet)
+to retain the packet encoding.
+
+For each row replace the title element above and reopen fresh bytes.
+The URI lookup uses `http://purl.org/dc/elements/1.1/` and `title`.
+
+| Change | `GetXmp().title` | `GetXmpValue(…).asText()` |
+|---|---|---|
+| Bind `d` to the Dublin Core URI and use `d:title` around the same Alt. | `undefined` (`p86s`) | `Budget` |
+| `<dc:title xmlns:dc="urn:example:other">Other</dc:title><dc:title>Current</dc:title>` | `Other` (`p86s`) | `Current` |
+| `<!-- <dc:title>Obsolete</dc:title> --><dc:title>Current</dc:title>` | `Obsolete` (`rk8e`) | `Current` |
+| `<dc:title><![CDATA[North & West]]></dc:title>` | `undefined` (`a2h1`) | `North & West` |
+| `<dc:title>North &amp; West</dc:title>` | `North & West` | `North & West` |
+| `<dc:title></dc:title>` | `undefined` | Empty string |
+
+Also try `<dc:creator><rdf:Seq/></dc:creator>`. The summary omits
+`authors`, while `asArray()` returns `[]`. An empty `pdf:Keywords`
+element yields an empty string in the summary. Check the packet
+before interpreting a missing summary property as a request to delete it.
+
 ## Shared document properties
 
 Run [the two-store example](../../../README.md#mirror-document-properties)
@@ -17,6 +76,11 @@ stream has `/Type /Metadata` and `/Subtype /XML`.
 For `tum`, [edit a reviewer's name](2026-12-19-interactive-actions-and-stamps.md#edit-and-exchange-a-saved-review)
 and verify that both document author fields retain their original values.
 Repeat in reverse with `ClearMetadata()`. The sticky note keeps its author.
+
+For `q8t`, check [both stores on a merged PDF](2026-12-19-whole-document-merge.md#compare-merged-metadata)
+and [each store on a PDF/X-4 copy](#clear-metadata-on-a-print-copy).
+The [raw packet tests](../../../test/xmp-raw.test.ts) also cover a stream
+shared with a page and the effect of an incremental save.
 
 - Set only an Info custom key in a fresh document. `GetXmpRaw()` should
   still return `undefined`. Set a shared title to create a packet.
@@ -262,6 +326,27 @@ ISO 15930-7:2010 checks from `q7v`.
   on the same hashes. The X-4 profile gave zero findings on all six.
   Removing the output intent on a separate control produced one error.
   The X-4p external profile exception has separate builder tests.
+
+### Clear metadata on a print copy
+
+For `q8t` and `q7v`, build each [X-4 probe](../../../test/helpers/pdfx4-probes.ts)
+with `pdfx4Probe(kind)` and save it. Open the original bytes afresh for
+each row. Apply the indicated edit, save with `{ incremental: false }`,
+reopen and collect `ValidatePdfX('4').Errors.map(e => e.rule)` before
+any conversion. This keeps the original attachment and image checks
+independent of repairs to the PDF/X declarations.
+
+| Edit | `control`, `catalog`, `annotation`, `jp2` | `external` | `bare` |
+|---|---|---|---|
+| None | No errors | `EmbeddedFiles` | `JPEG2000` |
+| `ClearInfo()` | `Trapped` | `Trapped`, `EmbeddedFiles` | `Trapped`, `JPEG2000` |
+| `ClearXmp()` | `PdfxIdentification` | `PdfxIdentification`, `EmbeddedFiles` | `PdfxIdentification`, `JPEG2000` |
+| `ClearMetadata()` | `PdfxIdentification`, `Trapped` | `PdfxIdentification`, `Trapped`, `EmbeddedFiles` | `PdfxIdentification`, `Trapped`, `JPEG2000` |
+
+The control isolates the two missing declarations. The external file
+still lacks an embedded stream and the bare image still lacks a JPX
+container. All 18 edited files passed `qpdf --check`. That check covers
+PDF structure. The rule names above come from the library's PDF/X validator.
 
 ## PDF/X output conditions
 

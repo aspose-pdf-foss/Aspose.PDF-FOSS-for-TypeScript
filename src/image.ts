@@ -151,7 +151,9 @@ export class ImageInfo {
     return decodeImageStream(this.doc, this.stream);
   }
 
-  /** Decode a JPEG 2000 image using its codestream dimensions. The result
+  /** Decode a JPEG 2000 image using its codestream dimensions. A complete
+   *  decode combines all quality layers. The returned comps counts colour
+   *  channels per pixel. No layer selection is available. The result
    *  keeps declared JP2 opacity separate from colour samples, regardless of
    *  PDF masks or `/SMaskInData`. Use {@link Save} for the composed image.
    *  Index colour at `(y * width + x) * comps` and opacity at `y * width + x`

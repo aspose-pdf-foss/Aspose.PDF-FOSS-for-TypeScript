@@ -5,6 +5,9 @@
 > and [what the probes distinguish](../../../test/fixtures/svg/PROVENANCE.md#what-the-probes-distinguish).
 > Use the [recorded generator command](../../../test/fixtures/svg/PROVENANCE.md#producer)
 > for the current tool versions.
+> For `sel`, check the [nested clip](../../../test/fixtures/svg/PROVENANCE.md#check-the-nested-clip)
+> at (85, 70) when testing a missing outer clip. [Rotate a copy](../notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction)
+> separately to verify device coordinates.
 > The `stroke-pattern` image landed in `otk` after `csi`. Compare
 > [dashes and the closing join](../notes/2026-12-18-page-rendering.md#dashes-and-the-closing-join)
 > separately from that continuous horizontal line.

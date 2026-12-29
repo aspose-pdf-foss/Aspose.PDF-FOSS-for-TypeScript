@@ -2,6 +2,9 @@
 
 > `ar2o` · [Compare four saved copies](../notes/2026-12-16-redaction-coverage.md#compare-four-saved-copies).
 > Deleting a mark and applying it can leave identical annotation counts.
+> On a [shared field](../../../README.md#review-a-mark-over-a-shared-field),
+> inspect every widget and the saved value. Flattening a visible
+> widget can add its answer to the page text.
 
 > `mssf`, `nmjf` · Applying a mark now handles [overlapping annotations](../notes/2026-12-16-redaction-coverage.md#overlapping-annotations-and-fields)
 > and [marks the replacement](../notes/2026-12-16-redaction-coverage.md#marker-and-overlay-tagging) when a structure tree exists.

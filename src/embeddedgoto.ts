@@ -46,7 +46,9 @@ export interface LaunchAction {
 
 /** One hop in a GoToE target path. An attachment uses its embedded-files
  *  key. An annotation uses a page number or destination key and an annotation
- *  position or name. Numeric positions are one-based. A parent hop needs
+ *  position or /NM text. Numeric positions are one-based and count every
+ *  /Annots entry on that page. Prefer a unique /NM when editing the list.
+ *  The first matching file attachment wins. A parent hop needs
  *  a parent known to the in-memory resolver. */
 export type EmbeddedTargetStep =
   | { kind: 'parent' }

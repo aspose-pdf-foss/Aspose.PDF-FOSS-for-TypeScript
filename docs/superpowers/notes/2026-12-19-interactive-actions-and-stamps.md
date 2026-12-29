@@ -123,6 +123,72 @@ on the four original annotations. Both FDF and XFDF report `Text`,
 `Link`, `Highlight` and `Stamp` on page index 0. Only the highlight
 and stamp have `/AP` among those four. The field's widget is separate.
 
+### Read common annotation properties
+
+Start with [the inventory example](../../../README.md#read-annotations-on-a-page)
+for `tpa`. Read `page.Annotations` twice on the same open page. The two
+arrays and handles differ, but corresponding handles share `Dict`. Set a
+note's `Name` through the first handle and read it through the second.
+Edit a coordinate on a returned `Rect` tuple, read the property again,
+then assign the edited tuple. Only the assignment changes `/Rect`.
+After saving and reopening, compare names and values across documents.
+
+For imported annotations, compare the getters with the resolved entries.
+The following checks use a text note on a new Letter page.
+
+| Stored entry | Read after reopening |
+|---|---|
+| `/C [0.5]` | `Color` is `undefined`. |
+| `/C [0.2 0.3 0.4]` | `Color` is `[0.2, 0.3, 0.4]`. |
+| `/C [0 1 1 0]` | `Color` is `[0, 1, 1]`. The fourth component remains in the dictionary. This is truncation, with no colour conversion (`ct4m`). |
+
+Use `note.Dict.set('C', [0, 1, 1, 0])` to construct the imported
+CMYK case. The public setter expects RGB. For the layer check (`rlbu`),
+create two fresh Letter documents and add one layer to each before
+creating the note. Name the layers `Local` and `Foreign`. Set the first
+layer's `Visible` to false. Both groups had reference `4 0 R`. Assigning
+the second group's handle to the first document's note made
+`note.Layer?.Name` read `Local` immediately and after reopening.
+Use a layer owned by the note's document.
+
+### Move a note and its popup
+
+Run [`reviewCopies`](../../../README.md#create-edit-and-remove-a-note)
+on a fresh Letter PDF for `pjo`. In the annotated copy, check `Text`
+then `Popup`. The note has `/P` pointing to page 1. The popup identifies
+the note through `/Parent`. Compare resolved dictionaries inside the
+same document. A handle retained from the input cannot remove a note
+from the reopened copy.
+
+| Edit | Note `Rect` | Popup `Rect` |
+|---|---|---|
+| At creation | `[72, 600, 96, 624]` | `[96, 524, 296, 624]` |
+| Move only the note | `[108, 600, 132, 624]` | `[96, 524, 296, 624]` |
+| Set both as in the example | `[108, 600, 132, 624]` | `[132, 524, 332, 624]` |
+
+The default window position is calculated at creation. To check the
+other setters, assign `ModDate = new Date('2026-03-01T00:00:00Z')`
+and `Flags = 100` before editing the note. Skip the final date assignment.
+Set `Print = false` and `Hidden = true`. Reopening retains that date
+and flags 98. Bits 32 and 64 survive both changes. For a failed edit
+on signed input, [compare saved bytes as well as property values](2026-12-19-historical-adobe-signatures.md#check-a-rejected-annotation-edit).
+
+### Check annotation list ownership
+
+On a new two-page Letter document, allocate `const list = doc.allocObject([])`
+and call `page.Dict.set('Annots', list)` on both pages. Save and reopen.
+The [shared list check](../../../README.md#check-which-pages-share-an-annotation-list)
+returns `[2]` even though the array is empty. With two separate arrays
+the same check returns `[]`.
+
+On the shared input add a note with `popup: { open: true }` to page 1.
+Both pages now list Text and Popup on reopening. The note's `/P`
+resolves to page 1 only. Removing the note through page 2 leaves
+just the popup on **both** pages (`ccra`). The [builder](../../../src/annotation.ts)
+and [removal method](../../../src/page.ts) mutate the resolved array in
+place. Test this separately from [a popup retaining its parent](#remove-a-note-with-a-popup)
+and [shifting numeric attachment targets](#compare-attachment-names-and-positions).
+
 ### Check sticky note options
 
 Run the [sticky note example](../../../README.md#choose-a-sticky-note-icon-and-window)
@@ -171,6 +237,9 @@ parent's `/Popup` can miss an [earlier window](2026-12-18-authoring.md#freetext-
 An incremental save keeps the earlier revision even after both removals.
 
 ## Viewer commands and visibility
+
+For a Hide action on a signed page, [compare two incremental saves](2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends).
+The target note shares its identifier with a removable text placement.
 
 For `w7ma.2`, compare the [formatter example](../../../README.md#format-a-viewer-action-as-javascript)
 with the [action script tests](../../../test/actionscript.test.ts). A GoTo
@@ -252,6 +321,33 @@ bound the path without decoding attachments. The resolver remembers
 parents of children it opens, shares the traversal's decode budget and
 stops for external files. A resource limit failure must propagate even
 when an ordinary unreadable attachment would yield an unresolved result.
+
+### Compare attachment names and positions
+
+Use the [named attachment example](../../../README.md#target-a-file-attachment-by-annotation-name)
+with three annotations in this order on page 1. Add a note, then
+`one.pdf` and `two.pdf` with `Name` values `one` and `two`. Give each
+child a single page containing its name. Append two links with
+`kind: 'annotation', page: 1` and destination page 1, view `Fit`.
+Reuse their actions on two root bookmarks, `Number` and `Name`.
+
+Save and reopen, resolve all four actions, then repeat after removing
+the note with `RemoveAnnotation`. Read `result.document.Pages[0].GetText()`
+for each resolved target before closing the returned child.
+
+| `annotation` selector | Original child text | After note removal |
+|---|---|---|
+| `2` | `one` | `two` for both link and bookmark (`negd`) |
+| `'one'` | `one` | `one` for both |
+
+All eight calls reported `'resolved'`. Numeric positions count the raw
+`/Annots` entries, even entries skipped by `page.Annotations`. A missing
+or duplicate `/NM` can also make a name unsuitable for identifying a file.
+
+On both saves, `ExportJavaBookmarkXml()` withheld XML and reported
+`Action /GoToE is omitted.` at paths `[1]` and `[2]`. With `allowLoss: true`,
+both titles survived as headings with `PageNumber` zero. Check the PDF
+actions before export since neither heading identifies the child.
 
 ## Rubber stamp annotations
 
@@ -343,6 +439,9 @@ Equal resource names alone would not prove reuse. Compare the
 [annotation version](2026-12-21-watermark-interop.md) separately.
 
 ## Content stamps
+
+For a placement and a note both called `proof`, [check the signed revisions](2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends)
+after removing just the placement.
 
 [Compare `StampWith` and `Overlay`](2026-12-19-composition-and-navigation.md#import-and-place-a-page)
 to check a removable placement separately from a shared Form reference.

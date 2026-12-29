@@ -1,5 +1,9 @@
 # XMP Metadata Read Implementation Plan
 
+> **Current reads (`rwn`).** [Compare Info, the summary and a typed value](../../../README.md#compare-xmp-and-info-without-editing).
+> Try [the imported packet](../notes/2026-12-18-standards-and-document-properties.md#compare-summary-and-namespace-reads)
+> before applying any write that changes prefix or translation order.
+
 > The [write and mirror API](../../../README.md#mirror-document-properties)
 > shipped in `82q`. Use `GetXmp()` for structured values and
 > [`GetXmpRaw()`](../../../README.md#copy-the-original-xmp-packet) for
@@ -22,7 +26,7 @@
 - **Zero runtime dependencies** — only `node:` built-ins; XMP is parsed with a lightweight scan, no XML parser.
 - **ESM + NodeNext** — every relative import specifier carries the `.js` extension.
 - **Strict TypeScript** — `npm run typecheck` must stay green.
-- **Lenient reads** — malformed or partial XMP never throws; unparseable fields are skipped and `raw` always holds the decoded packet text.
+- **Lenient reads.** Partial XMP can yield a subset of fields. `raw` holds decoded packet text. Stream decoding and XML resource limits can still raise errors.
 - **This is the read side only** — `Document.SetXmp`, `buildXmp`, the `/Info`↔XMP mirror, and `XmpUpdate` belong to the follow-up write issue (`82q`). Do **not** implement them here.
 - **Dates** — `xmp:CreateDate` / `xmp:ModifyDate` parse via ISO-8601 `new Date(...)`, falling back to the raw string when unparseable (mirrors `parsePdfDate`'s contract).
 - **TDD** — failing test first, watch it fail, implement minimally, watch it pass, commit. Run `npm run typecheck` before any commit that changes types.

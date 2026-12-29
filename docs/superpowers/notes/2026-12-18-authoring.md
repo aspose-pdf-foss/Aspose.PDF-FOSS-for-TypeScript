@@ -230,6 +230,8 @@ For `hdsx`, start with the [tagged drawing example](../../../README.md#tag-drawi
 Check `Warnings` on the reopened file. The example returned zero
 `UntaggedContent` warnings. Removing the artifact wrapper from the stroke
 produced one. Multiple unmarked objects on that page share the warning.
+For `p7se`, [repeat with a fill next to a tagged replacement](2026-12-16-redaction-coverage.md#locate-a-warning-after-application).
+The warning names the page even when the replacement itself is marked.
 Use separate copies to isolate a fill, a stroke, an image and a glyph.
 
 - The [validator](../../../src/structvalidate.ts) checks painted paths.
@@ -545,6 +547,10 @@ row alone cannot show whether the stroke mask worked.
 ```sh
 npm test -- test/gradient.test.ts test/graphics.test.ts test/graphics-gradient-render.test.ts test/graphics-identity.test.ts test/tiling-pattern.test.ts
 ```
+
+For an opaque stroke on a reusable template, [compare the two
+wordmark sizes](2026-12-18-page-rendering.md#compare-a-wordmark-at-two-sizes).
+The underline uses a path clip and the SVG lettering uses a glyph clip.
 
 ### Check the stroke after a fade
 

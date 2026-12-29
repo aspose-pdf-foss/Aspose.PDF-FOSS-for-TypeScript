@@ -27,6 +27,9 @@ authenticate the same 20-byte encapsulated content. The attributed form
 hashes that content again with SHA-256 for its signed `messageDigest`.
 Both CMS certificate sets contain the signer and intermediate.
 
+Use copies in memory for [the two review appends](../../../docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends).
+The hashes below identify the original files before either edit.
+
 ## Production and independent checks
 
 The PDF producer reserved a fixed-size hex string for `/Contents`, filled in

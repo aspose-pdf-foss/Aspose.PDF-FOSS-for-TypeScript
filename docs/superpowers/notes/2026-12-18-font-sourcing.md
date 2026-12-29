@@ -71,6 +71,89 @@ accepts it. On a fresh copy, setting both `head` lengths to 2 lets a
 native `RangeError` escape. Keep these cases separate from the
 [decompression limits](../../../test/limits-inputs.test.ts).
 
+### Liberation Mono Italic horizontal metrics
+
+For `p6p` run `npm test -- test/woff2-hmtx-real.test.ts`. Compare
+[the WOFF2 fixture](../../../test/fixtures/fonts/PROVENANCE.md#liberationmono-italicwoff2)
+with `fonts/LiberationMono-Italic.ttf`. The Liberation Sans WOFF2
+stores its metrics untransformed, so it cannot exercise this decoder.
+
+1. Check the directory for `glyf:0`, `loca:0` and `hmtx:1` as in
+   [the fixture test](../../../test/woff2-hmtx-real.test.ts). Inside
+   the decompressed block, the transformed `hmtx` occupies 4,847 bytes.
+   The flags byte is `0x03`. Both bearing arrays are omitted, leaving
+   2,423 two-byte advances after the flags.
+2. Read `numHMetrics` at byte 34 in `hhea` and `numGlyphs` at byte 4
+   in `maxp`. The [decoder](../../../src/woff.ts) uses `loca` and
+   `glyf` to recover each omitted bearing from the glyph's `xMin`,
+   using zero for an empty glyph. Compare all 9,696 bytes of the
+   reconstructed `hmtx` with the corresponding TTF table.
+3. Check both kinds of record. Read advances as unsigned and bearings
+   as signed big-endian 16-bit integers. The last two records store
+   only bearings. Their advances come from glyph 2422.
+
+| Glyph ID | Bearing byte offset in `hmtx` | Left side bearing | Advance |
+|---:|---:|---:|---:|
+| 2422 | 9,690 | 72 | 1,229 |
+| 2423 | 9,692 | −3 | 1,229 |
+| 2424 | 9,694 | 135 | 1,229 |
+
+Neither trailing glyph appears in the selected `cmap`. The public
+[web font example](../../../README.md#embed-a-web-font) checks ordinary
+text independently. With either input `Café prices` measured
+118.8193359375 points at 18 pt. Both saved documents reported
+`TrueType` and extracted the label. On Letter pages the 612 × 792
+renders matched at every pixel. Those checks alone would miss a wrong
+trailing bearing.
+
+#### Check stored bearings
+
+For `q2v7`, call `reconstructHmtxForTest(data, 3, 2, [10, 20, 30])`.
+Use three glyphs with two explicit advances, 500 and 600. Read the
+signed bearings at offsets 2, 6 and 8 in the resulting table.
+
+| Transformed bytes in hex | Stored array | Observed bearings |
+|---|---|---|
+| `01 01 f4 02 58 ff f9` | Trailing | 10, 20, −7 |
+| `02 01 f4 02 58 00 10 ff fc` | Leading | 16, −4, 30 |
+| `03 01 f4 02 58` | Neither | 10, 20, 30 |
+
+These are manual checks. The [existing synthetic test](../../../test/woff.test.ts)
+uses flag 1 with equal glyph and metric counts, so it reads no trailing
+values. The real fixture uses flag 3.
+
+### Nimbus Sans reconstruction
+
+For `spv`, compare [the two Nimbus Sans files](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regularwoff2)
+with `parseSfnt` before embedding. Run `npm test -- test/woff2-cff-real.test.ts`
+for the [reconstruction and outline checks](../../../test/woff2-cff-real.test.ts).
+
+| Measurement | Original OTF | WOFF2 input |
+|---|---:|---:|
+| File bytes | 82,264 | 53,552 |
+| Decoded sfnt bytes | 82,264 | 82,264 |
+| `head.flags` at offset 16 | `0x0003` | `0x0803` |
+| `head.checkSumAdjustment` at offset 8 | `0xa573aafe` | `0x9573aafe` |
+
+Both faces are `OTTO` with 855 glyphs. The WOFF2 directory has no
+transformed tables. Slice each table at its own offset and length in
+`raw`. Eleven of twelve match byte for byte, including `hmtx` and the
+54,928-byte `CFF ` table. Only the two fields above differ inside `head`.
+The rebuilt directory has zero table checksums, so comparing whole files
+would mix directory differences with table changes.
+
+Compare `cmap`, all advances and `CffFont.glyphPath` for each glyph.
+Check that `A` draws a path. `SfntFont.glyphOutline` reads TrueType
+outlines and would compare two empty arrays here. Both inputs use
+the same CFF interpreter. As an independent check, the minimum x of
+the path's endpoints and control points must be at most the left side
+bearing from `hmtx` for this face. Of 851 nonempty paths, 841 met the
+bearing exactly and ten extended left of it.
+
+The final test checks extracted text after saving `Hamburgefonstiv`.
+For the size of the embedded program, [measure the saved CFF subset](2026-12-19-cff-subsetting.md#measure-the-font-program)
+separately. For a pixel comparison use [the illustrated schedule](2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration).
+
 ### Liberation Sans reconstruction
 
 For `da9`, verify the [source and WOFF2 hashes](../../../test/fixtures/fonts/PROVENANCE.md#liberationsans-regularwoff2)

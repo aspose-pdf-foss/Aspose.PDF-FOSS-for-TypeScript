@@ -2,6 +2,7 @@
 
 > [Current API and example](../../../README.md#edit-combo-box-and-list-box-options)
 > · [Saved selections and inventory checks](../notes/2026-12-18-form-template-editing.md#editing-choice-options)
+> · [Assigning a replacement export after removal](../notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form)
 
 Closes `as76`. Picks up the option-list mutation `dbpr.4` deferred (see
 `2026-07-27-choice-field-creation-design.md`), matching Go's

@@ -325,7 +325,8 @@ export class Page {
     return this.doc.savePageLayer(this, layer);
   }
 
-  /** A fresh array of live typed handles, empty when the page has no annotations.
+  /** A fresh array of live handles in /Annots order, including hidden
+   *  annotations and widgets. Skips entries that resolve to non-dictionaries.
    *  Edit properties on a handle or inspect its raw `.Dict`. To change page
    *  membership, use a subtype method such as {@link AddTextNote} or call
    *  {@link RemoveAnnotation}. Mutating this array does not edit the page. */
@@ -347,6 +348,10 @@ export class Page {
    *  pruned structure element. Removing a widget alone leaves its field.
    *  Remove linked popups separately. A surviving popup can keep its parent
    *  and the parent's text reachable through /Parent after a full save.
+   *  Check numeric GoToE targets after removal. Later /Annots positions
+   *  shift and an existing link or bookmark can select a different file.
+   *  Removal edits the resolved list in place. If two pages reference
+   *  the same indirect array, both lose the entry (ccra).
    *  An absent annotation has no effect. Use Form.RemoveField to delete a
    *  field and all its widgets from the form and pages. */
   RemoveAnnotation(a: Annotation | PdfDict): void {
@@ -1430,6 +1435,8 @@ export class Page {
    *  With a structure tree, the fill is an artifact and the caption or
    *  overlay Form is marked as a paragraph. `keepAnnotations` preserves
    *  overlapping annotations but applied marks are always consumed.
+   *  By default a covered widget removes its field across all pages.
+   *  Get a fresh document Form after application to check the result.
    *  Removing a link leaves independent bookmarks and embedded files
    *  in place. Check those destinations separately.
    *  Hidden and NoView marks with usable geometry also apply. A

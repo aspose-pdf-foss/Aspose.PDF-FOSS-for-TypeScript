@@ -7,6 +7,8 @@
 **Status:** Implemented. [Choose a stream filter](../../../README.md#choose-a-stream-filter)
 compares all current targets. [Brotli](2026-11-12-brotli-stream-filter-design.md)
 extended the original four choices.
+The [single-stream helpers](../../../README.md#encode-one-stream)
+also accept Flate and short names. Use full target names here.
 
 ## API and ordering
 

@@ -889,8 +889,11 @@ export class Document {
    *  for both copies of page 3. They can share streams, fields and layers.
    *  Explicit labels follow each occurrence even with preserveStructure
    *  disabled. Without a label scheme, PageLabelFor uses the new position.
-   *  Inherited page attributes are copied onto each page. Explicit self-links
-   *  follow their own copy. Other local links use the first selected copy.
+   *  Inherited boxes, rotation and resources are copied onto each page.
+   *  Pages using one indirect font can share the imported font. The
+   *  result copies trailer Info and omits the catalog XMP packet.
+   *  Explicit self-links follow their own copy. Other local links use
+   *  the first selected copy.
    *  By default the first copy of each page retains its tags in source
    *  reading order. Check the result's language and class-based attributes.
    *  The source stays unchanged.
@@ -1891,8 +1894,10 @@ export class Document {
 
   /** Read the document-level XMP packet at /Root /Metadata as structured
    *  data. Returns an empty object when there is no metadata stream.
-   *  For PDF/X packets with alternate prefixes, compare pdfxVersion with
-   *  {@link GetXmpValue} using the namespace URI. */
+   *  Read Info separately with {@link GetMetadata}. The summary takes
+   *  the first listed title or description. Use {@link GetXmpValue}
+   *  for a language choice or a lookup by namespace URI, including
+   *  PDF/X identification under an alternate prefix. */
   GetXmp(): XmpMetadata {
     const bytes = this.xmpPacketBytes();
     return bytes === undefined ? {} : readXmp(bytes, this.loadLimits);
@@ -2368,7 +2373,8 @@ export class Document {
    *  literal pdfxid prefix. Compare {@link GetXmpValue} for other bindings.
    *  They check embedded file streams, annotation placement and selected
    *  JPEG 2000 container fields. A bare codestream can decode successfully
-   *  and still produce a JPEG2000 error. Inspect Errors and Warnings
+   *  and still produce a JPEG2000 error. These file and image checks
+   *  still run when identification is missing. Inspect Errors and Warnings
    *  separately. A passing report covers only the implemented rules.
    *  The legacy optional-content check looks for catalog /OCProperties. */
   ValidatePdfX(level: PdfXLevel, options: OperationControlOptions = {}): ValidationReport {
@@ -3143,6 +3149,8 @@ export class Document {
    *  packet. Equivalent to calling {@link ClearInfo} and {@link ClearXmp}.
    *  Missing entries have no effect. Annotation authors and comments,
    *  page-level metadata and other references to shared streams survive.
+   *  Bookmarks and attachment contents are unchanged. Revalidate a print
+   *  copy after clearing PDF/X identification and the Info /Trapped entry.
    *  An incremental save retains earlier revisions and their metadata. */
   ClearMetadata(): void {
     this.ClearInfo();
@@ -5981,7 +5989,8 @@ export class Document {
    *  stay unchanged and can be closed after the call. Local references follow
    *  renamed destinations, attachment keys and fields. The first input supplies
    *  XMP, language and opening settings, even if it has no pages. The new
-   *  document starts without trailer Info. Merge preserves page breaks.
+   *  document starts without trailer Info. If the first input lacks XMP,
+   *  later inputs cannot supply it. Merge preserves page breaks.
    *  After any column or gap edits, preview the current pair with
    *  AnalyzePagePair before deciding whether to remove a page.
    *
@@ -6063,6 +6072,9 @@ export class Document {
   /** Apply all /Redact marks with usable geometry and return the count.
    *  This includes input marks even when Hidden or NoView suppresses
    *  the preview. Check each page's Annotations before applying.
+   *  By default a mark over one widget removes the entire field.
+   *  Read doc.Form again afterwards. An earlier Form handle can still
+   *  list a removed field (vh22).
    *  With multiple target pages, check for unsupported paths and
    *  conflicting Form bindings before editing any page.
    *  Applied redactions force standalone output. An incremental save would

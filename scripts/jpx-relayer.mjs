@@ -2,12 +2,10 @@
 // N-layer one by redistributing each code-block's already-coded passes and bytes
 // across N packets. NOT a runtime dependency — nothing in src/ imports this.
 //
-// The layer boundaries are ARBITRARY, not rate-distortion-optimal: a transcoder
-// cannot know where pass boundaries fall inside an MQ codeword segment. That is
-// sound for a fully-decoded stream — total passes and total bytes are preserved,
-// so decoding every layer is bit-identical to the source — but it means a
-// TRUNCATED prefix of the output decodes to noise, not to a coarser image.
-// Assert nothing about intermediate layers.
+// The artificial cuts preserve total passes and bytes for full decoding.
+// They need not align with pass boundaries inside an MQ codeword segment.
+// Compare all samples after decoding every layer. A truncated prefix
+// has no preview-quality guarantee.
 //
 // The bit writer, tag-tree encoder and pass-count coder below are the exact
 // inverses of Bio, TagTree and readPassCount in src/jpxt2.ts.
@@ -338,7 +336,9 @@ function emitTier2(siz, cod, comps, nLayers) {
   return concat(out);
 }
 
-/** Re-layer a bare single-layer J2K codestream into an nLayers one.
+/** Re-layer a bare single-layer J2K codestream in its original progression.
+ *  Use small counts such as 2, 3 or 5. Values above 65535 overflow
+ *  the two-byte COD field without a validation error (jzh0).
  *  Bio and TagTree are injected so this file stays free of src/ imports. */
 export function relayerWith(j2k, nLayers, Bio, TagTree) {
   if (!Number.isInteger(nLayers) || nLayers < 2) throw new Error('relayer: nLayers must be an integer >= 2');
@@ -358,7 +358,8 @@ export function relayerWith(j2k, nLayers, Bio, TagTree) {
   return concat([head, tile, Uint8Array.from([0xff, 0xd9])]);
 }
 
-/** Bio reader — a copy of src/jpxt2.ts:10, so scripts/ stays standalone. */
+/** Standalone reader for the complete fixture inputs. This version pads
+ *  exhausted input and cannot check the runtime decoder's truncation errors. */
 class BioReader {
   constructor(data, start, end) { this.data = data; this.bp = start; this.end = end; this.buf = 0; this.ct = 0; }
   bytein() {

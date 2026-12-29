@@ -42,6 +42,9 @@ are artificial. Judge only the full decode here. Use the
 
 See the [public API checks](../../../docs/superpowers/notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers)
 for the PDF wrapper and expected results.
+The [layer count comparison](../../../docs/superpowers/notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+also checks PNG export and page rendering. It derives the two- and
+five-layer controls from the one-layer ramp in memory.
 
 ## Truncated input (u2lw.1)
 

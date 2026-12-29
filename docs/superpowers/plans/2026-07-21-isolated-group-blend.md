@@ -3,6 +3,8 @@
 > `vp8` fixed buffering. Both [reference images](../../../test/fixtures/svg/PROVENANCE.md#group-isolation-at-full-opacity)
 > are now committed. The proposed attribute check below is historical.
 > `k01` switched to CSS and `7wg` moved path clips onto leaves.
+> [Check both isolated and ordinary blending after extraction](../notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction)
+> alongside the asymmetric nested clip (`sel`).
 > Use the [current checks](../notes/2026-12-18-page-rendering.md#group-isolation).
 > Repeat with [Multiply defined on the page](../notes/2026-12-18-page-rendering.md#move-the-blend-state-to-the-page) for `ptj3`.
 

@@ -2,6 +2,8 @@
 
 For a smaller check of the selection threshold, [merge a 32 MiB file
 twice](2026-12-19-whole-document-merge.md#merge-the-same-file-twice).
+To compare buffered and file-backed output, [use two different chapters](2026-12-19-whole-document-merge.md#compare-merged-metadata)
+and verify bookmarks, attachments and metadata after reopening.
 The measurements below cover large offsets and memory use.
 
 On Windows x64 with Node 24.16.0, merging two 1,073,742,497-byte inputs

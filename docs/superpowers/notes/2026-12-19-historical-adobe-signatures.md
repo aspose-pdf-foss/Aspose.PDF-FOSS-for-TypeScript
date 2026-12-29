@@ -51,6 +51,60 @@ for the precedence of configured roots.
   legacy-only subfilter causes `Sign` to throw `SeedValueError` without
   changing the prepared document. See the [writer requirements](2026-12-15-legacy-write-requirements.md).
 
+## Check a rejected annotation edit
+
+Open `cms-attributes.pdf` afresh for each row and use the first
+page's widget, `doc.Pages[0].Annotations[0]`. Catch the `TypeError`,
+check that the stored value is unchanged and compare `doc.Save()`
+with the input. Verify the reopened bytes with the settings above.
+
+| Assignment | Saved bytes | `coversWholeFile` |
+|---|---:|---|
+| No assignment | 7,101 | `true` |
+| `Flags = 1.2` | 7,101 | `true` |
+| `Color = [2, 0, 0]` | 7,176 | `false` |
+| `Rect = [0, 0, 12, NaN]` | 7,176 | `false` |
+| `Opacity = NaN` | 7,176 | `false` |
+| `Contents = 4` from untyped JavaScript | 7,176 | `false` |
+
+The last four [setters](../../../src/annotation.ts) mark the document
+modified before validating the value (`9czr`). A default save then
+appends a revision despite the failed assignment. The two controls
+preserved every input byte. Use the original file if abandoning the edit.
+
+## Follow a review across two appends
+
+Repeat with each original above. Open the PDF, keep the same trust
+anchor and evaluation date, and add these items to its first page.
+
+```ts
+const page = doc.Pages[0];
+const note = page.AddTextNote({ rect: [40, 80, 60, 100], contents: 'Verify' });
+note.Name = 'proof';
+page.AddText('Proof', 72, 100, { stampId: 'proof' });
+page.AddLink({
+  rect: [70, 80, 120, 100], action: { type: 'hide', targets: [note] },
+});
+```
+
+Run `VerifySignatures` on the edited document, then on
+`Document.Open(doc.Save())`. On the reopened page call
+`RemoveContentStamps('proof')` and expect one removal. Save that
+document with the defaults, reopen and verify again.
+
+| Input to verification | `coversWholeFile` | `modifications` relative to the signed revision | Page state |
+|---|---|---|---|
+| Original with unsaved edits | `true` | Empty | The handles already reflect the review. Verification reads the original bytes. |
+| First append | `false` | Changed object 3, added 8 through 13 | Widget, Text and Link in order, plus one text stamp with ID `proof`. |
+| Second append | `false` | Changed object 3, added 8 through 13 | The same three annotations and Hide action remain. `GetContentStamps()` is empty. |
+
+All four fixtures returned valid `integrity` and `signature`, a trusted
+chain and no structural findings at each step. The object numbers
+belong to these fixtures. The report compares each saved file with the
+signed revision. Removing a placement from the current page leaves the
+earlier append in the file. The original signature covers neither edit.
+See [annotation names and placement IDs](../../../README.md#choose-between-annotations-and-content-stamps).
+
 ## Compare a rotation with a rewrite
 
 Run the [public example](../../../README.md#verify-historical-adobe-signatures)

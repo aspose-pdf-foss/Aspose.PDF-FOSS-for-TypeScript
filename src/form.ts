@@ -107,7 +107,9 @@ export class Form {
 
   /** Terminal fields in tree order. A group with multiple widgets has one
    *  entry. Read Fields again after adding, renaming, splitting or removing
-   *  fields. Use a fresh doc.Form after flag edits through another handle. */
+   *  fields with Form methods. Get a fresh doc.Form after redaction,
+   *  flattening or flag edits through another handle. A held Form can
+   *  still list removed fields or report old flags. */
   get Fields(): Field[] {
     if (this.revision !== (treeRevision.get(this.doc) ?? 0)) this.build(false);
     return this.fields;

@@ -106,7 +106,8 @@ The suite uses committed files and needs no encoder. A separate
 [manual comparison](../notes/2026-12-18-font-sourcing.md#compare-composite-instructions)
 checks 849 composite instruction programs (`766r`). The metrics table
 here uses the null transform. [Liberation Mono Italic](../../../test/woff2-hmtx-real.test.ts)
-exercises the optional `hmtx` transform.
+exercises the optional `hmtx` transform (`p6p`). [Inspect the two trailing bearings](../notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+directly because the selected character map does not reach either glyph.
 
 ## Source changes
 
@@ -121,7 +122,8 @@ tracks the effect on `/FontFile2` for a label with a composite glyph.
 
 **CFF-flavoured (OTF) WOFF2.** This path skips the `glyf` transform.
 The [Nimbus Sans regression](../../../test/woff2-cff-real.test.ts)
-checks it separately.
+checks it separately (`spv`). See [the measured `head` fields](../notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+and the independent bearing check for CFF paths.
 
 ## Risks
 

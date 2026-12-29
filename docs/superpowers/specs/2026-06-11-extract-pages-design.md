@@ -133,6 +133,10 @@ local links to the first selected occurrence. The first occurrence
 also [keeps its tag mapping](../../../README.md#keep-tags-when-copying-pages)
 by default. Set `preserveStructure: false` to skip this step.
 
+The selection also copies the source Info dictionary. Catalog XMP
+stays with the source. [Compare the two stores](../../../README.md#compare-xmp-and-info-without-editing)
+before copying metadata to an excerpt.
+
 ## Testing (TDD, Vitest)
 
 New `test/extract-pages.test.ts` (reuse `buildClassicPdf` helper):
@@ -150,9 +154,12 @@ New `test/extract-pages.test.ts` (reuse `buildClassicPdf` helper):
   contents are intact; editing the extracted doc does not affect the source.
 - **Round-trip:** `ExtractPages(...).Save()` → `Open()` re-reads the right
   page count and contents.
-- **Shared-resource dedup:** two selected pages sharing one font ref → exactly
-  one copy of that resource in the saved output.
-- **Inheritance flatten:** source with `MediaBox` on the `/Pages` root →
-  extracted pages report that `MediaBox`.
+- **Resource reuse (`ry4`).** Compare both `F1` references in the selection,
+  then [count the font dictionaries after reopening](../notes/2026-12-19-whole-document-merge.md#check-inherited-geometry-and-shared-fonts).
+  The unmarked fixture contains one font. Each repeated page still
+  has its own dictionary.
+- **Inherited attributes.** Put `MediaBox` and `Rotate` on the source
+  `/Pages` root. Check each attribute on the extracted page and again
+  after a save and reopen.
 - **Regression:** existing `Merge` / `Append` / `InsertPages` tests stay green
   (they exercise the widened `importPages` default).

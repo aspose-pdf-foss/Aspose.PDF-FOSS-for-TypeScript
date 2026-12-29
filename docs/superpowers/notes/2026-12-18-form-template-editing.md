@@ -296,6 +296,31 @@ initially omit text. On restyle, `regeneratePushButtonAP` substitutes
 `Reset` even though `/MK /RC` and `/AC` remain empty (`oigd`).
 Omitting the two settings entirely should inherit `Reset` from creation.
 
+### Verify edits on one saved form
+
+For `ogon`, put three controls on one Letter page. Use a required text
+field `code` with both [editing flags](#text-editing-flags) and value
+`AB-123`. Add a combo `country` with exports `us` and `gb`, labelled
+United States and United Kingdom. Select `gb`. Add the [reset button](#push-button-layouts)
+with its three captions. Repeat for layouts 3, 4 and 5.
+
+1. Reopen, clear `code.DoNotScroll` and remove `gb` from the combo.
+   Get `country` from a new `doc.Form`. Append
+   `{ export: 'fr', display: 'France' }` and set `Value = 'fr'`.
+   Rotate the button with `SetStyle({ rotate: 90 })`.
+2. Save once with `streamFilter: 'ASCII85Decode'` and again with
+   `'LZWDecode'`. Reopen both. In each of the six files `/Ff` on
+   `code` was 4194306, the options were `['us', 'fr']` and the
+   selected export was `fr`. The [value setter](../../../src/formfield.ts)
+   clears `/I`. Compare this with the rebuilt indices immediately
+   after [removing one of several selections](#editing-choice-options).
+3. Check `ToSvg()` for `AB-123`, `France` and `Reset`. Then resolve
+   `/AP /N`, `/R` and `/D` separately. All three streams used the
+   requested filter and referenced the same `/BtnIco` object as
+   `/MK /I`. The button kept its layout, `/R 90` under `/MK` and
+   the reset action. Finding the caption in the markup alone cannot
+   establish that it fits the [rotated face](#compare-the-button-faces-after-rotation).
+
 ## Field identity and page ownership
 
 Use the [shared field example](../../../README.md#share-a-form-field-across-pages)

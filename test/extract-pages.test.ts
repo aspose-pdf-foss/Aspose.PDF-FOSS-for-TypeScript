@@ -279,8 +279,9 @@ describe('Document.ExtractPages — importPages reuse benefits', () => {
       if (!isRef(f1)) throw new Error('F1 not a ref');
       return f1.num;
     };
-    expect(f1Num(0)).toBe(f1Num(1)); // same object: copied once, not per page
-    // Single-instance in the serialized output: exactly one /Type /Font object.
+    // Both pages must select the same font. A second serialized copy
+    // could still go unused, so count the objects after reopening (ry4).
+    expect(f1Num(0)).toBe(f1Num(1));
     const reopened = Document.Open(out.Save());
     expect(countTypedObjects(reopened, 'Font')).toBe(1);
   });
@@ -295,6 +296,7 @@ describe('Document.ExtractPages — importPages reuse benefits', () => {
   });
 
   it('flattens Rotate inherited from the source /Pages root onto extracted pages', () => {
+    // Check both sides of Save, as for the inherited MediaBox above.
     const src = Document.Open(buildClassicPdf(1, { rotate: 90 }));
     const out = src.ExtractPages([1]);
     expect(out.Pages[0].Rotate).toBe(90);

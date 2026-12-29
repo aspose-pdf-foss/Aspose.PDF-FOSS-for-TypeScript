@@ -35,19 +35,22 @@ byte-for-byte output is unchanged for every current document.
    committed under `test/fixtures/unicode/` (~2 MB, dev-only, never shipped);
    a vitest driver runs every row. The 40 MB class-based `BidiTest.txt` is not used.
 3. **Raw UCD sources are downloaded on demand by `gen:ucd` into a gitignored
-   `unicode/` dir** — only the generated `src/unicode-data.ts` and the test
-   fixture are committed. Building and testing never need the network; only
-   regeneration does.
+   `unicode/` dir** — the generated `src/unicode-data.ts` and the conformance
+   fixtures are committed. Builds and tests read them offline.
 4. **Generator is plain-node `.mjs`** — matches the existing
    `scripts/gen-std14-fonts.mjs`; no TypeScript-runner dev dependency added.
-   (This deviates from the parent spec's literal `gen-ucd.ts` wording.)
+   The [parent design](2026-07-08-complex-text-shaping-design.md#unicode-data-unicode-datats--genucd)
+   records the same choice (`qg9`).
 
 **Unicode version:** pinned to **16.0.0** via a constant at the top of
-`gen-ucd.mjs`; bump-and-regenerate to update.
+`gen-ucd.mjs`. Use a fresh cache when changing the version (`obgc`).
 
 ## Module 1 — `scripts/gen-ucd.mjs` (dev-only)
 
-`npm run gen:ucd`:
+The steps below describe the Phase 2 inputs. The [current regeneration
+procedure](../notes/2026-12-17-codecs-standards-and-loaders.md#regenerate-unicode-data)
+also covers line breaking, East Asian width, case folding and the second
+fixture, `LineBreakTest.txt`.
 
 1. Downloads the pinned-version UCD files via `node:https` into gitignored
    `unicode/`:
@@ -61,7 +64,7 @@ byte-for-byte output is unchanged for every current document.
    - `ucd/BidiCharacterTest.txt` → conformance fixture
    Base URL: `https://www.unicode.org/Public/<version>/ucd/…`.
 2. Parses each file into sorted, coalesced ranges (see Module 2 encoding).
-3. Emits `src/unicode-data.ts` (generated header noting version + source files).
+3. Emits `src/unicode-data.ts` with the generator name and Unicode version.
 4. Copies `BidiCharacterTest.txt` into the committed
    `test/fixtures/unicode/BidiCharacterTest.txt` so a clean checkout tests offline.
 
@@ -183,9 +186,7 @@ order = 0..n-1), never throws — consistent with the library convention.
 - `test/bidi-conformance.test.ts`, `test/bidi.test.ts`
 - `npm run typecheck` and `npm test` green
 
-## Follow-ups (filed separately, not in this issue)
+## Related work
 
-- Parent spec drift: `gen-ucd.ts` → `.mjs`, and sources downloaded rather than
-  vendored — reconcile the parent design doc.
 - [`5pz` assessed normalization](2026-07-10-unicode-normalization-assessment.md) after Phase 3. The built-in shaper leaves normalization to the caller.
-- UAX #14 line-breaking (current plan breaks only at spaces).
+- [UAX #14 line breaking](../notes/2026-12-17-codecs-standards-and-loaders.md#unicode-line-breaking) uses the same generator and a separate conformance test.

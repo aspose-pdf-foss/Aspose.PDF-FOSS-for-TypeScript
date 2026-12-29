@@ -125,6 +125,38 @@ On 26 December 2026 the saved line contained `<0005000700060004> Tj`.
 The closing parenthesis was on the left. Mirroring the two glyphs
 would give `<0004000700060005> Tj` while retaining the source characters.
 
+### Regenerate Unicode data
+
+The [shaping design](../specs/2026-07-08-complex-text-shaping-design.md#unicode-data-unicode-datats--genucd)
+lists the 12 inputs for [`gen-ucd.mjs`](../../../scripts/gen-ucd.mjs).
+The Phase 2 choice (`qg9`) keeps raw downloads in the ignored `unicode/`
+directory. A clean checkout can build and run the tests offline with
+development dependencies installed.
+
+1. For a version change, start in a checkout with no `unicode/` cache.
+   Set `UNICODE_VERSION` in the generator. It downloads missing files
+   by basename, including `auxiliary/LineBreakTest.txt` as `unicode/LineBreakTest.txt`.
+2. Run `npm run gen:ucd`. Compare the version in the first line of all
+   three outputs below with the pin. Review the table and fixture diffs.
+3. Run the tests below. When upgrading, also check the physical line
+   where the [line-break samples](#unicode-line-breaking) begin.
+
+| Committed output | Check at Unicode 16.0.0 |
+|---|---|
+| [`src/unicode-data.ts`](../../../src/unicode-data.ts) | Generated header names the script and version |
+| [`BidiCharacterTest.txt`](../../../test/fixtures/unicode/BidiCharacterTest.txt) | 91,707 data rows, all exercised by the [bidi driver](../../../test/bidi-conformance.test.ts) |
+| [`LineBreakTest.txt`](../../../test/fixtures/unicode/LineBreakTest.txt) | 16,672 data rows, with separate bounds for systematic and sample cases |
+
+```sh
+npm test -- test/unicode-data.test.ts test/bidi-conformance.test.ts test/linebreak-conformance.test.ts
+git diff -- src/unicode-data.ts test/fixtures/unicode
+```
+
+In a temporary directory with a populated 16.0.0 cache, all three outputs
+matched byte for byte. Changing only the pin to 17.0.0 rewrote the module
+header while both fixtures still identified themselves as 16.0.0 (`obgc`).
+An unchanged fixture diff after a version bump warrants checking the cache.
+
 ### Unicode line breaking
 
 For `aq4`, check the [break opportunities](../../../src/linebreak.ts),
@@ -336,6 +368,51 @@ read 20 as the lookup count and can throw `RangeError` in `readSeqLookups`
 type 7 use `singleAdjustLookup('__nested', 5, 10, 20)` under `kern` and
 check the second glyph's x offset and advance. Keep the chaining tests
 separate. GSUB type 6 and GPOS type 8 use a different header.
+
+## Check one encoded stream
+
+For `ox6`, run the [single-stream example](../../../README.md#encode-one-stream)
+and [encoder tests](../../../test/filter-encode.test.ts). The package
+exports `encodeFilter` and `encodeStream`. For a test inside this repository,
+import `decodeStream` from [filters.ts](../../../src/filters.ts).
+
+1. Use `Uint8Array.of(0, 0, 0, 0, 255)`. Expect `00000000FF>` in
+   ASCIIHex and `zrr~>` in ASCII85. Repeat with just one zero byte.
+   The ASCII85 result is `!!~>` because the short group cannot use `z`.
+2. Compare `encodeFilter(filter, input)` with `encodeStream(input, filter).raw`.
+   Check `/Length` against the encoded byte count. Try `A85` and
+   `ASCII85Decode`. The payloads match and the dictionary preserves
+   the spelling supplied. The [full-save option](#full-save-stream-filters)
+   accepts full target names only.
+3. Use a ramp from 0 through 253 for LZW with the default `EarlyChange`.
+   After the first data code the decoder makes 253 additions, reaching
+   a next free index of 511. The last literal takes nine bits and the
+   end code takes ten.
+   Pass `{ consumed: 0, ended: false }` as the fourth argument to
+   [`lzwDecode`](../../../src/lzw.ts) and check `ended` as well as the
+   output bytes. With `EarlyChange` 0, extend the ramp through 254.
+
+### Check copied decode parameters
+
+Encode `Uint8Array.of(10, 20, 30, 40)` with a third argument of
+`new Map([['DecodeParms', new Map([['Predictor', 2], ['Columns', 4]])]])`.
+The helper carries this dictionary forward without differencing
+the samples. When [the predictor](../../../src/predictor.ts) runs on
+decode, the second byte becomes 10 + 20, and so on (`pnwo`).
+
+| Encoding | Decoded with copied parameters | Decoded with a clean dictionary |
+|---|---|---|
+| Flate, LZW or Brotli | 10, 30, 60, 100 | 10, 20, 30, 40 |
+| ASCII85, ASCIIHex or RunLength | 10, 20, 30, 40 | 10, 20, 30, 40 |
+
+Repeat with `DP`. Check the original map too. The top-level copy keeps
+`Filter` and `Length` changes local to the new stream. The document
+writer has a [separate parameter policy](#compare-direct-and-indirect-stream-entries)
+for wrapping and replacing chains.
+
+```sh
+npm test -- test/filter-encode.test.ts test/brotli-filter.test.ts test/predictor-filters.test.ts
+```
 
 ## Full-save stream filters
 

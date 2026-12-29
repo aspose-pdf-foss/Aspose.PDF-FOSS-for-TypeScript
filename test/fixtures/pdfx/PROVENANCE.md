@@ -448,6 +448,11 @@ node --import tsx scripts/gen-pdfx4-probes.ts "$env:TEMP\q7v"
 
 All six passed `qpdf --check` for syntax.
 
+To isolate the effect of document properties, [repeat the library checks
+after clearing Info or XMP](../../../docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy)
+on fresh copies. These edits change the file hashes. Use the original
+probes for the callas comparison below.
+
 ## callas preflight
 
 On 2026-12-22, **callas pdfToolbox CLI 17.1.692 (x64)** reported zero

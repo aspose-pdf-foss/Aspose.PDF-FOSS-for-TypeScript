@@ -3,6 +3,8 @@
 Issue `y18` covers text drawn with an `EmbeddedFont` from `AddFont` or
 `AddFontFile`. Start with [the README label](../../../README.md#check-an-opentype-cff-subset).
 For a PDF that already contains font programs, see [Optimize](../../../README.md#optimize-fonts-images-and-structure).
+For Nimbus Sans WOFF2 input, [compare the twelve source tables](2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+before measuring the smaller program in the PDF.
 
 ## Simple fonts in existing PDFs
 

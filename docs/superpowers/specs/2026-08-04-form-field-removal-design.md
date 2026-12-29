@@ -7,6 +7,8 @@
 > separately after field removal (`h7g5`).
 > With a [tagged hybrid widget](../notes/2026-12-19-form-removal-and-flattening.md#compare-a-tagged-hybrid-widget),
 > check the dataset even after the last AcroForm field is gone.
+> [Compare direct removal with redaction](../notes/2026-12-16-redaction-coverage.md#compare-a-mark-over-a-shared-field).
+> Both detach sibling widgets. A held Form can still list the field after redaction (`vh22`).
 
 > **Current behaviour (upwl.1, upwl.2).** Detach one widget while others remain, or split the selected widgets into sibling fields. RemoveField still removes the entire terminal.
 > [README](../../../README.md#split-shared-widgets-into-independent-fields) · [Verification](../notes/2026-12-18-form-template-editing.md#field-identity-and-page-ownership)

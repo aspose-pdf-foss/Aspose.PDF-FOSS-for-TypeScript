@@ -3,6 +3,9 @@
 **Issue:** aspose-pdf-foss-for-ts-6al (P3, feature)
 **Date:** 2026-07-14
 
+> `spv` covers [an OTTO face with no transformed tables](../notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction).
+> Compare the decoded tables before measuring a PDF subset.
+
 ## Goal
 
 Let `Document.AddFont` / `AddFontFile` accept `.woff` and `.woff2` font
@@ -114,9 +117,11 @@ Null transform (glyf/loca transform version 3): both tables pass through the
 brotli stream verbatim.
 
 **d. hmtx transform (version 1).**
-Reconstruct left-side bearings from the glyph bounding boxes per the spec's
-optional hmtx transform. Small, self-contained. Any other non-null hmtx version
-→ `UnsupportedFeatureError`.
+Read `numHMetrics` unsigned advances. Bits 0 and 1 mark the leading
+and trailing bearing arrays as omitted, respectively. Reconstruct each
+omitted array from glyph minima. Read [stored bearings](../notes/2026-12-18-font-sourcing.md#check-stored-bearings)
+as signed values. The [Mono Italic fixture](../notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+omits both arrays. Other nonzero transform versions raise `UnsupportedFeatureError`.
 
 **e. Reassembly.** Shared sfnt writer, `flavor` as version.
 

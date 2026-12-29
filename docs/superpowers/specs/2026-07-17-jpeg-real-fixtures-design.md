@@ -2,6 +2,8 @@
 
 > `fdcy.4–5` cover centred chroma sampling and standalone SOF3 at 2–16 bits.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).
+> The [copied stream comparison](../../../test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams)
+> distinguishes equal rendered samples from identical encoded streams.
 
 **Issue:** aspose-pdf-foss-for-ts-w6m · Real-world JPEG regression fixtures from a trusted encoder
 **Date:** 2026-07-17

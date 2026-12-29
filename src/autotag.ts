@@ -33,6 +33,8 @@ export interface AutoTagOptions {
   alt?: (image: ImageEvent) => string | undefined;
   /** Detect and tag tables via GetTables. Default true. A rectangle
    *  alone leaves its text available for ordinary reading-order analysis.
+   *  Review the inferred column headers. A multirow grid normally gets a
+   *  header row even when all rows contain data.
    *  Set false to disable both ruled and borderless table detection. */
   tables?: boolean;
   /** Share one Table across likely continuations on adjacent upright pages.

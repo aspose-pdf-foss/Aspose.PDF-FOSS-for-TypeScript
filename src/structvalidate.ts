@@ -187,6 +187,8 @@ const headingNestingRule: Rule = (ctx) => {
  *  unmarked paths because this walk checks content across layers.
  *  It identifies the page once. Inspect individual marked sequences to
  *  distinguish a missed fill from an unmarked caption or table cell.
+ *  A pending annotation appearance is separate from page content.
+ *  Flattening can expose its unmarked paths to this walk.
  *
  *  **Invariant (`q7hc.2`):** "tagged" means the MCID RESOLVES to an element
  *  through the /ParentTree, not merely that the content carries one. A `BDC`

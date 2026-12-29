@@ -4,6 +4,8 @@
 > and [current reconstruction checks](../notes/2026-12-18-font-sourcing.md#liberation-sans-reconstruction).
 > `8me` added bounds for compact glyph packing. Compare [saved subsets](../notes/2026-12-18-font-sourcing.md#compare-the-saved-liberation-sans-subsets)
 > to see which records reach the PDF.
+> The separate CFF case shipped in `spv`. [Check Nimbus Sans](../notes/2026-12-18-font-sourcing.md#nimbus-sans-reconstruction)
+> with the sibling OTF and `CffFont.glyphPath`.
 > The 1,484 instruction comparisons below cover simple glyphs.
 > [Composite programs](../notes/2026-12-18-font-sourcing.md#compare-composite-instructions)
 > add 849 payloads. The [second encoder fixture](../../../test/woff2-hmtx-real.test.ts)
@@ -275,8 +277,8 @@ therefore the ground truth. No reference sfnt is committed alongside.
 
 ### Why this face
 
-It is the only vendored font that exercises the hard parts of the WOFF2 `glyf`
-transform: 2620 glyphs, **1076 composites** (`compositeStream`), **1484 simple glyphs with
+This Liberation Sans face exercises the WOFF2 `glyf` transform
+with 2620 glyphs, **1076 composites** (`compositeStream`), **1484 simple glyphs with
 hinting instructions** (`instructionStream`), and **long `loca`**
 (`indexToLocFormat=1`). `StandardSymbolsPS.ttf` and `D050000L.ttf` have zero
 composites and zero instructions, so they would leave those streams untested.
@@ -499,7 +501,11 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - Consumes: `src()`, `back()`, `tableBytes` from Task 1.
 - Produces: nothing later tasks depend on.
 
-`hmtx` has its own WOFF2 transform (leading-`lsb` elimination), so it is asserted through the parsed model even when Task 2 already covers its bytes — the two would diverge if the table were preserved but misparsed. `head` and `loca` are rebuilt, so they get masked/structural treatment.
+The Liberation Sans fixture stores `hmtx` unchanged. Check both the
+bytes and the parsed advances to catch a reader error. For the optional
+transform, use [Liberation Mono Italic](../notes/2026-12-18-font-sourcing.md#liberation-mono-italic-horizontal-metrics)
+to exercise both omitted bearing arrays. Inspect rebuilt `head` and
+`loca` separately.
 
 - [ ] **Step 1: Write the tests**
 
@@ -558,12 +564,10 @@ If the `head` masked comparison fails, print the differing offsets and identify 
 
 - [ ] **Step 3: Mutation check**
 
-```bash
-# In src/woff.ts hmtx reconstruction, add 1 to every reconstructed advance.
-npx vitest run test/woff2-real.test.ts    # expect the advance-width case to FAIL
-git checkout -- src/woff.ts
-npx vitest run test/woff2-real.test.ts    # expect PASS
-```
+Adding one to each reconstructed advance originally passed the
+Liberation Sans suite. The [Mono Italic regression](../../../test/woff2-hmtx-real.test.ts)
+now detects that mutation. Run `npm test -- test/woff2-real.test.ts test/woff2-hmtx-real.test.ts`
+to cover both paths.
 
 - [ ] **Step 4: Commit**
 
@@ -682,11 +686,12 @@ Mirror the closing section of `test/fixtures/jpeg/PROVENANCE.md`, stating what t
 
 | Dimension | Covered by |
 |---|---|
-| brotli-compressed table directory from a real encoder | the fixture as a whole |
+| WOFF2 directory and Brotli-compressed table data | the fixture as a whole |
 | `glyf` transform, `compositeStream` | 1076 composite glyphs |
 | `glyf` transform, `instructionStream` | 1484 simple glyphs with instructions |
 | long `loca` (`indexToLocFormat=1`) | the fixture's rebuilt `loca` |
-| `hmtx` transform against real advances | all 2620 glyphs |
+| Untransformed `hmtx` | all 2,620 Liberation Sans glyphs |
+| Transformed `hmtx` (`p6p`) | 2,423 advances and 2,425 bearings in Liberation Mono Italic |
 ```
 
 Then state the outcome plainly — either the defect it exposed (as `testimgari.jpg` did) or, if none, that it is a guard and that the mutation checks in the task list proved it load-bearing rather than merely green.

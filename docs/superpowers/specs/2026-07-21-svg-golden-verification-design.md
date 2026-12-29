@@ -2,6 +2,10 @@
 
 > `0k7` added Chrome reference images cross-checked with resvg.
 > See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+> `sel` added [four probes for nested clips](../../../test/fixtures/svg/PROVENANCE.md#check-the-nested-clip).
+> The lower-right probe checks chaining. The upper-left one catches `cul`.
+> `otk` added the [stroke and isolated blend references](../notes/2026-12-18-page-rendering.md#check-the-stroke-and-blend-references-after-saving).
+> The mirrored blend case added in `7wg` detects accidental isolation.
 
 Issue: `aspose-pdf-foss-for-ts-0k7`. Follows `a6i` (render transparency) and its
 spec, `2026-07-21-render-transparency-design.md`.

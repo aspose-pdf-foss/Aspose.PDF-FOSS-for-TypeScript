@@ -902,8 +902,8 @@ export function infoSide(info: PdfDict | undefined, resolve: (o: PdfObject | und
 
 const simpleText = (v: RdfValue): string | undefined => (v.kind === 'simple' ? v.value : undefined);
 
-/** An Alt's `x-default` item, else its first — `readXmp`'s own reading, so
- *  the sync and `GetXmp` agree about what the title is. */
+/** Prefer x-default for sync, then the first listed item. GetXmp reads
+ *  the first item even when an imported Alt lists x-default later. */
 function altText(v: RdfValue): string | undefined {
   if (v.kind === 'simple') return v.value;
   if (v.kind !== 'array' || v.items.length === 0) return undefined;
@@ -1320,10 +1320,10 @@ Add to the Source list, directly after the `**xmprdf.ts**` entry:
   nothing that marks the document modified — pinned through the SIGN path in
   `test/metadata-sync.test.ts`, since a save alone cannot see a spurious
   modified flag (`pagemode.ts`'s trap). `'infoToXmp'` never creates /Info.
-  **Note:** the title and description are read as the `x-default` item, else
-  the first — `readXmp`'s reading, so the sync and `GetXmp` (and hence the
-  PDF/A consistency rule) agree about what the title is — and written to
-  `x-default` alone, so translations survive.
+  **Language alternatives.** Sync reads `x-default` first and falls back
+  to the first item in a parsed Alt. `GetXmp` reads the first listed
+  item. The two can differ on imported packets. A structured title
+  or description update puts `x-default` first and keeps translations.
   **Note:** it depends on `xmp.ts` exporting `NS` and `splitAuthors`; one
   namespace table and one author split, not two.
 - **xmpvalue.ts** — `XmpValue`, a read-only typed view over one `RdfValue`

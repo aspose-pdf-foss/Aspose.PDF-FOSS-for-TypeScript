@@ -102,6 +102,10 @@ can re-export matching XML after changing a view. Inspect the PDF too.
 
 ## Reproduce the README examples
 
+Before exporting Java XML, [resolve a numeric target and a named attachment](2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
+after editing `/Annots`. Both bookmarks export as headings when loss
+is accepted, even when they now open different PDFs.
+
 For Java export, [compare a named action and an embedded target](2026-12-19-interactive-actions-and-stamps.md#follow-actions-through-a-redaction).
 With `allowLoss` the exporter writes two headings. Import can succeed
 without further losses even though neither action survived the conversion.

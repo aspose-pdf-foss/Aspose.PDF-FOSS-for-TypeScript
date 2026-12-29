@@ -4,6 +4,8 @@
 > [Check partially redacted images](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-a-redacted-image-stamp-with-a-rubber-stamp)
 > separately. Rewriting the draw can lose the placement ID while
 > retaining visible artwork (`2hp6`).
+> [Remove an identified placement on a signed page](../notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends)
+> and check the same-named annotation and its link independently.
 
 The original design below describes TypeScript placement streams.
 The [mixed inventory](2026-12-21-content-stamp-inventory-design.md)

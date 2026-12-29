@@ -147,6 +147,20 @@ representation of every leaf, yet regenerating left all sixteen prior files
 byte-identical, which is what shows the change altered how the clip is expressed,
 not what any of them renders.
 
+### Check the nested clip
+
+The [four probes](../../helpers/svg-golden-fixtures.ts) distinguish
+both single-band mistakes. At (85, 70) in the PNG, the bottom band
+admits the paint and the left band excludes it. This point turns red
+when the inner definition loses its reference to the outer one.
+At (30, 15), only the left band admits the paint. This point catches
+a vertical reflection. Use (30, 70) for the red intersection and
+(85, 15) for the exterior.
+
+The [rotated copy check](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#check-nested-clips-after-page-extraction)
+also exercises the isolated and non-isolated Multiply pair. Only the
+unrotated originals have reference PNGs here.
+
 ## Divergences
 
 The first generator run found the tiling and stroke-clip problems. A later
@@ -203,11 +217,13 @@ geometry in device space:
 <clipPath id="sclip0"><path d="M0 60L100 60L100 40L0 40Z"/></clipPath>
 ```
 
-`stroke-pattern.png` is now committed (`aspose-pdf-foss-for-ts-otk`): both
-engines paint the band blue, agreeing with `ToImage` at cross-engine `maxDelta`
-0. Restoring the stroked-line `clipPath` puts the fixture back in this section —
-see Mutation checks. `test/svgrender.test.ts` keeps its hermetic parse of the
-emitted `clipPath` as the fast in-tree guard.
+`otk` committed [the blue band](stroke-pattern.png) and the
+[isolated Multiply example](#group-isolation-at-full-opacity) in `1af783b2`.
+Chrome and resvg agreed at `maxDelta` 0 on both. Restoring the
+stroked-line `clipPath` made both engines paint an empty band and
+the generator skip the case. [The markup test](../../svgrender.test.ts)
+checks the outline directly. The [saved-page comparison](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#check-the-stroke-and-blend-references-after-saving)
+checks `ToImage()` against the committed images after re-encoding.
 
 The accepted fixture covers a stroke with a nonempty outline. For the
 [dash-gap control](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#patterned-stroke-clips)

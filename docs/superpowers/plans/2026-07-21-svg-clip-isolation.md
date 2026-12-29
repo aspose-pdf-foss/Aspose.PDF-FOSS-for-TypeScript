@@ -446,7 +446,8 @@ git commit -m "fix(svg): emit clips as leaf attributes, not wrapper groups (7wg)
 npx tsx scripts/gen-svg-goldens.ts
 ```
 
-Expected: `15 golden(s) written, 0 skipped.`
+This step originally produced 15 images. The [current inventory](../../../test/fixtures/svg/PROVENANCE.md#check-the-accepted-images)
+has 17, including the later nested clip. Check for zero skips.
 
 - [ ] **Step 2: Verify that nothing moved**
 
@@ -535,7 +536,10 @@ Run: `npx vitest run test/svgrender.test.ts`
 
 Expected: FAIL on `'chains nested clipPaths, and leaves carry the innermost id'`.
 
-Then run: `npx tsx scripts/gen-svg-goldens.ts` — expected: `tiling-pattern-offset-clip` skips, its outside-the-clip probes now painting the pattern. Revert.
+For a fresh browser check follow the [generator procedure](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output).
+The [nested clip](../../../test/fixtures/svg/PROVENANCE.md#check-the-nested-clip)
+added in `sel` catches this mutation at (85, 70). The earlier offset
+tile fixture alone left the missing chain undetected.
 
 - [ ] **Step 3: Mutation C — drop the leaf attribute**
 
@@ -570,7 +574,9 @@ Then run: `npx tsx scripts/gen-svg-goldens.ts` — expected: `tiling-pattern-off
 
 Run: `git diff --stat src/`
 
-Expected: **no output**. Then `npx tsx scripts/gen-svg-goldens.ts` once more and confirm `15 golden(s) written, 0 skipped.` with `git status --short test/fixtures/svg/` clean.
+Expect no remaining source changes from the experiment. Follow the
+[current generator procedure](../../../test/fixtures/svg/PROVENANCE.md#verify-current-output)
+again and confirm all 17 images were written with zero skips.
 
 - [ ] **Step 6: Record the results**
 
@@ -578,7 +584,7 @@ Add these rows to the mutation table in `test/fixtures/svg/PROVENANCE.md`, and c
 
 ```markdown
 | `pushClip` emits a `<g clip-path>` wrapper again (the original bug) | **caught** — `non-isolated-blend-group` skipped, both engines painting the isolated result |
-| `pushClip` stops chaining onto the enclosing clip | **caught** — `tiling-pattern-offset-clip` skipped, outside-the-clip probes painting the pattern |
+| `pushClip` stops chaining onto the enclosing clip | `nested-clip` paints red inside the bottom band outside the left band. The generator rejects it. |
 | `clipAttrs` returns nothing, so leaves are unclipped | **caught** — `tiling-pattern-offset-clip` skipped; clipping gone entirely |
 | `beginOffscreen` lets a capture inherit the active clip | **caught** — `tiling-pattern-offset-clip` skipped, in-cell probes white: each cell clipped to a region it lies outside |
 ```

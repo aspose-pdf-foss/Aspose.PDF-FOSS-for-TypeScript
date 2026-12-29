@@ -5,12 +5,9 @@
 
 ## Context
 
-The library decodes five byte-filters on `Open` — `FlateDecode`, `LZWDecode`,
-`ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode` (decoders in
-`src/ascii.ts` and `src/lzw.ts`, dispatched by `decodeOne` in `src/filters.ts`).
-On output only `FlateDecode` (via `node:zlib` `deflateSync`) and raw exist; there
-are no ASCII/LZW/RunLength *encoders* (README Limitations, "Stream decoding
-covers the byte filters; encoding on `Save()` does not").
+Before `ox6` the reader supported five byte filters and the writer
+produced raw or Flate data. The [single-stream helpers](../../../README.md#encode-one-stream)
+now encode all five plus [Brotli](2026-11-12-brotli-stream-filter-design.md).
 
 `serializeStream` (`src/serialize.ts`) writes each stream's `raw` verbatim and
 recomputes `/Length`, honoring whatever `/Filter` the stream dict already
@@ -51,9 +48,9 @@ PackBits, the inverse of `runLengthDecode`:
   then the `n` bytes.
 - Terminate with the EOD byte `128`.
 
-Greedy: prefer encoding a run of ≥ 2 as a run; accumulate literals otherwise,
-flushing at 128 or when a run starts. (Runs of length 2 are encoded as runs; a
-2-byte run costs the same either way, and this keeps the flush logic simple.)
+The encoder starts a run at two identical bytes. Otherwise it collects
+literals until it reaches 128 bytes or the next run. An isolated pair
+uses two bytes as a run and three as a literal packet.
 
 ### `lzwEncode(input: Uint8Array, earlyChange = 1): Uint8Array` (`src/lzw.ts`)
 Variable-width (9..12-bit) LZW, inverse of `lzwDecode`:
@@ -62,33 +59,36 @@ Variable-width (9..12-bit) LZW, inverse of `lzwDecode`:
 - Standard LZW: grow the current match while `table` contains it; on a miss emit
   the current match's code, add `match + nextByte` at `next++`, and restart the
   match at `nextByte`.
-- Bump the code width when `next` reaches `(1 << width) − earlyChange`
-  (mirroring the decoder), capped at 12.
+- The decoder skips insertion for the first literal after CLEAR. During
+  the run, widen when `next - 1 === (1 << width) - earlyChange`, up to 12 bits.
 - When the table is full (`next` would exceed 4095 given the width cap), emit
   `CLEAR` and reset table/width/next.
-- At end, emit the final pending match code, then `EOD` (257). Codes are packed
-  MSB-first, matching the decoder's bit reader.
+- Emit the final pending match. For EOD (257) check `next` itself
+  against the threshold, since the decoder has caught up. Pack codes
+  MSB-first. [Check both EarlyChange settings](../notes/2026-12-17-codecs-standards-and-loaders.md#check-one-encoded-stream)
+  by reading through EOD.
 
-`earlyChange = 1` is the PDF default and the value the decoder uses; the
-parameter exists for symmetry.
+`earlyChange = 1` is the PDF default. The direct LZW helpers also
+support 0 when both sides use it.
 
 ## Dispatch + stream helper (`src/filters.ts`)
 
-- `encodeFilter(name: string, input: Uint8Array): Uint8Array` — mirror of
-  `decodeOne`, switching on the canonical filter name (`FlateDecode` via
-  `deflateSync`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`,
-  `RunLengthDecode`); throws `UnsupportedFeatureError` for anything else
-  (including terminal image codecs and predictors — predictors are not applied
-  on encode in this scope).
+- `encodeFilter(filter: string, input: Uint8Array): Uint8Array` accepts
+  `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`,
+  `RunLengthDecode` and `BrotliDecode`. The first five also accept
+  `Fl`, `LZW`, `A85`, `AHx` and `RL` respectively. It applies no predictor.
 - `encodeStream(bytes: Uint8Array, filter: string, extraDict?: PdfDict): PdfStream`
-  — build a `PdfStream` whose `dict` sets `/Filter` (and merges any `extraDict`),
-  with `raw` = `encodeFilter(filter, bytes)`. Guarantees
-  `decodeStream(encodeStream(x, f)) === x`.
+  copies the supplied map, preserves the filter spelling and sets
+  `/Length` to the length of `encodeFilter(filter, bytes)`. The result
+  round-trips plain bytes with default parameters. [Copied predictor
+  settings](../notes/2026-12-17-codecs-standards-and-loaders.md#check-copied-decode-parameters)
+  can change the decoded result (`pnwo`).
 
 ## Public surface (`src/index.ts`)
 
 Export `ascii85Encode`, `asciiHexEncode`, `runLengthEncode`, `lzwEncode`, and
-`encodeStream`. The full-save pass uses the same encoder dispatch.
+`encodeFilter` and `encodeStream`. The full-save pass uses the same
+encoder dispatch. `decodeStream` is internal to the package.
 
 ## Errors
 

@@ -5,11 +5,8 @@ import { CffFont } from '../src/cff.js';
 import { Document } from '../src/document.js';
 import { buildStampTarget } from './helpers/build-stamp-target.js';
 
-// The third real-world WOFF2, and the first CFF-flavoured one. A CFF font has no
-// glyf/loca, so the transform machinery is bypassed entirely: every table is
-// brotli-compressed and passed through, and the OTTO flavour must survive the
-// round-trip. This is also the repo's first real CFF font of any kind -- every
-// other CFF test runs on bytes test/helpers/build-cff.ts produced.
+// The Nimbus Sans WOFF2 has no transformed tables. Compare the tables in
+// the decoded OTTO face with the sibling OTF before PDF subsetting.
 // See test/fixtures/fonts/PROVENANCE.md.
 const ORIGINAL = new Uint8Array(readFileSync('test/fixtures/fonts/NimbusSans-Regular.otf'));
 const FIXTURE = new Uint8Array(readFileSync('test/fixtures/fonts/NimbusSans-Regular.woff2'));
@@ -60,10 +57,8 @@ describe('WOFF2 CFF fixture — reconstruction', () => {
     expect([...back().tables.keys()].sort()).toEqual([...src().tables.keys()].sort());
   });
 
-  // Nothing is transformed, so every table comes back byte for byte -- including
-  // CFF itself, which no other assertion in the tree checks against third-party
-  // bytes. head is the sole exception, for the same two reasons as the
-  // LiberationSans fixture; it is asserted exactly below rather than skipped.
+  // Compare all 11 unchanged tables, including CFF and hmtx. The checks
+  // below isolate the encoder's changes to head.flags and checkSumAdjustment.
   it('reproduces every table but head byte for byte', () => {
     const a = back(), b = src();
     const differing: string[] = [];

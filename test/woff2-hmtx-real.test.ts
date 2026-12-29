@@ -49,9 +49,8 @@ describe('WOFF2 hmtx transform — fixture shape', () => {
     expect(transformed.sort()).toEqual(['glyf:0', 'hmtx:1', 'loca:0']);
   });
 
-  // Both optional arrays must actually be exercised: the proportional lsbs, and
-  // the trailing ones for glyphs past numHMetrics. This face is the only vendored
-  // one with numGlyphs > numHMetrics.
+  // Both Mono Italic and Mono Bold Italic have two trailing bearings.
+  // The committed WOFF2 uses Mono Italic and omits both bearing arrays.
   it('has both proportional and trailing metrics to reconstruct', () => {
     const f = src();
     const numHMetrics = view(tableBytes(f, 'hhea')).getUint16(34);
@@ -81,6 +80,8 @@ describe('WOFF2 hmtx transform — reconstruction', () => {
   });
 
   it('reproduces the trailing left side bearings', () => {
+    // Neither trailing glyph has a mapping in the selected cmap, so the
+    // label used for the PDF round trip cannot exercise these records.
     const av = view(tableBytes(back(), 'hmtx')), bv = view(tableBytes(src(), 'hmtx'));
     const numHMetrics = view(tableBytes(src(), 'hhea')).getUint16(34);
     const base = numHMetrics * 4;

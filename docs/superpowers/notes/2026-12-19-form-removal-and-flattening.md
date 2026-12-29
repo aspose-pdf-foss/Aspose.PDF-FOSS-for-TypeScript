@@ -35,6 +35,8 @@ reproduced on 2026-12-25.
   merged widget through its annotation. As a control, use
   [`RemoveField`](../../../README.md#remove-a-field) and check that
   both form handles refresh.
+  [Applying a mark over a shared widget](2026-12-16-redaction-coverage.md#compare-a-mark-over-a-shared-field)
+  also leaves a held form listing a deleted field (`vh22`).
 
 ## Text markup and popup windows
 
@@ -74,6 +76,37 @@ Calling `Flatten()` on the popup alone returns `false` in all three cases.
 ```sh
 npm test -- test/annotation.test.ts test/annot-noap-shapes.test.ts test/flatten-annotations.test.ts test/flatten-struct.test.ts test/flatten-per-object.test.ts
 ```
+
+### Flatten one copy of a review
+
+For `vpm` and `vdp`, run [`copyReviewPage`](../../../README.md#check-a-repeated-review-page)
+on the unflattened two-line highlight above. It returns both lines
+from `GetMarkedText()`. The reopened first page has no annotations,
+and the second has Highlight and Popup. Both still extract the same
+two lines of page text.
+
+To check all four markup types, use the [rotated shared-font case](2026-12-19-whole-document-merge.md#check-inherited-geometry-and-shared-fonts).
+Before saving the source, mark the `B` on page 2 with
+`quads: [20, 120, 40, 120, 20, 98, 40, 98]`, `contents: 'B here'`
+and `popup: { open: true }`. Set the mark's `Name` to `'amount'`.
+Use a fresh input for each of `AddHighlight`, `AddUnderline`,
+`AddStrikeOut` and `AddSquiggly`.
+
+1. Extract `[2, 1, 2]`, save and reopen. Each B page has its own mark
+   and popup. The popup's resolved parent dictionary is the mark on
+   that page. `GetMarkedText()` returns `B`. Record both page rasters.
+2. Flatten annotations on output page 1. The count is one. The popup
+   contributes no paint. Save and reopen again. The first page has
+   neither entry, and the third keeps both. The source still has both.
+3. Compare `ToPixels().data` for each B page with its own earlier
+   raster. Both matched byte for byte with classic and compressed
+   saves for each markup type. Check membership too, since the pixels
+   alone cannot show whether a comment remains interactive.
+
+The source and excerpt each had two Helvetica dictionaries in these
+cases. One belongs to the page resources and one to the generated
+appearance (`lbs4`). Use the unmarked input to test the single-font
+expectation in `ry4`.
 
 ### Check the popup parent
 

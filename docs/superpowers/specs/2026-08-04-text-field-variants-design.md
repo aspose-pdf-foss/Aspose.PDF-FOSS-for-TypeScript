@@ -128,3 +128,5 @@ effective flags from a fresh `doc.Form.Get` lookup or the text entry
 in `doc.ExportFieldInventory()`.
 See the [example](../../../README.md#set-text-editing-flags) and
 [round-trip checks](../notes/2026-12-18-form-template-editing.md#text-editing-flags).
+The [combined form check](../notes/2026-12-18-form-template-editing.md#verify-edits-on-one-saved-form)
+also verifies both bits after option edits, button rotation and re-encoding.

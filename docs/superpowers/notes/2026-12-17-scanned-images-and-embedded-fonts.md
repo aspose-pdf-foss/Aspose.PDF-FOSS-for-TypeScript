@@ -61,6 +61,9 @@ For `w6m`, [compare the page raster with the PPM](../../../test/fixtures/jpeg/PR
 after removing the alpha channel. Keep the two baselines distinct.
 The pixel after two coding units matches across all four files, while
 17,160 channel values differ between the baselines.
+For [copied JPEG streams](../../../test/fixtures/jpeg/PROVENANCE.md#compare-copied-jpeg-streams)
+check the encoded bytes and rendered orientation separately. Two
+occurrences can share a stream even when the pages have different rotations.
 
 For JPEG, compare decoder samples directly. `ImageInfo.Decode()` returns
 the JPEG stream. Centred interpolation before colour conversion raised

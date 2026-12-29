@@ -13,23 +13,10 @@
 > [The `p7se` comparison](../notes/2026-12-16-redaction-coverage.md#what-the-warning-can-establish)
 > isolates the fill and caption because they share one page warning.
 
-> **Correction, 2026-08-05 (added after execution; the body below is left as
-> written).** This plan states in three places — the Global Constraints bullet
-> "The marker box is invisible to `ValidatePdfUa`", a test comment in Task 2, and
-> the CLAUDE.md note it tells you to write — that `UntaggedContent` walks glyph
-> and image events only and cannot see path fills. **That is no longer true.**
-> `hdsx` gave `PathEvent` its `mcid`/`artifact` fields and subscribed a `path`
-> callback in `structvalidate.ts`, so an unartifacted marker box *does* fire the
-> rule. Verified by mutation: dropping the `BeginArtifact` in
-> `paintRedactionBoxes` turns `redact-tagging.test.ts` and
-> `untagged-vector.test.ts` red on their `UntaggedContent` assertions.
->
-> The instruction "Do not write a validator-based test for the box and assume it
-> proves anything" should therefore **not** be followed as written. The
-> content-stream assertion the plan calls for is still worth keeping, but for a
-> different reason: the validator reports only that *something* on the page is
-> unmarked, so it cannot distinguish a missed marker box from a missed overlay.
-> CLAUDE.md's redaction note carries the corrected wording (issue `p7se`).
+> **Current validation (`hdsx`, `p7se`).** The original implementation
+> predated the path callback. Both PDF/UA parts now check painted
+> paths. [Add an unrelated square](../notes/2026-12-16-redaction-coverage.md#locate-a-warning-after-application)
+> to reproduce a warning with a correctly marked replacement.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -48,7 +35,7 @@
 - **ESM + NodeNext, strict TypeScript.** Every import specifier carries the `.js` extension.
 - **Task tracking is `bd`.** Do NOT use TodoWrite, TaskCreate, or markdown TODO lists.
 - **Untagged documents must be unaffected.** `doc.GetStructTree() === null` takes the existing code path unchanged. No `BDC`, no `BMC`, no new objects.
-- **The marker box is invisible to `ValidatePdfUa`.** Its `UntaggedContent` rule walks glyph and image events only, not path fills, so the artifact wrapping must be asserted on the content stream. Do not write a validator-based test for the box and assume it proves anything.
+- **Check both the page and the marker.** `UntaggedContent` checks painted fills and strokes. Inspect the content stream to locate the artifact around this particular fill.
 - **Assert the full issue set, not just the absence of one rule.** A change that silenced unrelated rules would be a regression wearing a fix's clothes.
 - **Check typecheck's exit code directly** (`npm run typecheck; echo "EXIT=$?"`). Piping it through `tail` masks failures — that has already happened once in this repo.
 - **Both gates green before the issue closes:** `npm run typecheck` and `npm test`.
@@ -181,8 +168,8 @@ const content = (doc: Document) =>
 
 describe('redaction marker box tagging', () => {
   it('wraps the marker box as an artifact in a tagged document', () => {
-    // ValidatePdfUa cannot see this: its UntaggedContent rule walks glyph and
-    // image events, not path fills. Assert on the stream.
+    // The validator reports once per page. This isolated fixture
+    // lets the stream assertion identify the marker's artifact.
     const doc = taggedDoc();
     doc.Pages[0].Redact([REGION]);
     expect(content(doc)).toContain('/Artifact BMC');
@@ -223,9 +210,8 @@ Replace `paintRedactionBoxes`:
  *
  *  In a tagged document the fill is wrapped as an /Artifact: it is decoration,
  *  and a tagged page may carry no content that is neither tagged nor
- *  artifacted. Our own UntaggedContent rule walks glyphs and images rather than
- *  path fills, so it cannot see this either way — correctness here is asserted
- *  on the content stream, not through the validator. */
+ *  artifacted. UntaggedContent checks painted paths. Inspect the
+ *  stream to confirm which fill is inside the artifact. */
 export function paintRedactionBoxes(
   doc: Document, page: Page, rects: Rect[], color: [number, number, number] = [0, 0, 0],
 ): void {
@@ -492,9 +478,9 @@ Add to the redaction bullet, beside the invariants already there:
   it and a screen-reader user would never learn the region was redacted.
   `doc.GetStructTree() === null` is the whole switch; untagged output is
   byte-identical.
-  **Note:** the `UntaggedContent` rule walks glyph and image events, not path
-  fills, so it cannot see the marker box either way. The box's artifact wrapping
-  is asserted on the content stream.
+  **Validation.** `UntaggedContent` checks glyphs, images and painted
+  paths. A single warning can cover both marker and caption. Inspect
+  the artifact around the fill and the caption's paragraph separately.
 ```
 
 - [ ] **Step 3: Run the full suite and typecheck**
@@ -512,24 +498,10 @@ git add README.md CLAUDE.md
 git commit -m "docs(redact): document overlay tagging (nmjf)"
 ```
 
-- [ ] **Step 5: File the validator blind spot as its own issue**
-
-```bash
-bd create "UntaggedContent rule ignores path fills" \
-  -t bug -p 3 \
-  -d "structvalidate.ts's UntaggedContent rule walks glyph and image events only, so vector content drawn straight into a page — a PageGraphics fill or stroke — is never flagged, however untagged it is. Found while fixing nmjf: the redaction marker box was invisible to the rule, and only the overlay TEXT was reported. Teaching the rule to walk paths is the real fix, but it would light up every feature that draws one (watermarks, tables, barcodes, SVG import, PageGraphics authoring generally), so it needs its own pass over those producers to decide artifact-vs-tag for each. Deliberately out of scope for nmjf."
-```
-
-- [ ] **Step 6: Close the issue and push**
-
-```bash
-bd close aspose-pdf-foss-for-ts-nmjf
-git add .beads/          # .beads/ is tracked in this repo
-git commit -m "chore(bd): close nmjf, file the UntaggedContent path gap"
-git pull --rebase
-git push
-git status   # MUST show "up to date with origin"
-```
+**Completed follow-up.** `hdsx` added path validation. Run
+`npm test -- test/redact-tagging.test.ts test/untagged-vector.test.ts`
+to check the combined behaviour. See the [current workflow](../../../AGENTS.md)
+for quality gates and Beads synchronization.
 
 ---
 
@@ -548,8 +520,8 @@ git status   # MUST show "up to date with origin"
 | `/P` not `/Span`, attached under `/Document` | 3 |
 | `/RO` branch tagged `/P` | 3 |
 | Full-issue-set assertion, not just absence of one rule | 3 |
-| Box asserted on the stream, not via the validator | 2 |
-| Validator path blind spot filed separately | 4 |
+| Marker wrapping in the stream and validation on the page | 2 |
+| Path validation completed in `hdsx` | 4 |
 | README + CLAUDE.md | 4 |
 
 No gaps.

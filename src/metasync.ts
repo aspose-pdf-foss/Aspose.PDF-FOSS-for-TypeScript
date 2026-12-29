@@ -62,8 +62,8 @@ export function infoSide(info: PdfDict | undefined, resolve: (o: PdfObject | und
 
 const simpleText = (v: RdfValue): string | undefined => (v.kind === 'simple' ? v.value : undefined);
 
-/** An Alt's `x-default` item, else its first — `readXmp`'s own reading, so
- *  the sync and `GetXmp` agree about what the title is. */
+/** Prefer x-default for sync, then the first listed item. GetXmp reads
+ *  the first item even when an imported Alt lists x-default later. */
 function altText(v: RdfValue): string | undefined {
   if (v.kind === 'simple') return v.value;
   if (v.kind !== 'array' || v.items.length === 0) return undefined;

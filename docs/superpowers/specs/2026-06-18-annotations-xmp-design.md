@@ -98,8 +98,8 @@ handles. These are the members used by the original four families.
 
 | Handle | What to read or edit |
 |---|---|
-| `Annotation` | `Subtype` is read-only. `Dict` references the live dictionary. `Rect` returns four corners or `undefined` for a missing or malformed entry. Assign four numbers to replace it. |
-| Common properties | `Color` is an RGB triple. `Contents`, `Name` and `ModDate` map to `/Contents`, `/NM` and `/M`. `Opacity` reads the stored `/CA`. Assigning `undefined` clears the corresponding entry. |
+| `Annotation` | `Subtype` is read-only. `Dict` references the live dictionary. `Rect` reads the first four entries as two opposite corners, or returns `undefined` if any is missing or nonnumeric. Assign four numbers to replace it. |
+| Common properties | Assign RGB to `Color`. [Check the imported `/C` length](../notes/2026-12-19-interactive-actions-and-stamps.md#read-common-annotation-properties) before treating the first three values as RGB. `Contents`, `Name` and `ModDate` map to `/Contents`, `/NM` and `/M`. `Opacity` reads the stored `/CA`. Assigning `undefined` clears the corresponding entry. |
 | Flags | `Flags` is an integer bitmask. `Print` and `Hidden` edit bits with values 4 and 2 independently. |
 | `TextAnnotation` | `Icon` maps to `/Name`, `Author` to `/T` and `Open` to the note's own `/Open`. A companion popup has an independent flag. |
 | `LinkAnnotation` | Read `Action` (`PdfAction`) and `Dest` (`OutlineDest`) independently. Either can be `undefined`. Edit `Highlight` and `BorderWidth` without changing the target. |
@@ -178,9 +178,11 @@ interface StampAnnotationOptions {
 The shared builder allocates a dict via `Document.allocObject`, sets `/Type /Annot`,
 the appropriate `/Subtype`, the validated `/Rect`, `/F` = **Print (4)** by
 default, `/M` = current time (`formatPdfDate`), and `/P` → the page's own
-indirect reference. The new ref is appended to the page's **own** `/Annots`
-array (created when absent; the inherited/parent array is never mutated). The
-method returns the corresponding typed wrapper.
+indirect reference. The builder reads `/Annots` directly from the page,
+creates an array if needed and appends the new reference. It returns a
+typed wrapper through the page method. A page-local entry can still
+refer to [an array shared by multiple pages](../notes/2026-12-19-interactive-actions-and-stamps.md#check-annotation-list-ownership)
+(`ccra`).
 
 For [sticky notes](../../../README.md#choose-a-sticky-note-icon-and-window)
 (`fu3`), the builder attaches the note and optional window before
@@ -196,6 +198,10 @@ The [lifecycle tests](../../../test/annotation.test.ts) exercise validation,
 dictionary identity and a save/reopen round trip. A new read of
 `Page.Annotations` reflects current membership. Existing handles share
 the underlying dictionaries. Setters mark the document modified.
+For `Rect`, `Color`, `Opacity` and `Contents`, that can occur before
+validation. [Compare signed output on failure](../notes/2026-12-19-historical-adobe-signatures.md#check-a-rejected-annotation-edit)
+(`9czr`). Editing contents leaves `/M` alone. Moving a note leaves
+[the popup's own rectangle](../notes/2026-12-19-interactive-actions-and-stamps.md#move-a-note-and-its-popup) in place.
 Removal detaches surviving replies and cleans up structure and visibility
 references. Reacquire the handle after opening the saved bytes.
 
@@ -323,6 +329,11 @@ returns decoded text as `raw`, reads ordered authors and subject tags,
 and exposes dates as `Date` or the original string. Malformed input
 has a lenient fallback. Decode and XML resource limits still apply.
 
+For `rwn`, [read the same packet by URI](../notes/2026-12-18-standards-and-document-properties.md#compare-summary-and-namespace-reads)
+before editing it. The summary takes the first listed alternative.
+The typed reader can select a language and resolves the namespace
+in scope. Test alternate prefixes, comments and CDATA separately.
+
 ### Write (`src/xmp.ts` + `document.ts`)
 
 `SetXmp` edits the [RDF model](2026-09-23-xmp-rdf-data-model-design.md)
@@ -385,6 +396,10 @@ The [independent clearing APIs](2026-11-27-exact-xmp-design.md) allow
 callers to retain either store. [XMP tests](../../../test/xmp.test.ts)
 cover missing packets and reopening. [Raw packet tests](../../../test/xmp-raw.test.ts)
 cover shared streams and both save modes.
+On a [merged document](../notes/2026-12-19-whole-document-merge.md#compare-merged-metadata)
+the catalog can retain XMP even when Info is absent. On a
+[PDF/X-4 copy](../notes/2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy)
+clearing both stores removes the identification packet and `/Trapped`.
 
 ## Data flow
 

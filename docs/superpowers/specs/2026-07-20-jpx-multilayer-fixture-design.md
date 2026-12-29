@@ -14,6 +14,8 @@ Issue `pol` added [two three-layer codestreams](../../../test/fixtures/jpx/PROVE
 and [decoder assertions](../../../test/jpx.test.ts). Both inputs are
 16 × 16 lossless LRCP streams. The grayscale and RGB cases check the
 declared count and all decoded bytes. See the [PDF image API comparison](../notes/2026-12-16-jpx-acceptance.md#verify-three-quality-layers).
+The [render and export checks](../notes/2026-12-16-jpx-acceptance.md#compare-layer-counts-through-pdf-and-png)
+include an additional RPCL stream with the same length as the LRCP RGB fixture.
 
 The original single-layer inputs could not exercise repeated contributions
 to a code-block. The [Tier-2 decoder](../../../src/jpxt2.ts) must carry
@@ -96,20 +98,20 @@ Three stages:
    `readPacket` (jpxt2.ts:134-173) and the geometry built by `buildComponent`
    (jpxt2.ts:90).
 
-2. **Split.** Distribute each code-block's `passes` across `nLayers` as evenly as
-   possible; cut its `segment` at the same proportional byte offsets. A block with
-   fewer passes than layers contributes only to the first *k* layers. A block never
-   included in the source stays excluded in every layer.
+2. **Split.** Use the minimum of the requested layers, pass count and
+   segment byte length as the number of contributing layers. Divide
+   passes and bytes independently among those layers. The first layers
+   get any remainder. Every contribution includes at least one pass
+   and one byte. An excluded block stays excluded.
 
-3. **Emit.** Packets in LRCP order, layer outermost, using:
-   - a `Bio` bit **writer** — MSB-first, 0xFF bit-stuffing, byte-aligned at header
-     end (the inverse of `Bio`, jpxt2.ts:10);
-   - a tag-tree **encoder** for inclusion and zero-bit-planes (inverse of
-     `TagTree`, jpxt2.ts:33), inclusion coding each block's first contributing layer;
-   - the pass-count code of `readPassCount` (jpxt2.ts:112), inverted;
-   - `lblock` growth 1-bits so each length fits `lblock + floor(log2(passes))` bits.
-
-   Then the byte-aligned header followed by the layer's bodies in the same order.
+3. **Emit.** Follow the input progression order. Both committed
+   three-layer streams use LRCP. The [RPCL test](../../../test/jpx-relayer.test.ts)
+   checks a different packet order. For each packet, encode inclusion
+   and zero bit planes with tag trees. Signal the first contributing
+   layer for each block. Write the pass count and increase `lblock`
+   until the length fits `lblock + floor(log2(passes))` bits. The bit
+   writer emits the header most significant bit first, stuffs bits
+   after `0xFF` and aligns to a byte boundary before the packet body.
 
 **Rewrite.** The script copies the main header, patches the COD layer
 count read by [jpxparams.ts](../../../src/jpxparams.ts), replaces the tile

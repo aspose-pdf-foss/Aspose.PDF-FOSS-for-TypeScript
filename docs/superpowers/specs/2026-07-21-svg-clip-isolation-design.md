@@ -2,6 +2,9 @@
 
 > `0k7` added Chrome reference images cross-checked with resvg.
 > See the [current SVG checks](../notes/2026-12-18-page-rendering.md#svg-transparency-checks).
+> For `sel` the [two crossing bands](../../../test/fixtures/svg/PROVENANCE.md#check-the-nested-clip)
+> expose a missing parent reference and a vertical reflection at
+> different pixels. A clip entirely inside its parent would hide the first error.
 
 `aspose-pdf-foss-for-ts-7wg`. Split out of `aspose-pdf-foss-for-ts-bbu`, which
 keeps the raster half (backdrop removal for non-isolated groups).
@@ -109,13 +112,12 @@ is exact in both directions, so there is no reason to accept that trade.
 
 ## Testing
 
-**The load-bearing check is that nothing moves.** All 14 goldens in
-`test/fixtures/svg/` must regenerate **byte-identical**. The emitted markup
-changes substantially and the rasterized pixels must not change at all; that is
-a far stronger statement than any assertion about the markup itself.
-`tiling-pattern-offset-clip` exercises clip/pattern interaction and
-`stroke-pattern` exercises stroke-shaped clips, so both clip entry points are
-covered by existing goldens.
+At the time of this change the 14 accepted files included both `otk`
+references. The aim was to reproduce those PNGs byte for byte while
+moving clips to leaves. The [current inventory](../../../test/fixtures/svg/PROVENANCE.md#check-the-accepted-images)
+has 17 images. Compare the written rows and skipped cases as well as
+the files on disk. `tiling-pattern-offset-clip` exercises clipping a
+repeated pattern. `stroke-pattern` checks the filled stroke outline.
 
 **A new fixture proves the bug is fixed rather than moved.**
 `non-isolated-blend-group` — `isolatedBlendGroupPdf(false)`, 200×200, probes
@@ -126,16 +128,17 @@ signature that caught the tiling-pattern and stroke-clip bugs. That is the
 evidence the fixture discriminates; a fixture that only ever passes proves
 nothing (see `PROVENANCE.md`, Mutation checks).
 
-**Hermetic tests** in `test/svgrender.test.ts`: clips emit no `<g>` wrapper;
-nested clips chain via `clip-path` on the `clipPath`; a leaf under two clips
-carries the innermost id; `restore()` pops to the right depth.
+The [markup tests](../../../test/svgrender.test.ts) check that paths
+carry the innermost clip, nested definitions chain to the enclosing
+clip and `restore()` pops to the right depth. A transformed text run
+can still need an identity group to carry its device-space clip.
 
 **Mutation checks** to run and record, since a green first run is not evidence:
 
 | Mutation | Expected |
 |---|---|
 | Emit the clip wrapper again | `non-isolated-blend-group` skips (isolated result) |
-| Drop `clip-path` from the chained `clipPath` def | `tiling-pattern-offset-clip` red — outer clip lost |
+| Drop `clip-path` from the chained `clipPath` definition | `nested-clip` turns red at (85, 70) because the outer clip is lost. |
 | Omit the leaf `clip-path` attribute | several goldens red — clipping gone entirely |
 | Don't clear the clip stack in `beginOffscreen` | `tiling-pattern-offset-clip` red — outer clip baked into every cell |
 

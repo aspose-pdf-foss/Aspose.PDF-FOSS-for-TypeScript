@@ -1,5 +1,9 @@
 # Save-time Filter Encoders Implementation Plan
 
+> `ox6` shipped. See the [current helper signatures](../../../README.md#encode-one-stream)
+> and [checks for LZW width changes and copied predictors](../notes/2026-12-17-codecs-standards-and-loaders.md#check-one-encoded-stream).
+> `3jf` added the [full-save pass](../../../README.md#choose-a-stream-filter).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the four missing byte-filter encoders (`ASCII85Decode`, `ASCIIHexDecode`, `LZWDecode`, `RunLengthDecode`) as exact inverses of the existing decoders, plus an `encodeStream` helper that builds a `PdfStream` carrying the chosen `/Filter`.

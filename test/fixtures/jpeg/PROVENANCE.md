@@ -87,6 +87,32 @@ two baselines is 0.312. Each page's RGB also matched `decodeJpeg` on
 its input exactly. That comparison checks page placement and rendering.
 The PPM supplies the independent source values.
 
+### Compare copied JPEG streams
+
+For `w6m`, put the four inputs in the table above on separate
+227 × 149 pages in table order. Draw each once at `[0, 0, 227, 149]`
+with `AddImage`. Save, reopen and [extract](../../../README.md#extract-selected-pages)
+`[3, 2, 1, 4, 3]`. Set only `Pages[4].Rotate = 90`. Repeat with
+`compressed` false and true for the excerpt's save.
+
+| Output page | Original JPEG | Encoded bytes | Render size | RGB channels different from output page 1 |
+|---:|---|---:|---|---:|
+| 1 | `testimgari.jpg` | 5,126 | 227 × 149 | 0 |
+| 2 | `testimgint.jpg` | 5,756 | 227 × 149 | 0 |
+| 3 | `testorig.jpg` | 5,770 | 227 × 149 | 17,160 |
+| 4 | `testorig-prog.jpg` | 6,890 | 227 × 149 | 56,962 |
+| 5 | `testimgari.jpg` | 5,126 | 149 × 227 | 0 after aligning the rotation |
+
+On reopening both outputs, each page's `Images[0].RawData` and
+`Images[0].Save().bytes` matched its original JPEG exactly. The
+five placements referenced four image streams. Pages 1 and 5 shared
+the arithmetic stream. Compare scale-1 `ToPixels()` at `(x, y)` on
+page 1 with `(148 - y, x)` on page 5. All channels matched.
+
+Use the arithmetic image as the reference **only in this table**.
+The [source comparison](#compare-the-saved-page-with-the-source)
+uses a different baseline and measures loss against the uncompressed PPM.
+
 ## Generated — mozjpeg `cjpeg` over a source we designed
 
 Covers the two configs libjpeg-turbo's `testimages/` does not ship (`ehd`):

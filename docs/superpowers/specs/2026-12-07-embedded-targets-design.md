@@ -1,6 +1,8 @@
 # Inspect embedded PDF destinations
 
 > `n4mi.2` shipped in `1b3461ab`. See [embedded destination checks](../notes/2026-12-19-interactive-actions-and-stamps.md#embedded-destinations) for passive reads, resolution and failure steps.
+> [Compare `/NM` and numeric positions](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
+> after removing a note. Both can resolve to page 1 in different files (`negd`).
 > [Remove the page link](../../../README.md#check-links-and-bookmarks-after-applying-a-mark)
 > and resolve the bookmark independently. Removing the link leaves
 > the embedded file in the catalog.

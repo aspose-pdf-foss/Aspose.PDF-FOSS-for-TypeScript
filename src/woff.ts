@@ -68,6 +68,8 @@ function writeSfnt(version: number, tables: { tag: string; data: Uint8Array }[])
 /** Unwrap a single face for parseSfnt. WOFF inflates tables individually.
  *  WOFF2 reads one Brotli block and reconstructs transformed glyf, loca
  *  and hmtx when present. CFF outlines pass through the block unchanged.
+ *  Compare decoded tables individually. The rebuilt sfnt directory and
+ *  the encoder's head fields can differ from the original font.
  *  The reconstructed program feeds the same subsetter as a direct sfnt. */
 export function sfntFromWoff(bytes: Uint8Array, limits: LoadLimits = LoadLimits.defaults): Uint8Array {
   const sig = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
@@ -160,9 +162,10 @@ export function reconstructHmtxForTest(data: Uint8Array, numGlyphs: number, numH
   return reconstructHmtx(data, numGlyphs, numHMetrics, xMins);
 }
 
-/** Reconstruct a standard hmtx from the WOFF2 hmtx transform (version 1):
- *  advances are always present; lsb / trailing-lsb arrays may be omitted and
- *  reconstructed from each glyph's xMin. */
+/** Reconstruct hmtx from WOFF2 transform version 1. Read numHMetrics
+ *  unsigned advances. Bits 0 and 1 independently omit the leading and
+ *  trailing signed bearings, respectively. Recover omitted values from
+ *  xMin. Trailing glyphs share the last advance and store only a bearing. */
 function reconstructHmtx(data: Uint8Array, numGlyphs: number, numHMetrics: number, xMins: number[]): Uint8Array {
   const r = new Reader(data);
   const flags = r.u8();
