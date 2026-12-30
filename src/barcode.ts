@@ -23,6 +23,8 @@ export interface LinearBarcode {
 export interface MatrixBarcode {
   kind: 'matrix';
   size: number;
+  /** Top row first. Index by row * (width ?? size) + column. Quiet
+   *  margins and the height multiplier for each row are applied at placement. */
   dark: boolean[];
   /** Columns of modules. Default `size`. */
   width?: number;

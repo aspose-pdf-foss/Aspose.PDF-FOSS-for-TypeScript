@@ -1,5 +1,8 @@
 # Page → SVG conversion (`Page.ToSvg()`)
 
+> For [text outlines](../notes/2026-12-18-page-rendering.md#compare-text-strokes-and-clips)
+> inspect stroke opacity and zero-width strokes separately (`uky9`, `svkr`).
+
 > **Shading output (4gtd.3–5).** [Standalone SVG](../../../README.md#choose-an-output-for-shaded-artwork)
 > uses native axial and radial gradients. Bundles add PNG patches for
 > function and mesh shadings. Pixels outside the [transformed shading box](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
@@ -7,7 +10,8 @@
 
 **Issue:** aspose-pdf-foss-for-ts-3sh.1 (parent epic 3sh — PDF rendering: page → SVG → raster)
 **Date:** 2026-07-03
-**Status:** Approved design
+**Status:** Implemented. [Check page rotation and both boxes](../../../README.md#match-svg-and-png-page-bounds)
+alongside the raster output.
 
 ## Goal
 
@@ -29,18 +33,20 @@ images, clipping), honoring `/Rotate` and `CropBox`.
 - **Paint model:** full, including gradients. Device (Gray/RGB/CMYK), CalGray/
   CalRGB, Lab, ICCBased (via N-component alternate), Indexed, Separation/DeviceN
   (via tint-transform sampling); axial (type 2) and radial (type 3) shadings as
-  SVG gradients. Other shading types and tiling patterns → solid fallback.
-- **Architecture:** **direct-to-SVG** — the interpreter writes SVG elements
-  directly; no shared display-list IR yet. The display list is extracted later
-  when 3sh.2 (PNG) lands, informed by what the rasterizer actually needs.
+  SVG gradients. Standalone SVG uses gray for function and mesh
+  shadings. Bundles can use PNG patches. Tiling patterns use SVG patterns.
+- **Architecture.** The [shared interpreter](../../../src/pagerender.ts)
+  added in `3sh.2.1` sends operations to an SVG or raster sink.
 - **Zero runtime deps:** node built-ins only (`zlib` `deflateSync` for PNG,
   `Buffer` for base64). Consistent with the project's zero-dep rule.
 
 ## Module layout
 
-New files under `src/`:
+The initial design combined the following responsibilities. The shared
+interpreter now maintains PDF graphics state and `svgrender.ts` owns
+SVG elements, definitions and asset references.
 
-- **`svgrender.ts`** — the graphics-state interpreter + SVG builder. Owns:
+- **`pagerender.ts` and `svgrender.ts`** together handle
   - the graphics-state stack (CTM, fill/stroke color, line width, dash, cap,
     join, miter limit, clip, text state) with a `q`/`Q` save/restore stack;
   - path construction (`m/l/c/v/y/re/h`) → SVG path `d` with real cubic Béziers;
@@ -68,8 +74,8 @@ New files under `src/`:
 - **`page.ts`** — add `ToSvg(options?: SvgOptions): string` delegating to
   `svgrender.ts`. Export `SvgOptions` from `index.ts`.
 
-`SvgOptions` starts minimal (reserved for future `text: 'outline'`); v1 may ship
-it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
+`SvgOptions` extends `OperationControlOptions` with `box?: 'crop' | 'media'`
+and `annotations?: boolean`. Defaults are `'crop'` and `true`.
 
 ## Coordinate system, CropBox, Rotate
 
@@ -79,10 +85,9 @@ it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
 - **Base matrix** maps PDF user space → SVG viewport: translate by the negated
   CropBox origin, flip Y (`[1, 0, 0, -1, 0, H]`), pre-composed with the `/Rotate`
   rotation (0/90/180/270). All interpreter output sits under this base CTM.
-- **Paths** carry coordinates in their *local* user space, wrapped in
-  `<path transform="matrix(a b c d e f)">` reflecting the full current CTM. This
-  makes stroke width / dash / caps / joins scale exactly as PDF requires,
-  including under skew, instead of baking device-space points.
+- **Paths** can use device-space geometry. The SVG sink scales stroke
+  widths and dashes by a scalar approximation under unequal scaling or
+  skew. Check path clips independently from transformed text and images.
 - **Text** applies the text-rendering matrix as a per-`<text>` `transform`, with
   an extra local Y-flip so glyphs render upright rather than mirrored by the base
   flip.
@@ -95,12 +100,13 @@ it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
   application only).
 - **Color:** `g/rg/k` set nonstroking; `G/RG/K` stroking; `cs/CS` select a
   colorspace; `sc/scn`/`SC/SCN` set components (or a pattern name). `scn`/`SCN`
-  naming a **shading pattern** → gradient fill; **tiling pattern** → nearest
-  solid or mid-gray fallback.
+  naming a shading pattern can paint a gradient through a fill or
+  [stroke clip](../notes/2026-12-18-page-rendering.md#patterned-stroke-clips).
 - **Shadings:** `sh` and shading patterns → axial (type 2) `<linearGradient>` /
   radial (type 3) `<radialGradient>` in `<defs>`, with stops sampled from the
-  shading `/Function` (evaluate at N sample points across the domain). Other
-  shading types → solid fallback (average or mid-gray).
+  shading `/Function` at nine positions from zero to one. Both SVG routes
+  use this path. [Check the painted bounds and opacity](../notes/2026-12-18-page-rendering.md#compare-native-gradients)
+  against the built-in renderer (`6ecy`, `w1l4`, `z2z7`).
 - **Clipping:** `W`/`W*` mark the *current path* as a pending clip; on the next
   paint op the path is registered as a `<clipPath>` (with the right clip-rule)
   and a `<g clip-path="url(#id)">` group is opened. Clip is graphics state, so
@@ -113,7 +119,8 @@ it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
   generic family (serif/sans-serif/monospace) with bold/italic inferred from the
   font descriptor flags or `/BaseFont` name, `fill` = current nonstroking color.
   Decoded Unicode via `TextFont.decode`. `Tr` mode 3 (invisible) → skip the
-  `<text>`; modes 4–7 (clip) → render fill portion, ignore the clip in v1.
+  `<text>`. Modes 4–7 contribute to the [text clip](../notes/2026-12-18-page-rendering.md#text-paint-and-clipping)
+  at `ET`.
 - **Images:** `Do` image XObject and inline images → `<image x=0 y=0 width=1
   height=1 preserveAspectRatio="none" transform="matrix(CTM)" href="data:...">`
   (the unit square under the CTM). DCTDecode → `data:image/jpeg;base64,<raw>`.
@@ -127,7 +134,8 @@ it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
 
 ## Error handling
 
-`ToSvg()` never throws on unsupported content — it degrades:
+`ToSvg()` can fall back or skip unsupported content. The original
+fallback cases included the following.
 
 - Unknown / unparseable colorspace → gray.
 - Unsupported shading type or tiling pattern → solid fallback.
@@ -135,7 +143,7 @@ it empty or with a `box?: 'crop' | 'media'` selector (default `crop`).
   light-gray placeholder `<rect>` at the image's box so layout is preserved.
 - Malformed geometry → MediaBox, then US-Letter, mirroring `Page.box()`.
 
-The method always returns a valid, standalone `<svg>` string.
+Resource limits and caller cancellation can still interrupt rendering.
 
 ## Testing
 

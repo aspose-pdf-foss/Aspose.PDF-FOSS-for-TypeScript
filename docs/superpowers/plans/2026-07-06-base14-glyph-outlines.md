@@ -1,5 +1,8 @@
 # Base-14 Glyph Outlines Implementation Plan
 
+> For `3sh.3`, [compare all 14 faces](../notes/2026-12-18-page-rendering.md#check-the-bundled-outlines).
+> Measure the raw fonts, compressed bytes and generated module separately.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Render non-embedded Standard-14 text as real glyph outlines in `Page.ToImage()`, replacing the placeholder-box fallback.

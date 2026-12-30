@@ -3,13 +3,21 @@
 **Date:** 2026-07-13
 **Issue:** aspose-pdf-foss-for-ts-ac6.3 (Sub-project C of the arithmetic / lossless /
 differential / hierarchical bundle, ac6)
-**Status:** approved — planning
+**Status:** Implemented
 
-## Context
+## Result
 
-After ac6.1 (arithmetic DCT, SOF9/10) and ac6.2 (lossless, SOF3/SOF11),
-`decodeJpeg` (`src/jpeg.ts`) decodes every *single-frame* JPEG coding process.
-Issue ac6 's last piece is **hierarchical mode** (T.81 Annex J): a multi-frame
+The [hierarchical decoder](../../../src/jpeghier.ts) uses the final frame
+dimensions for [partial redaction](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs).
+Later [independent references](../../../test/fixtures/jpeg/PROVENANCE.md#files-and-mode-checks)
+cover direct differential DC values, fractional expansion and odd edges.
+Check [first-frame dimensions](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions)
+separately when embedding or composing an expanded input (`0gjz`).
+
+## Original scope
+
+The final part of `ac6` builds on arithmetic DCT and predictive lossless
+decoding. **Hierarchical mode** (T.81 Annex J) uses a multi-frame
 progression where a non-differential base frame is refined by one or more
 *differential* frames, each adding a residual — DCT or lossless, Huffman or
 arithmetic — onto an upsampled reconstruction of the previous frame.

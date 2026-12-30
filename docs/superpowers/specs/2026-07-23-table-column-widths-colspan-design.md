@@ -1,5 +1,9 @@
 # Column widths + colspan — Design
 
+> [Check the three-column example](../notes/2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks).
+> Count occupied grid columns including spans. A fully fixed grid keeps its
+> own width. Fractional columns need positive space after the fixed ones.
+
 **Issue:** `aspose-pdf-foss-for-ts-49l.2` (epic `-49l`, Table authoring & rendering)
 **Date:** 2026-07-23
 **Depends on:** `-49l.1` (table core model + builders + measurement), shipped.

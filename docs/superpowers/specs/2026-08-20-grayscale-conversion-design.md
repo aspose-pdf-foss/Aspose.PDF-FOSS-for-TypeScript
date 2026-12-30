@@ -2,6 +2,7 @@
 
 > `10u9.1` · The current implementation shares `ColorConvertReport` with `ConvertColors`.
 > See the [grayscale checks](../notes/2026-12-17-colour-and-raster.md) and [RGB, CMYK and ICC verification](../notes/2026-12-18-document-colour-conversion.md).
+> [Check source colour state](../notes/2026-12-18-document-colour-conversion.md#check-source-colour-state) when reviewing the operator rewrite.
 
 Issue: `10u9.1`, under epic `10u9` (Colour and raster breadth, `gap-vs-go`).
 Date: 2026-08-20.

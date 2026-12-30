@@ -70,7 +70,8 @@ export interface StampOptions extends DecorationOptions {
   fallbackFonts?: readonly AuthoringFont[];
   /** Font size in points. Default 12. */
   fontSize?: number;
-  /** Fill color as RGB components in 0..1. Default [0, 0, 0]. */
+  /** Fill color as three explicit RGB components in 0..1. Default
+   *  [0, 0, 0]. Sparse arrays can produce invalid PDF operands (bmwd). */
   color?: [number, number, number];
   /** Rotation in degrees, counter-clockwise about (x, y). Default 0. */
   rotate?: number;
@@ -108,10 +109,9 @@ export interface StampOptions extends DecorationOptions {
   /** Draw this stamp beneath existing page content instead of on top of it.
    *  Default false. On a page with nothing to sink beneath this is a plain draw. */
   behind?: boolean;
-  /** Called when the resolved face cannot draw some or all of this text.
-   *  Opt-in: a caller who passes nothing gets the previous silence. Fires once
-   *  per drawn block — never from a measure pass, which the flow engine runs
-   *  speculatively many times per element. */
+  /** Report undrawable characters at most once per draw call. A shaped
+   *  span reports only total loss. Measurement skips this callback.
+   *  Supplying fallbackFonts switches to strict coverage and bypasses it. */
   onUndrawable?: (u: Undrawable) => void;
 }
 
@@ -538,9 +538,9 @@ export interface TextBlockOptions extends Omit<StampOptions, 'align' | 'rotate' 
   /** Positive baseline spacing in points for uniform text. Default
    *  1.2 * fontSize. Larger styled runs can increase the line height. */
   leading?: number;
-  /** Points to shift the FIRST line of the block (`m2fp.5`); negative hangs it
-   *  left of the box. Run content only — the flow layer turns a string into one
-   *  run when it states this. Default 0. */
+  /** First-line shift in points for run lists. Negative values hang left
+   *  of the box. Default 0. For a plain string use [{ text }] to request
+   *  indentation explicitly. Flow wraps an indented string in a run. */
   firstLineIndent?: number;
   /** Break words across lines with a drawn hyphen (v9j3.2). Default: off —
    *  output is then byte-identical to before the option existed. */
@@ -1799,7 +1799,7 @@ export function wrapLines(
 
 /** Flow text or styled runs into [x, y, w, h] on the page. Wide words can
  *  split at Unicode break opportunities. Return the unplaced text or runs,
- *  including the whole drawable input when no line fits the height.
+ *  which can omit leading spaces even if the height admits no line (nm8h).
  *  Return `null` when nothing remains. Existing content is preserved. */
 export function stampTextBlock(
   doc: Document, page: Page, text: string,

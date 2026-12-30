@@ -120,6 +120,29 @@ after redaction (`sqd2`).
 An audit can report a draw that the editor cannot isolate, including
 draws more than eight Forms deep.
 
+### Reorder before selecting a draw
+
+With `buildPlacementEditPdf('own')`, keep `const first = doc.Pages[0]`
+and call `doc.Reorder([2, 1])`. Compare the first query on each wrapper.
+
+| Query after reorder | Reported `page` | Page edited by the last handle |
+|---|---:|---:|
+| `first.GetImagePlacements()` | 1 | 2 |
+| `doc.Pages[1].GetImagePlacements()` | 2 | 2 |
+
+The old wrapper still has `Number === 1`. The [collector](../../../src/image.ts)
+reads that number while the [editor](../../../src/imageplacement.ts)
+locates the live dictionary. This affects **new** measurements on retained
+pages (`oq43`). Read the page again from `doc.Pages` for current numbers.
+An existing handle's measurements should stay fixed.
+
+On 30 December 2026, replacing the last inline occurrence through
+`first` with a 2 × 1 red PNG changed only page two. Save and reopen.
+The draw at x = 60 became an XObject measuring 7.2 × 3.6 DPI in the
+original 20 × 20 footprint. The other page retained the inline draw.
+On the edited page, attempting to hide the first draw with a handle
+from before replacement raised `RangeError`.
+
 ## IMG2 · Check the backend boundary
 
 The README adapter reopens the unencrypted document snapshot and passes
@@ -139,7 +162,36 @@ For batch exports, check selected page order as well as geometry.
 contract. A callback returning a promise, a padded row or a mismatched
 size must fail. An opaque background requires every alpha byte to be 255.
 
+### Compare the preview with the saved pages
+
+Run [`previewWithoutInline`](../../../README.md#preview-an-edit-across-pages)
+with the [README backend](../../../README.md#use-a-custom-raster-backend).
+Use `buildPlacementEditPdf` with `'page'`, `'inherited'` and `'own'`.
+Each case hides the first inline draw on page one. The following
+observations held for all three on Node.js 24.16.0 on 30 December 2026.
+
+- Both callbacks saw three draws on the first page and four on the second
+  before the edited file was saved. The requests arrived in order, 1 then 2,
+  each 160 × 40 pixels at 144 DPI on both axes with a 640-byte output stride.
+  Filling `request.pdf` with zeros after rendering left the next call intact.
+- [Decode the PNG](../../../test/helpers/decode-png.ts) using top-left
+  coordinates. In the 160 × 80 strip, (60, 20) was white. The other
+  invocation at (140, 20) and the sibling page at (60, 60) remained green.
+- Reopen `output` and call `ToThumbnails({ maxSize: 160 })` with the built-in
+  renderer. Composing those PNGs vertically reproduced `preview` byte for byte.
+  With `maxCanvasPixels: 12_799` the strip failed with `ResourceLimitError`
+  although each thumbnail needed only 6,400 pixels.
+- Compose the same two PNGs in TIFF mode, then pass that TIFF alone to
+  `composeImages` in vertical mode. The PNG was 160 × 40 with a white pixel
+  at (60, 20). Only the first frame contributed.
+
 ## IMG3 · Count pixels before decoding
+
+For JPEGs with multiple resolution levels, [compare the first and final
+frame sizes](2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions)
+before counting pixels. The same header reader supplies placement dimensions
+and composition preflight. An expanded hierarchy can give a low DPI report
+and a composition error (`0gjz`).
 
 The [composition tests](../../../test/compose-images.test.ts) combine a
 2 × 1 RGBA PNG and a 1 × 2 BMP. Either strip needs six pixels including

@@ -1,5 +1,8 @@
 # Source preflight implementation plan
 
+> [Current checks for `1t5g.1`](../notes/2026-12-30-inspection-and-output.md#inspect-the-received-bytes)
+> Compare the location of each finding with the recovery reason on the same bytes.
+
 **Goal.** Implement Beads `1t5g.1` so callers can inspect a PDF's original structure before deciding whether to open it.
 
 **Design.** [Source preflight before recovery](../specs/2026-11-26-source-preflight-design.md)

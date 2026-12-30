@@ -93,7 +93,10 @@ Compare the saved outlines and the rendered page with the source.
   to simple fonts. `shrinkNameKeyedCff` preserves Type1C names while
   `shrinkCff` handles CID-keyed programs. [OpenType-CFF checks](../../../test/optimize-otto.test.ts)
   cover whole-face programs such as the [authoring fallback](2026-07-13-cff-subsetting-design.md).
-  Type 1 programs use a separate shrinker.
+  Type 1 programs use a separate shrinker. [Compare both Nimbus Sans
+  programs](../notes/2026-12-19-cff-subsetting.md#compare-type-1-and-opentype-cff)
+  for `29z6.1` and `29z6.2`. [Full program removal](../notes/2026-12-14-font-unembedding.md#convert-after-removing-the-program)
+  is a separate opt-in pass.
 - Group usage by embedded stream (`4hf`). An incomplete scan for any
   dictionary sharing the program prevents a rewrite for every user.
   With [two descriptors for the same stream](../notes/2026-12-19-cff-subsetting.md#compare-two-descriptors-for-one-program),
@@ -161,6 +164,10 @@ ASCII85 or ASCIIHex, compare decoded samples. Ignore the encoding keys
 the color space and mask reference. Images with DCT, JPX, JBIG2 or CCITT
 filters use the ordinary key.
 
+For `29z6.3`, check the [indirect predictor case](../notes/2026-12-19-image-optimization.md#check-indirect-filters).
+The current sample comparison can omit a predictor stored in a separate
+object (`sjds`). Removing the encoding keys then hides the difference.
+
 **Exempt `/Type`**: `Page`, `Annot`, `OCG`, `Sig`, `XRef`, `ObjStm`, `Metadata`.
 These are objects whose *identity* is meaningful even when their content is
 identical — merging two OCGs collapses two layers into one.
@@ -177,9 +184,10 @@ duplication lives (images and font programs repeated per page).
 
 ## Concern 3: Compress
 
-Two lossless model mutations, orthogonal to `Save({ compressed: true })` (xref
-stream + ObjStm) and `Save({ streamFilter })`, which act at serialize time. They
-compose.
+The model pass is separate from `Save({ compressed: true })` (xref
+stream and ObjStm) and `Save({ streamFilter })`, which act at serialize
+time. [An indirect filter](../notes/2026-12-19-image-optimization.md#check-indirect-filters)
+can be mistaken for an empty chain (`oha0`), changing the decoded bytes.
 
 - **Unfiltered stream** (empty `/Filter` chain) → `deflateSync` level 9, set
   `/Filter /FlateDecode`.

@@ -1,5 +1,9 @@
 # Page → raster (PNG) — `Page.ToImage()`
 
+> [Compare clipped glyphs](../notes/2026-12-18-page-rendering.md#compare-text-strokes-and-clips)
+> and [separate the two text paints](../notes/2026-12-18-page-rendering.md#compare-fill-and-stroke-overprint)
+> when checking the blend state (`7zvk`).
+
 > **Page rendering (4gtd).** The interpreter now handles text paint and clipping modes, forwards mesh streams and distinguishes direct shading from pattern paint.
 > The [rasterizer](../../../README.md#choose-an-output-for-shaded-artwork) checks
 > pixel centres against the original shading box for all seven types.
@@ -11,7 +15,8 @@
 
 **Issue:** aspose-pdf-foss-for-ts-3sh.2 (parent epic 3sh — PDF rendering: page → SVG → raster)
 **Date:** 2026-07-06
-**Status:** Approved design
+**Status:** Implemented. [Check all seven raster tasks](../notes/2026-12-18-page-rendering.md#compare-page-coordinates-and-pixels)
+on the same viewport as SVG.
 **Depends on:** 3sh.1 (Page → SVG) — shipped
 
 ## Goal
@@ -35,13 +40,9 @@ rasterizer has no browser to draw text for it.
   the rasterizer is another (`RasterSink`). Minimal duplication; the SVG
   regression surface is small because the SVG tests assert **attributes and
   structure via regex**, not golden `d` strings.
-- **Glyphs — `glyf` + CFF now; Standard-14 placeholder.** Decode embedded
-  TrueType `glyf` contours and implement a CFF Type2 charstring interpreter, so
-  most embedded fonts rasterize as real glyphs. Non-embedded Standard-14 fonts
-  have only AFM **metrics** bundled (no outlines), and the zero-dep rule
-  discourages shipping font files, so they render as a **low-coverage / outlined
-  placeholder box** per glyph (layout-preserving, not a solid redaction bar).
-  Bundling Base-14 outlines is a deferred follow-up.
+- **Glyphs.** The renderer decodes TrueType `glyf` contours and CFF
+  Type 2 charstrings. For unembedded Standard-14 fonts, `3sh.3` added
+  [bundled TrueType outlines](2026-07-06-base14-glyph-outlines-design.md).
 - **Output — opaque white by default.** RGB PNG composited on white by default
   (matches how PDF pages present); `{ background: 'transparent' }` emits an RGBA
   PNG with unpainted area transparent.
@@ -61,7 +62,7 @@ New / changed files under `src/`:
   recursion (`/Matrix`∘CTM, `/BBox` clip, depth/cycle guards), and shading
   dispatch. Emits to a `RenderSink`. Colorspace/function/font resolution helpers
   move here (shared by both sinks).
-- **`svgrender.ts`** (changed) — keeps `renderPageToSvg` and `baseMatrix`; the
+- **`svgrender.ts`** uses `baseMatrix` from `pagerender.ts`. The
   inline emission becomes an `SvgSink implements RenderSink` that serializes
   subpaths → `d`, opens/closes `<g clip-path>` groups on save/restore/addClip,
   builds `<defs>` gradients, and emits `<text>`/`<image>` exactly as today.
@@ -81,32 +82,32 @@ New / changed files under `src/`:
 
 ## The `RenderSink` interface
 
-The interpreter drives the sink through the graphics-state **lifecycle**, so clip
-nesting is handled identically to the current SVG code (`groupStack` / pending
-clip). Geometry is passed in **user space plus the CTM** — the SVG sink needs
-this to emit `transform="matrix(…)"`; the raster sink flattens/transforms to
-device space itself.
+The [shared interface](../../../src/pagerender.ts) includes the following
+operations. The interpreter passes paths in user space with the current
+transformation matrix. Each renderer applies the geometry in its output
+space and keeps the clip scoped to graphics-state saves and restores.
 
 ```ts
-interface Subpath { segs: Seg[]; closed: boolean; }   // Seg: M|L|C with points
-interface StrokeStyle { width: number; cap: number; join: number; miter: number; dash: number[]; }
-
 interface RenderSink {
   save(): void;                                             // q
   restore(): void;                                          // Q
-  addClip(path: Subpath[], ctm: Matrix, evenOdd: boolean): void;   // W/W* at next paint
-  fill(path: Subpath[], ctm: Matrix, color: Rgb, evenOdd: boolean): void;
-  stroke(path: Subpath[], ctm: Matrix, color: Rgb, style: StrokeStyle): void;
+  addClip(path: Path, ctm: Matrix, evenOdd: boolean): void;
+  clipToStroke(path: Path, ctm: Matrix, style: StrokeStyle): void;
+  clipToGlyphs(infos: readonly TextRunInfo[]): boolean;
+  fill(path: Path, ctm: Matrix, color: Rgb, evenOdd: boolean): void;
+  stroke(path: Path, ctm: Matrix, color: Rgb, style: StrokeStyle): void;
   image(stream: PdfStream, ctm: Matrix, fillColor: Rgb): void;
-  glyphRun(run: GlyphRun, textMatrix: Matrix, ctm: Matrix, fontSize: number, color: Rgb): void;
-  shading(dict: PdfDict, ctm: Matrix): void;
+  glyphRun(info: TextRunInfo): void;
+  shading(shading: PdfDict | PdfStream, ctm: Matrix, pattern: boolean): void;
 }
 ```
 
-`SvgSink` reproduces the shipped output. `RasterSink` composites onto the canvas.
-`renderPageToSvg` and `renderPageToPng` are thin wrappers: build the base matrix,
-construct the sink, call `interpret(doc, page, base, sink)`, return the sink's
-result. `interpret` **never throws** (degrades like `ToSvg`).
+`SvgSink` writes SVG. `RasterSink` composites onto the canvas. For
+`3sh.4`, direct `sh` passes the current matrix and `pattern: false`.
+For `3sh.5`, `scn` and `SCN` select a pattern. A PatternType 2 paint
+uses the pattern matrix, clips to the geometry and supplies `true`.
+[Compare the gradients](../notes/2026-12-18-page-rendering.md#compare-native-gradients)
+inside and outside the painted area.
 
 ## Rasterizer core (`raster.ts`)
 
@@ -157,16 +158,16 @@ path `svgrender` uses to re-encode PNGs), yielding RGBA (or RGB) samples:
 Then map the unit square under the CTM (with the image's local Y-flip) to device
 space, compute the transformed bounding box, and for each device pixel
 **inverse-map** to image UV and **bilinear-sample**, compositing under the clip.
-Undecodable images (JBIG2/JPX/CCITT edge cases) → a light-gray placeholder rect,
-mirroring the SVG degrade path.
+If decoding returns no samples, the regular raster sink skips that image.
+The SVG sink can draw a light gray rectangle in the same position.
 
 ## Glyph rasterizer
 
 `glyphRun` resolves each code → gid → outline, scales by
 `fontSize / unitsPerEm`, places by `textMatrix × ctm` (with the text Y
-convention), flattens, and fills nonzero in the current fill color. Text render
-mode 3 (invisible) and clip-only modes are skipped/approximated as in the SVG
-task.
+convention) and flattens the outline. The [text paint mode](../notes/2026-12-18-page-rendering.md#text-paint-and-clipping)
+selects fill, stroke or both. Mode 3 paints nothing. Modes 4–7 also
+contribute outlines to the clip at `ET`.
 
 - **Embedded TrueType (`glyf`):** new `sfnt.ts` contour decoder — simple glyphs
   (on/off quadratic points, implied on-curve midpoints, multiple contours) and
@@ -178,26 +179,28 @@ task.
   hstemhm/vstemhm/hintmask/cntrmask`, `callsubr/callgsubr/return/endchar`,
   subr bias) → cubic-Bézier outline. CID-keyed CFF resolves FDSelect/FDArray for
   per-glyph Private DICT/subrs.
-- **Non-embedded Standard-14 (and any font without usable outlines):** a
-  **low-coverage / outlined placeholder box** per glyph, sized to the glyph
-  advance × cap-height in the fill color — layout-preserving, visually distinct
-  from real text and from solid redaction bars.
+- **Non-embedded Standard-14.** The renderer can resolve the glyph
+  from a substitute face. Unresolved glyphs can still produce boxes.
 
 Glyph id resolution reuses `TextFont` (simple-font encodings, `/Differences`,
 Type0/Identity-H, CIDToGIDMap) already used by text extraction and the SVG task.
 
 ## Output & API
 
+These are the relevant geometry options for the built-in renderer.
+See [the full options](../../../src/raster.ts) for operation controls,
+backends and encoding. `ToImage` defaults to PNG. `ToPixels` returns
+the straight-alpha RGBA samples and row stride.
+
 ```ts
-interface ImageOptions {
+interface PixelOptions {
   scale?: number;                     // multiplier on 72-DPI point size; default 1
   width?: number;                     // target px width  (overrides scale)
   height?: number;                    // target px height (overrides scale)
   box?: 'crop' | 'media';             // default 'crop'
-  background?: 'white' | 'transparent'; // default 'white'
+  background?: RasterBackground;      // white, transparent, RGB or RGBA
+  annotations?: boolean;              // default true
 }
-
-class Page { ToImage(options?: ImageOptions): Uint8Array /* PNG bytes */ }
 ```
 
 - Default `scale: 1` → 72 DPI. `scale: 2` → 144 DPI. If only `width` or only
@@ -210,15 +213,12 @@ class Page { ToImage(options?: ImageOptions): Uint8Array /* PNG bytes */ }
 
 ## Error handling
 
-`ToImage()` never throws on unsupported content — it degrades, mirroring `ToSvg`:
+Unsupported page content can degrade during rendering. For example,
+an unsupported shading type can paint gray inside the active clip
+and missing outlines can produce placeholder boxes.
 
-- Unknown/unparseable colorspace → gray.
-- Unsupported shading type / tiling pattern → solid fallback.
-- Undecodable image → light-gray placeholder rect.
-- Font without usable outlines → placeholder glyph boxes.
-- Malformed geometry → MediaBox, then US-Letter (via the shared box logic).
-
-The method always returns valid PNG bytes.
+Invalid requests, resource limits, cancellation and backend errors
+can prevent the caller from receiving any bytes.
 
 ## Testing
 
@@ -241,8 +241,8 @@ plus structural round-trips — deterministic references, not perceptual diffs:
 7. **glyf text** — an embedded TrueType font; assert glyph ink appears where
    expected and whitespace stays background.
 8. **CFF text** — an embedded CFF/OTF font; same shape of assertion.
-9. **Standard-14 fallback** — assert placeholder boxes render (low coverage, not
-   solid) at glyph positions.
+9. **Standard-14 fallback** — [check the glyph interior](../notes/2026-12-18-page-rendering.md#check-the-bundled-outlines)
+   and verify advances separately.
 10. **Options** — `scale`/`width`/`height` produce the expected PNG dimensions;
     `transparent` yields an RGBA PNG with transparent unpainted area.
 
@@ -264,13 +264,14 @@ Ordered phases, each landing with its own tests:
    Standard-14 placeholder fallback).
 7. **3sh.2.7 — CFF Type2 charstring interpreter** (`cff.ts`).
 
-## Out of scope (follow-ups)
+## Follow-ups to the original raster work
 
-- **Bundled Base-14 glyph outlines** (real non-embedded text) — separate issue.
+- Bundled outlines shipped in `3sh.3`.
 - Type1 (PFB) charstring outlines, Type3 glyph procedures.
 - Later work added [blending, masks and group opacity](2026-07-21-render-transparency-design.md)
   and [knockout](2026-07-22-knockout-transparency-groups-design.md).
   Check [edge coverage and image opacity](../notes/2026-12-18-page-rendering.md#knockout-limits)
   separately from interior fills.
-- Tiling-pattern fidelity — solid fallback (as in the SVG task).
-- Shading types other than axial/radial — solid fallback.
+- [Tiling patterns and masks](../notes/2026-12-18-page-rendering.md#patterns-masks-and-blends)
+  have separate checks for opacity and clipping.
+- The built-in renderer now evaluates [all seven shading types](../../../README.md#choose-an-output-for-shaded-artwork).

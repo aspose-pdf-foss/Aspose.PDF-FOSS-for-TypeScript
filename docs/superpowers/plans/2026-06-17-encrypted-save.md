@@ -6,7 +6,7 @@
 > when testing an opened file.
 
 > `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+> See the [plaintext rewrite comparison](../notes/2026-12-17-secure-input-trust-and-output.md#reopen-a-plaintext-web-copy).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

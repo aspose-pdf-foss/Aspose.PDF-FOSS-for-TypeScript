@@ -10,6 +10,7 @@
 > [12 Latin faces](../../../README.md#measure-text-and-choose-a-font)
 > and [document-owned fonts](../../../README.md#embedding-a-font-arbitrary-unicode).
 > For multiple lines use [`AddTextBlock`](../../../README.md#continue-justified-text-in-another-box).
+> [Compare baseline positions](../../../README.md#compare-line-positions-and-remainders) and [read a shaped stamp after saving](../../../README.md#read-a-right-to-left-label-after-saving).
 
 > `g6nt` · Compare [measured and extracted widths](../../../README.md#check-standard-14-text-widths)
 > for a Standard-14 label. [Start a second run in red](../notes/2026-12-19-proof-sheets-and-text.md#locate-the-next-run)

@@ -1,5 +1,9 @@
 # Adobe Reader paper-barcode probes (2srz.4)
 
+For the library's [field selection and preview checks](../../../docs/superpowers/notes/2026-12-30-form-data-and-barcodes.md#check-what-the-barcode-carries),
+compare the calculated text, the saved widget and the HTML output.
+These captures establish the tab calculation in Reader's script engine.
+
 **Producer of the answers:** Adobe Acrobat Reader 26.1.21691.0
 (`app.viewerVersion` 26.00121691; Acrobat DC in Reader mode, Protected Mode
 on), Windows 11, 2026-10-22.

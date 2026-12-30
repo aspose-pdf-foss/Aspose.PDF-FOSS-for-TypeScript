@@ -1,5 +1,9 @@
 # JPEG test fixtures — provenance
 
+To [compare the library's baseline and progressive encoders](../../../docs/superpowers/notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg),
+start both runs from `testorig.ppm`. The external JPEGs below supply
+independently encoded samples for decoder tests.
+
 The [coefficient tests](../../jpeg-transcode.test.ts) use `testorig.jpg`,
 `testorig-prog.jpg` and `testimgari.jpg` to check retained luma across
 baseline, progressive and arithmetic coding (`10u9.6`). See the
@@ -400,6 +404,13 @@ and [ITU text](https://github.com/thorfdbg/libjpeg/blob/c719010a26ce0c666e98b2ac
 It is an authoring tool only, not a project dependency or npm package payload.
 
 ### Files and mode checks
+
+For `ac6`, use the final dimensions below when [checking the saved RGB
+replacement](../../../docs/superpowers/notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs).
+Compare `hier-noexp`, `hier-exp` and `hier-exp-edge` to [check dimensions
+after embedding](../../../docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions).
+The reference decodes also distinguish rounding differences from errors
+introduced during a partial edit.
 
 All names below start with `reference-`. Every encoded stream has an adjacent
 `<name>.decoded.pgm` (or `.ppm` for RGB). Full **SHA-256 hashes** for the encoded

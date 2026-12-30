@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.10, f2jz.16).** The full comparison matched all 243 section spans with the measured body width and matching serif font.
 > [README](../../../README.md#print-html-with-page-breaks-and-local-links) · [Width and font controls](../notes/2026-12-12-html-print-fidelity.md#filing-and-export-scope)
+> For a small local navigation check, [follow the return link](../notes/2026-12-12-html-print-fidelity.md#follow-the-return-link) across a forced page break.
 
 `f2jz.10` addresses the three gaps measured in the
 [R.R. Donnelley filing comparison](../notes/2026-12-09-rrd-filing-fidelity.md).

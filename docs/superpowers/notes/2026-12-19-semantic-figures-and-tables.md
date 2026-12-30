@@ -10,6 +10,9 @@ the [backdrop checks](2026-12-18-html-export.md).
 Issue `btqp` fixed a loss of visible images. The exporter used to write the
 description alone even when the figure marked an encodable image XObject.
 Check both the encoded bytes and the description on the same element.
+For a path-based figure, [compare declared and measured crop sizes](2026-12-19-reflow-figures.md#compare-declared-and-measured-bounds).
+Check a [nested caption with and without a crop](2026-12-19-reflow-figures.md#check-figures-without-painted-paths)
+before treating a matching description as evidence that all text survived.
 
 1. In the [HTML tests](../../../test/html.test.ts), export the untagged
    image first to check the encoder. Tag a fresh copy with `AutoTag({ alt })`,

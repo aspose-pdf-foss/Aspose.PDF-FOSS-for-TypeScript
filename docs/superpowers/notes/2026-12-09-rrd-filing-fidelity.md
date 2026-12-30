@@ -13,6 +13,12 @@ links, and table sizing. The `f2jz.10` remeasurement follows the baseline.
 
 For the smaller regression cases and how to compare page geometry, see
 [HTML print verification](2026-12-12-html-print-fidelity.md#reproduce-the-print-checks).
+For a local check without the filing or Chrome, run
+[`checkPrintedLinks`](../../../README.md#check-links-when-a-header-moves-below-a-float).
+It exercises a forced break, fragment destinations in both directions
+and a width change. Use the [filing tests](../../../test/html-filing-import.test.ts)
+for the legacy width row, empty break paragraph and named anchor.
+Only the full comparison below measures all 243 section spans.
 
 ## Filing and setup
 

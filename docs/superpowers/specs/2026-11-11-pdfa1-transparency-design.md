@@ -3,6 +3,8 @@
 > See the [current public guide](../../../README.md#flatten-transparency-for-pdfa-1)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 > Since `izia`, the invisible layer also retains vertical writing with `Identity-V`.
+> For an explicit page selection or image-only output, use the
+> [standalone operation](../../../README.md#flatten-transparency-on-selected-pages).
 
 Issue: `aspose-pdf-foss-for-ts-nh1t.2`. Continue the user's delegated design and
 inline implementation workflow without further design questions.

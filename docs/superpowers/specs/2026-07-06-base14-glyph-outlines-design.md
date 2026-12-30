@@ -165,19 +165,15 @@ limitations section, and note the bundled font licenses.
 
 ## Package-size cost
 
-The generated `src/std14data.ts` adds **~3.1 MB** to the published package
-(measured: deflated + base64 of the 14 full faces; raw input is ~4.2 MB). The
-overage beyond a Latin-only subset is non-Latin glyph coverage
-(Cyrillic/Greek/Hebrew/etc.) that Standard-14 substitution never looks up;
-bundling full faces was chosen deliberately to avoid an offline subsetting tool
-and keep regeneration node-only and in-repo. Documented in README. A future
-size optimization (Node-only or `y18` CFF subsetter) can cut this to a few
-hundred KB without changing the public behavior.
+The [measured source sizes](../notes/2026-12-18-page-rendering.md#check-the-bundled-outlines)
+are 4.2 MiB of raw TrueType inputs and 3.1 MiB of generated TypeScript.
+Only the generated data ships with the code. The generator keeps full
+faces and runs with Node alone. Measure npm archive compression separately.
 
 ## Out of scope
 
-- Subsetting the bundled faces (a future size optimization; could reuse the CFF
-  subsetter from issue y18).
+- Subsetting the bundled faces would require handling TrueType `glyf`
+  outlines and preserving each substitute's character mappings.
 - Substituting for non-embedded **Type0/CID** fonts (composite fonts); only
   simple fonts are covered here.
 - Stroke-text (`Tr` render modes) changes; fills only, as today.

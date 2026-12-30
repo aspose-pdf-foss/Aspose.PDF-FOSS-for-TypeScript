@@ -4,6 +4,8 @@ Epic `72nc` covers PDF/A-4 validation and conversion, viewer and page
 settings, declared artifacts and extracting embedded pictures. Test the
 stored PDF separately from the mutable document. Viewer settings express
 requests, so an unchanged viewer window alone says little about the bytes.
+For PDF/A-3 file repair, invoices and raw XMP, see the
+[archival repair checks](2026-12-30-archival-repair-and-invoices.md).
 
 ## Compare summary and namespace reads
 
@@ -205,6 +207,24 @@ alongside the part 4 cases because the levels share some rules.
   ExtGState `/TR`, `/HTO`, non-default `/TR2`, halftone names, image
   alternates and OPI entries. Check surplus PDF/A intents and external
   profile references separately from [device colour repair](../../../test/pdfa-convert-color.test.ts).
+
+### Compare file registrations
+
+Start each run with a fresh Letter page. Use a one-byte payload and
+compare `GetAssociatedFiles()`, `GetAttachments()` and `page.Annotations`
+on the reopened output. Save even the failed conversions for this diagnostic
+because a failed report can accompany a changed document.
+
+| Input | Target | Reopened result |
+|---|---|---|
+| No file | `'4f'` | `EmbeddedFilesRequired`. Both file collections are empty. |
+| Icon created with `relationship: 'Source'` alone | `'4f'` | The icon is gone. One catalog association remains and the empty name tree lookup still gives `EmbeddedFilesRequired`. |
+| `AddAttachment` | `'4f'` | One named file and one association. The payload survives and validation passes. |
+| `AddAttachment` | `'4'`, `'4e'` | Both passed with the same payload. Only the base level reported `EmbeddedFileConformance` on this fixture. |
+
+The three named-file runs wrote a `%PDF-2.0` header. Compare the
+[PDF/A-3 cases](2026-12-30-archival-repair-and-invoices.md#associated-files)
+before changing how a name-tree entry or an annotation contributes to `/AF`.
 
 The validation and conversion tests share the library validator. Agreement
 within this suite covers the implemented rules. An independent conformance
@@ -445,6 +465,26 @@ error (`50k8`). Check both the report and the actual identifier.
 
 ## Presentation and page content
 
+For a combined check, start with two Letter pages. On the first page,
+use `page.Graphics().BeginArtifact().rect(72, 700, 16, 16).fill().EndMarkedContent().apply()`.
+Place the same PNG on both pages using separate `AddImage` calls. Pass
+the saved bytes through the README examples in order,
+`presentSlides(printPreferences(input).pdf)`, then reopen.
+
+- The catalog requested `FullScreen` and `SinglePage`. The exit panel was
+  `UseThumbs`. Print settings still included two copies and `[[1, 2]]`.
+- Replacing only the first page's transition with `{ style: 'Fade' }` left
+  both display times at four seconds. Only the second page retained the
+  half-second Glitter effect and direction 315.
+- `listArtifacts` found a scope on page 1 with no declared type and a
+  measured box of `[72, 700, 88, 716]`. Check `bboxSource` before using a
+  box to compare artwork in another coordinate system.
+
+Check imported ranges against the current page count before writing them
+back. The reader accepts a well-formed range extending beyond the last
+page. The writer rejects it. For deletion use `null`. An empty list
+currently writes an array which reads back as absent (`zaoa`).
+
 | Issue | Reopen and compare | Implementation and tests |
 |---|---|---|
 | `72nc.3` | Run [`printPreferences`](../../../README.md#set-viewer-preferences). Check that deleting the toolbar flag leaves the other entries intact. Contrast a stated false with an absent value. Submit a valid key followed by an invalid range and verify neither change was written. | [Preferences](../../../src/viewerprefs.ts), [merge tests](../../../test/viewer-prefs.test.ts) |
@@ -453,6 +493,13 @@ error (`50k8`). Check both the report and the actual identifier.
 | `72nc.6` | Run [`listArtifacts`](../../../README.md#inspect-page-artifacts) on the [artifact fixtures](../../../test/helpers/build-artifacts-pdf.ts). Check declared versus measured bounds, reversed corners, empty scopes, nested forms and parent addresses. | [Enumerator](../../../src/artifact.ts), [scope tests](../../../test/page-artifacts.test.ts), [removal tests](../../../test/artifact-remove.test.ts) |
 
 ## Embedded images
+
+In the two-page example above, a 2 × 1 RGB PNG with red and blue pixels
+produced one `img-1.png` and no skips in a fresh directory. Its bytes
+matched `firstPicture(input).bytes`. Compare against `image.Save().bytes`
+because the PDF writer and image encoder can change the original PNG
+container. The artifact example reports page 1 for the first page.
+A skipped image on that page reports index 0.
 
 Start with [the image resource fixture](2026-12-17-image-placement-and-raster-tools.md#enumerate-image-resources)
 to check names, masks and codec bytes before exporting files.
@@ -474,5 +521,5 @@ for individual draws. Resource enumeration excludes inline operators.
 ```sh
 npm test -- test/xmp.test.ts test/xmp-mirror-dates.test.ts test/xmp-preserve.test.ts test/xmp-raw.test.ts test/metadata-sync.test.ts test/node-metadata.test.ts
 npm test -- test/pdfa4-validate.test.ts test/pdfaconvert.test.ts test/pdfavalidate.test.ts test/pdfa-backport.test.ts test/pdfa-convert-color.test.ts
-npm test -- test/viewer-prefs.test.ts test/page-mode.test.ts test/page-transition.test.ts test/page-artifacts.test.ts test/artifact-remove.test.ts test/image-save.test.ts test/node-images.test.ts
+npm test -- test/document-viewerprefs.test.ts test/viewer-prefs.test.ts test/page-mode.test.ts test/page-transition.test.ts test/page-artifacts.test.ts test/artifact-remove.test.ts test/image-save.test.ts test/node-images.test.ts
 ```

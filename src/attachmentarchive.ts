@@ -11,9 +11,11 @@ import { openZip } from './zipread.js';
 
 /** One embedded file specification in a version 1 archive manifest. */
 export interface AttachmentArchiveFile {
+  /** ZIP member path such as attachments/1.bin, independent of the filename. */
   path: string;
   /** Filespec display name. An empty string leaves each name-tree key as its own fallback. */
   name: string;
+  /** Every name-tree alias. Empty for a catalog-only association. */
   keys: string[];
   size: number;
   sha256: string;
@@ -47,6 +49,7 @@ export interface AttachmentArchiveImportOptions {
 export interface AttachmentArchiveImportResult {
   imported: number;
   skipped: number;
+  /** Distinct destination file specifications displaced by the import. */
   replaced: number;
 }
 

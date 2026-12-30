@@ -2,6 +2,8 @@
 
 > **Word input (6t2v.4).** The importer reflows .docx packages, including supported notes and tab stops. Review import and placement reports separately. Binary .doc remains unsupported.
 > [Current API](../../../README.md#render-a-word-document) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Check a plot after Word import](../../../README.md#check-a-plot-after-word-import)
+> on two sheet sizes to separate PNG encoding from placement and font substitution.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

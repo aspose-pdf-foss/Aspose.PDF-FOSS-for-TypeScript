@@ -158,6 +158,9 @@ count alone cannot establish that the lines wrapped differently. For a
 zero angle compare the bytes with the default. Keep the rotation around
 the completed block in [stamp.ts](../../../src/stamp.ts), outside line
 breaking and alignment.
+For unrotated controls, [compare box heights](2026-12-23-text-authoring-and-font-subsets.md#compare-box-heights)
+and [check the shaped advance](2026-12-23-text-authoring-and-font-subsets.md#compare-kerning-and-wrapping)
+before changing the angle.
 
 ### Check rotated links and inline boxes
 

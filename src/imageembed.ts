@@ -69,7 +69,9 @@ export function sniffImageFormat(data: Uint8Array, error = 'AddImage: unrecogniz
   throw new UnsupportedFeatureError(error);
 }
 
-/** Read the SOF dimensions without allocating JPEG coefficient buffers. */
+/** Read the first SOF without allocating coefficient buffers. For expanded
+ *  hierarchical JPEGs this can understate the final width and height used
+ *  by decodeJpeg, affecting embedding and composeImages (0gjz). */
 export function jpegHeader(data: Uint8Array) {
   let i = 2; // skip SOI (FF D8)
   let adobe = false; // Adobe APP14 marker present (CMYK is stored inverted)
@@ -105,7 +107,7 @@ export function jpegHeader(data: Uint8Array) {
   throw new PdfParseError('AddImage: no SOF marker found in JPEG');
 }
 
-/** Parse a baseline/progressive JPEG SOF marker into an Image XObject. */
+/** Embed the original JPEG bytes with the first frame's declared geometry. */
 export function buildJpegXObject(data: Uint8Array): BuiltImage {
   const { width, height, precision, cs, adobe } = jpegHeader(data);
   const dict: PdfDict = new Map<string, PdfObject>([

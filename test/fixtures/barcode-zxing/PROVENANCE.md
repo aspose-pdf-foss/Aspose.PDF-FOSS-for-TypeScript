@@ -1,5 +1,9 @@
 # PDF417, Data Matrix and XFA linear barcodes
 
+For the [PDF417 and Data Matrix labels](../../../docs/superpowers/notes/2026-12-30-form-data-and-barcodes.md#measure-the-printed-matrix),
+compare the saved page with the encoder matrix at each module centre.
+The external decoder evidence below concerns the captured fixtures.
+
 `xfa.json` records 16 scanlines decoded by ZXing core 3.5.3 using the same
 verified jar and generator described below. `test/helpers/xfa-barcode-cases.ts`
 lays out eight XFA fields, including each explicit Code 128 set. The generator
@@ -22,6 +26,11 @@ The [eight inputs](../../helpers/xfa-barcode-cases.ts) use
 sample is at x = 48. The rows start at y = 108 and advance by 120
 pixels. [The saved results](xfa.json) contain one set for the projection
 and one for the reopened conversion.
+
+The [prototype and dataset check](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#check-a-barcode-after-editing-its-data)
+changes `Batch-19` to `Batch-20` with a visible label. That check compares
+projection and conversion pixels. The independent Code 39 decoding below
+covers the original value.
 
 | XFA type | Input | Recorded payload |
 |---|---|---|

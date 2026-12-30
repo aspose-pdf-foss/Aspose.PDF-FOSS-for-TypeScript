@@ -24,9 +24,13 @@ export type PageArchiveOptions = {
       pages?: readonly number[];
       /** One PDF per page (default) or one PDF for the entire selection. */
       group?: 'page' | 'selection';
+      /** Forwarded to ExtractPages per member. Only the first occurrence
+       * of a repeated tagged page in a single PDF retains its structure. */
       extract?: ExtractPagesOptions;
     }
+  /** One PDF per segment using SplitBy boundaries and blank-page rules. */
   | { kind: 'split'; split: SplitByOptions }
+  /** One image per requested occurrence. Defaults to PNG for every page. */
   | { kind: 'render'; pages?: readonly number[]; image?: ImageOptions }
 );
 

@@ -21,7 +21,9 @@ import { decodeStream, encodeStream } from './filters.js';
 /** The dr, fonts, dedup and compress passes default to true.
  *  Supply images explicitly to enable lossy image optimization. */
 export interface OptimizeOptions extends OperationControlOptions {
-  /** Subset embedded programs, including simple TrueType and Type1C.
+  /** Subset embedded programs, including Type 1 /FontFile and OpenType
+   *  with CFF outlines as well as simple TrueType and Type1C. Unused
+   *  glyph slots can remain in the font with empty outlines.
    *  A shared program needs complete usage information from every user.
    *  A simple user also protects the program's `post` glyph names.
    *  For Type 0 alone the subset can use a nameless version 3 header.
@@ -29,10 +31,14 @@ export interface OptimizeOptions extends OperationControlOptions {
    *  by Q. Disable this pass for such inputs to preserve the outlines. */
   fonts?: boolean;
   /** Merge matching indirect streams. Eligible losslessly encoded images
-   *  can share the smallest encoding of the same samples. */
+   *  can share the smallest encoding of the same samples. Disable when
+   *  images use indirect filters or predictor parameters. Unresolved
+   *  parameters can make different images compare equal (sjds). */
   dedup?: boolean;
   /** Try level 9 Flate on unfiltered and single-Flate streams.
-   *  Keep only smaller payloads. Independent of Save's compressed option. */
+   *  Keep only smaller payloads. Independent of Save's compressed option.
+   *  Disable for indirect filters. An unresolved filter can be lost when
+   *  its encoded bytes are mistaken for unfiltered input (oha0). */
   compress?: boolean;
   /** Prune unused /AcroForm /DR entries before other passes. Defaults to true.
    *  XFA or an incomplete resource scan sets report.dr.skipped.

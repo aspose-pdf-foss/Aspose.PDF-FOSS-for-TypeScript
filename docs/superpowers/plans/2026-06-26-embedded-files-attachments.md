@@ -1,5 +1,8 @@
 # Embedded Files / Attachments Implementation Plan
 
+> For the later document-level transfer API, see the [attachment archive plan](2026-12-01-attachment-archive.md).
+> An exported archive omits page icons.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add read/write support for embedded files — document-level attachments (`/Names /EmbeddedFiles` tree) and `FileAttachment` annotations — to the library.

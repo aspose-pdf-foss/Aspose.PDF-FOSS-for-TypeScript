@@ -7,6 +7,11 @@ requirement. [Parity roadmap](https://chatgpt.com/space/page_4c5f78062b0481919e8
 
 `f2jz.6` is closed with that deferral decision. The fixed-layout HTML exporter
 can inline WOFF with `fonts: 'embed'` and has no EOT sidecar option.
+For separate files, [export a fixed bundle](../../../README.md#embed-fonts-in-fixed-html)
+and keep each page's font rules with its WOFF assets. A WOFF2 input
+can produce [two WOFF files for one PDF font](2026-12-12-html-print-fidelity.md#compare-imported-and-exported-fonts).
+On import, a source with `format("embedded-opentype")` is skipped during
+[source selection](2026-12-12-html-print-fidelity.md#check-font-fallback).
 
 See [fixed-layout export](../../../README.md#export-pdf-to-html) for current
 WOFF options and [print verification](2026-12-12-html-print-fidelity.md)

@@ -48,6 +48,7 @@ export interface SerializeOptions extends OperationControlOptions {
   /** Emit a plaintext linearized ("Fast Web View") layout. With `compressed`,
    *  pack eligible objects within sections (PDF 1.5+, outside PDF/A-1).
    *  Either layout can use Flate compression for the primary hint stream.
+   *  Set `encrypt: false` to authorize plaintext output for encrypted input.
    *  Incompatible with encryption, incremental saves and stream re-filtering.
    *  Defaults to false. */
   linearized?: boolean;

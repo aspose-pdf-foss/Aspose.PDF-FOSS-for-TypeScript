@@ -1,5 +1,5 @@
-// Hidden-data sanitization (`74mf.1`): one call that removes what a document
-// carries beyond what it shows, and says what it removed.
+// Hidden-data sanitization (`74mf.1`). The report counts changes at each
+// step. Verify the saved file separately for data still reachable.
 //
 // It COMPOSES the existing removals rather than re-deriving them — layers go
 // through `ocflatten.ts`, forms through `flatten.ts`, attachments through
@@ -21,31 +21,30 @@ import { deflateSync } from 'node:zlib';
 import { invert, mul, type Matrix } from './text.js';
 import { num } from './pagecontent.js';
 
-/** What `Document.Sanitize` removes. Every toggle defaults to `true` — pass
- *  `false` to keep that category — except `pagesToImages`, which is lossy and
- *  defaults to `false`. */
+/** All steps default to true except pagesToImages. Passing false skips
+ *  that step. Other steps can still remove objects it would have visited. */
 export interface SanitizeOptions {
   /** The `/Info` dictionary and every XMP packet: the catalog's and any
    *  object-level `/Metadata` (a page's, an image's, a font's). */
   metadata?: boolean;
-  /** Every action: document-level JavaScript, `/OpenAction`, the catalog's,
+  /** Remove document-level JavaScript, `/OpenAction`, the catalog's,
    *  pages', annotations' and fields' `/AA`, and annotation and outline
-   *  `/A` actions. Movie activation settings are preserved when keeping
-   *  annotations. A GoTo action on a link or bookmark becomes a plain
-   *  `/Dest`, so navigation survives and the action does not. */
+   *  `/A` actions. Movie activation settings can stay on kept annotations.
+   *  A GoTo on a surviving link or bookmark can become a plain `/Dest`. */
   actions?: boolean;
   /** Embedded files: the `/EmbeddedFiles` name tree, the catalog `/AF`, every
-   *  `/FileAttachment` annotation, and a portfolio's `/Collection`. */
+   *  `/FileAttachment` annotation, and a portfolio's `/Collection`.
+   *  Inspect page /AF separately. It can still reference a file (6nzv). */
   attachments?: boolean;
   /** Every annotation except form widgets (which `forms` governs) and file
    *  attachments (which `attachments` governs) — comments, markup, stamps and
    *  links alike. Removed, not flattened: their ink leaves the page. */
   annotations?: boolean;
-  /** Flatten the interactive form: field values are baked into page content
-   *  and `/AcroForm` is removed. */
+  /** Flatten visible widget appearances and remove `/AcroForm`. Hidden
+   *  widgets can retain their values in page annotations (x4rv). */
   forms?: boolean;
-  /** Flatten optional content: hidden layers are DELETED and the visible ones
-   *  become ordinary content. See `Document.FlattenLayers`. */
+  /** Flatten optional content before forms. Check `layers.unresolved`
+   *  for sections left in place. See `Document.FlattenLayers`. */
   layers?: boolean;
   /** Data a viewer never shows: `/PieceInfo` page-piece dictionaries
    *  (catalog, page and form XObject — where producers keep private
@@ -54,9 +53,9 @@ export interface SanitizeOptions {
    *  `/ID`), and the catalog `/Perms` permissions dictionary, which is how
    *  Reader usage rights (`/UR3`) are granted. */
   privateData?: boolean;
-  /** Replace every page's content with a rendering of it — the one category
-   *  that removes what a page HIDES IN ITS OWN CONTENT: white-on-white text,
-   *  text under an image, glyphs clipped away, anything outside the crop box.
+  /** Replace each page's content with one DeviceRGB image, omitting the
+   *  original text layer and removing the structure tree. Kept annotations
+   *  remain separate. Pages retain their geometry and rotation.
    *  OFF by default, because it is lossy: the page stops having text, vectors
    *  and fonts. `true` uses the defaults; an object chooses `dpi` (default
    *  150, at most 1200), `format` (`'flate'`, lossless, the default, or
@@ -79,8 +78,8 @@ export interface PagesToImagesOptions {
   quality?: number;
 }
 
-/** What each toggle removed; a section is `undefined` when its toggle was off,
- *  so "not asked" reads differently from "nothing found". */
+/** A disabled step has an undefined section. Each enabled step counts
+ *  its own edits after earlier steps such as form and layer flattening. */
 export interface SanitizeReport {
   metadata: {
     /** An `/Info` dictionary was removed. */
@@ -101,7 +100,8 @@ export interface SanitizeReport {
     convertedToDestinations: number;
   } | undefined;
   attachments: {
-    /** Files removed from the `/EmbeddedFiles` tree and the catalog `/AF`. */
+    /** Removals from the `/EmbeddedFiles` tree and catalog `/AF`.
+     *  One shared file can contribute twice. */
     embeddedFiles: number;
     /** `/FileAttachment` annotations removed. */
     fileAttachmentAnnotations: number;
@@ -238,12 +238,9 @@ export function sanitizeDocument(doc: Document, opts: SanitizeOptions = {}): San
     pagesToImages: undefined,
   };
 
-  // Layers go FIRST, so a widget or annotation a configuration hides is
-  // deleted before the form flatten could bake it into page content. That one
-  // ordering is reasoned rather than measured — no fixture hides a widget. The
-  // rest is order-independent by construction: the annotation sweep never
-  // touches a widget (`forms` owns those) or a file attachment (`attachments`
-  // owns those), and the action and metadata sweeps only delete keys.
+  // Resolve optional content before baking visible widgets. Remove ordinary
+  // annotations before rasterizing. The action sweep only counts actions
+  // still reachable along its paths after the earlier passes.
   if (o.layers) report.layers = flattenLayers(doc);
 
   if (o.forms) {

@@ -28,7 +28,8 @@ export interface FontSubstitutionRequest {
   name: string;
   bold: boolean;
   italic: boolean;
-  /** A SAMPLE of the characters the font needs, at most 256 code points. */
+  /** Up to 256 code points for matching. This sample can include
+   *  characters from the encoding that never appear on a page. */
   characters: ReadonlySet<number>;
 }
 

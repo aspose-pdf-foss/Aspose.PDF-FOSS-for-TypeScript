@@ -342,7 +342,9 @@ export class Form {
   /** Recompute every paper-barcode field's content (2srz.4) and redraw what
    *  changed. `Save`, `Sign` and every flatten do this themselves, and a
    *  render draws what it would write; call it to see the report. A barcode
-   *  whose content already matches is left untouched. */
+   *  whose content and appearance are current is left untouched.
+   *  Call before exporting the stored answers. Inspect notRecomputed
+   *  before relying on a printed symbol. */
   RefreshBarcodes(): BarcodeRefreshReport {
     return refreshBarcodeFields(this.doc);
   }

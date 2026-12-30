@@ -1,5 +1,8 @@
 # JPEG lossless decode (SOF3 / SOF11) Implementation Plan
 
+> **Implemented in `ac6.2`.** Compare [both lossless coding methods](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs)
+> after a full save. See the [current precision limits](../../../README.md#jpeg-decoding).
+
 > The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > exposed reversed DAC limits. The snippet below reflects `hof`.
 > L occupies the low nibble and U the high nibble. The independent

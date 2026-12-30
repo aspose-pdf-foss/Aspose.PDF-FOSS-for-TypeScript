@@ -2,19 +2,21 @@
 
 > **Current behaviour (1ygw.2).** Custom calculation and formatting can interpret a bounded statement subset. Only custom calculation follows dependencies outside the calculation order.
 > [Custom scripts](../../../README.md#enable-custom-calculations-and-formats) · [Check each invoice before flattening](../notes/2026-12-19-interactive-forms-and-xfa.md#calculate-and-flatten-one-invoice-per-row) (`1ygw.3`)
+> [Check the second row after merging](../notes/2026-12-19-interactive-forms-and-xfa.md#check-calculations-after-a-merge)
+> for references to the first row and missing document helpers.
 
 > **Script handling (6t2v.2).** Opening the document leaves actions inert. Standard AForm calls, opt-in custom expressions and XFA events have separate evaluation rules.
-> [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Compare calculation and storage](../notes/2026-12-18-migration-and-scope.md#separate-storage-calculation-and-conversion)
 
 > **Current behaviour (upwl.7).** Save, SaveAsync and WriteTo can recalculate AcroForm values and report failures before refreshing barcodes. Calculation is opt-in.
 > [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 
 ## Why
 
-6t2v.2 decided that document-supplied JavaScript is never executed. A filled
-form therefore shows stale totals and unformatted values, and its own input
-rules reject nothing. Most real forms do not use free-form script for these
-jobs. They call Acrobat's standard AForm functions with literal arguments:
+Opening a document leaves its scripts inert (`6t2v.2`). Filling a field
+alone can leave a stale total or unformatted value. Review the
+[explicit calculation, formatting and validation options](../../../README.md#choose-how-to-handle-document-scripts).
+Many forms call Acrobat's standard AForm functions with literal arguments.
 `AFSimple_Calculate("SUM", ["a","b"])` or `AFNumber_Format(2,0,0,0,"$",true)`.
 This feature recognises those call **shapes** and implements their semantics
 natively. The library still executes no JavaScript: no `eval`, no `vm`, and no

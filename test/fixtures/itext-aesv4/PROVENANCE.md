@@ -5,7 +5,9 @@
 credentials and checks the title, a custom page string and extracted text.
 It uses no code from the TypeScript reader. Both documents use the Standard
 handler with V6/R7 and AESV4. The separate document MAC extension is disabled
-to isolate per-object authentication.
+to isolate per-object authentication. The [TypeScript rewrite checks](../../../docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#reopen-a-plaintext-web-copy)
+compare the two Fast Web View layouts and a separate password change.
+Those checks read the committed files without regenerating them.
 
 | File | User | Owner | Layout | SHA-256 |
 | --- | --- | --- | --- | --- |

@@ -1,5 +1,8 @@
 # Source preflight before recovery
 
+> [Current checks for `1t5g.1`](../notes/2026-12-30-inspection-and-output.md#inspect-the-received-bytes)
+> Compare the location of each finding with the recovery reason on the same bytes.
+
 An ingest pipeline can already open a PDF and inspect `doc.recovery`. It also needs to inspect the bytes as received. For example, Open can reconstruct a missing cross-reference table and return all pages. A caller archiving the input still needs to know that the table was missing.
 
 ## Approaches

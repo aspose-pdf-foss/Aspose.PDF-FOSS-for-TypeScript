@@ -1,7 +1,10 @@
 # Page archive implementation plan
 
+> For `2fen.4`, [verify the page manifest](../notes/2026-12-30-content-exchange.md#verify-the-page-manifest)
+> across PDF, split and render modes. Include a repeated tagged page.
+
 > `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
-> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+> See the [backend checks](../notes/2026-12-17-image-placement-and-raster-tools.md#img2--check-the-backend-boundary).
 
 `Document.ExportPageArchive` writes a stored ZIP with a version 1 `pages`
 manifest. PDF mode copies one file per selected page or one file for the

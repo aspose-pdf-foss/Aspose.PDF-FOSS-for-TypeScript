@@ -1,5 +1,9 @@
 # Auto-fit table columns
 
+> [Manual pagination with repeating headers](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned)
+> preserves auto-fit, but a shorter set of rows can change the result (`cpvt`).
+> Use automatic pagination or set the resolved widths before the first draw.
+
 Design for `aspose-pdf-foss-for-ts-qdat`, a P3 follow-up filed during `gl6o.3.3`
 (Markdown tables and links in flow) as "per-column table widths from a style
 option". The measurement below reframes it: the problem is the default, not the

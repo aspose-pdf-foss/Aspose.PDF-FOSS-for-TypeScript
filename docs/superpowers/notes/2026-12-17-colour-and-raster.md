@@ -2,6 +2,8 @@
 
 See [document colour conversion](2026-12-18-document-colour-conversion.md)
 for RGB and CMYK targets, skipped inline images and destination profiles.
+For grayscale, [compare source colour state](2026-12-18-document-colour-conversion.md#check-source-colour-state)
+across streams and [check the order of rasterization](2026-12-30-hidden-data.md#rasterization-and-colour-conversion).
 
 For page encoders, bilevel samples and multi-frame TIFF files, see
 [raster output verification](2026-12-18-raster-output.md).

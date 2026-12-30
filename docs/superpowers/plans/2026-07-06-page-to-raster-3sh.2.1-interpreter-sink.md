@@ -1,5 +1,13 @@
 # 3sh.2.1 — Interpreter/Sink Refactor Implementation Plan
 
+> [Compare clipped glyphs](../notes/2026-12-18-page-rendering.md#compare-text-strokes-and-clips)
+> and [separate the two text paints](../notes/2026-12-18-page-rendering.md#compare-fill-and-stroke-overprint)
+> when checking the blend state (`7zvk`).
+
+> [Follow the seven raster tasks](../notes/2026-12-18-page-rendering.md#compare-page-coordinates-and-pixels)
+> from the shared interpreter to decoded PNG samples. For `3sh.4` and
+> `3sh.5` compare direct shading with pattern paint and check the clip.
+
 > **Page rendering (4gtd).** The interpreter now handles text paint and clipping modes, forwards mesh streams and distinguishes direct shading from pattern paint.
 > The [rasterizer](../../../README.md#choose-an-output-for-shaded-artwork) checks
 > pixel centres against the original shading box for all seven types.

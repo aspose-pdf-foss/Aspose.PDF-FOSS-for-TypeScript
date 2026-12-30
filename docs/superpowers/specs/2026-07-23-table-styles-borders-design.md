@@ -1,5 +1,12 @@
 # Borders, margins, and cell/row/table styles — Design
 
+> [Current styling rules](../../../README.md#style-rows-and-cells) resolve padding
+> per side and replace a border as a whole. Only the table sets the outer
+> frame. [Compare the header rule with adjacent edges](../notes/2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks).
+> `4nw7.2` and `4nw7.3` extended the original all-edge, scalar model below.
+> [Compare padding and side flags](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> An omitted padding side inherits. An omitted border flag in a sides object is off.
+
 **Issue:** `aspose-pdf-foss-for-ts-49l.3` (epic `-49l`, Table authoring & rendering)
 **Date:** 2026-07-23
 **Depends on:** `-49l.1` (core model), `-49l.2` (widths + colspan), `-49l.4` (`page.AddTable` renderer) — all shipped.

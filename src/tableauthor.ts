@@ -32,9 +32,14 @@ export {
  *  which edges to paint. */
 export interface BorderInfo {
   width: number;
+  /** Supply all three RGB components in 0..1, with no gaps. */
   color: [number, number, number];
+  /** On/off lengths in points. Omit or use [] for a solid line. Use a
+   *  dense array with at least one positive entry for a dashed line. */
   dash?: number[];
-  /** Edges to paint. Default `'all'`, which keeps output byte-identical to a
+  /** A side belongs to this box. Adjacent cells can both stroke a shared
+   *  edge. Select it on only one box to paint it once.
+   *  Default 'all', which keeps output byte-identical to a
    *  border written before this field existed. */
   sides?: BorderSides;
 }
@@ -110,7 +115,8 @@ export interface CellTextOptions {
 
 /** Table-level defaults; the cascade root, plus table-only fields. */
 export interface TableDefaults extends CellTextOptions {
-  /** Border around the whole table. */
+  /** Frame around each printed slice. Only table defaults can set it.
+   *  Use border for individual cells, rows or the default grid. */
   outerBorder?: BorderInfo;
 }
 
@@ -164,7 +170,9 @@ export interface RowOptions extends CellTextOptions {
 
 /** `setImage` options: image sizing, placement, and opacity for a cell image. */
 export interface CellImageOptions {
-  /** Explicit image content height in points; default aspect-fit to inner width. */
+  /** Reserve this height in points before vertical padding. The image
+   *  fits both the inner width and this height while preserving aspect
+   *  ratio. Omit for the height implied by the inner width. */
   height?: number;
   /** Horizontal placement in the cell box; default the cell's resolved align. */
   align?: 'left' | 'center' | 'right';
@@ -172,7 +180,7 @@ export interface CellImageOptions {
   valign?: 'top' | 'center' | 'bottom';
   /** Constant opacity 0..1 (reuses /ExtGState). Default 1. */
   opacity?: number;
-  /** Override JPEG/PNG sniffing. */
+  /** Override JPEG, PNG, BMP or TIFF detection. TIFF uses the first frame. */
   format?: 'jpeg' | 'png' | 'bmp' | 'tiff';
   /** Alt text for the /Figure this image gets when the table is drawn with
    *  `{ tagged: true }`. Ignored when the table is drawn untagged. */
@@ -187,9 +195,10 @@ export interface CellImageOptions {
 export interface TableMetrics {
   /** Per-row laid height in points. */
   rowHeights: number[];
-  /** Sum of `rowHeights`. */
+  /** Natural height before pagination. Reprinted headers add height on each continuation. */
   totalHeight: number;
-  /** `cellLines[row][col]` = the wrapped line texts of that cell. */
+  /** Wrapped lines by row and index in that row's cells. A spanning cell
+   *  has one entry. Columns covered by earlier cells add no placeholders. */
   cellLines: string[][][];
   /** @internal The occupancy grid this measurement was taken against. Both
    *  pagination loops already call `measure`, so the safe-break set arrives
@@ -456,7 +465,9 @@ export class CellBuilder {
     public atomics?: BlockAtomic[],
   ) {}
 
-  /** Build the image once and fit it inside this cell. In tagged tables a
+  /** Build one image for this cell. A second call replaces the first.
+   *  The picture paints over the background and behind the text. The
+   *  taller of the two determines the content height. In tagged tables a
    *  Figure precedes the cell text. Supply `alt` for its description or
    *  `artifact: true` for decoration. Combining them throws at setImage
    *  time even if the table will be drawn untagged. Returns this cell. */
@@ -480,7 +491,9 @@ export class CellBuilder {
   }
 }
 
-/** One row: an ordered list of cells plus an optional row-level style. */
+/** A row owns its cells, default cell style and minimum height in points.
+ *  Set the floor with addRow options or setMinHeight. Measure the table
+ *  for the actual height after wrapping and padding. */
 export class RowBuilder {
   readonly cells: CellBuilder[] = [];
 
@@ -556,9 +569,9 @@ export class TableBuilder {
   /** @internal Use {@link createTable}. */
   constructor(readonly defaults: TableDefaults) {}
 
-  /** Append a row with an optional row-level `style` and `minHeight`. With a
-   *  `string[]`, appends one text cell per entry (each inheriting the row +
-   *  table style). */
+  /** Append a row of strings or arrays of styled runs. Pass row styling
+   *  and minHeight directly in opts. Omit cells to build the row one
+   *  cell at a time with RowBuilder.addCell. */
   addRow(cells?: (string | FlowTextRun[])[], opts: RowOptions = {}): RowBuilder {
     const { minHeight, ...style } = opts;
     if (minHeight !== undefined) checkNonNeg('minHeight', minHeight);
@@ -689,15 +702,14 @@ export class TableBuilder {
    *  original column count, and holds the same RowBuilder references (never
    *  mutated). With a repeating-header count `N > 0`, the leftover is prefixed
    *  with the header rows `[0, N)` and the body starts at `max(startRow, N)`, so
-   *  re-drawing reprints the header and never duplicates a header row; the count
-   *  is carried forward so further splits compose. Re-drawing with the same
-   *  `width` yields identical per-column widths. */
+   *  re-drawing reprints the header and never duplicates a header row.
+   *  Explicit widths survive the split. Auto-fit measures the remaining
+   *  rows again and can shift the column boundaries (cpvt). */
   continuationFrom(startRow: number): TableBuilder {
     const t = new TableBuilder(this.defaults);
     t.forcedColumnCount = this.columnCount();
     t.columnSpecs = this.columnSpecs;
-    // Without this the second page of a paginated auto-fit table reverts to
-    // equal fractions and its columns visibly jump mid-table.
+    // Keep auto-fit enabled. The original measurements are not stored here.
     t.autoFit = this.autoFit;
     const n = Math.min(this._repeatingRows, this.rows.length);
     if (n > 0) {
@@ -739,10 +751,11 @@ export class TableBuilder {
     return t;
   }
 
-  /** Resolve the column specs (from {@link setColumnWidths}, or equal columns if
-   *  unset) plus a `totalWidth` in points into concrete per-column widths. Fixed
-   *  columns take their absolute width; fraction columns split the leftover
-   *  `totalWidth - Σfixed` by share. Returns `[]` for an empty table. Throws if
+  /** Resolve the column specs into widths in points. Without specs, use
+   *  equal shares unless autoFitColumns was requested. Fixed widths stay
+   *  absolute even if their sum differs from totalWidth. Fractions share
+   *  the remaining space. Pass the same cellPadding to measure and AddTable.
+   *  Returns `[]` for an empty table. Throws if
    *  the spec count disagrees with the column count, or if fixed columns leave no
    *  room for the fractions. */
   resolveColumnWidths(totalWidth: number, opts: { cellPadding?: number } = {}): number[] {
@@ -773,13 +786,10 @@ export class TableBuilder {
    *  outer width is the sum of those columns and its text is wrapped to
    *  `outer - (padding.left + padding.right)`.
    *
-   *  Cell height is the SUM OF ITS LINE BANDS plus vertical padding — NOT
-   *  `lineCount * leading`, which is what this comment said until `dsw8` and
-   *  is worth correcting loudly: a whole issue was filed on the stale reading,
-   *  proposing to replace a height model that had already been replaced. A
-   *  band is as tall as its tallest content, so a larger run — or an inline
-   *  image (`cell.atomics`) — grows the row by itself. Row height is the
-   *  tallest cell, floored at the row's `minHeight`; total is the row sum.
+   *  Sum the line bands for text, allowing taller runs and inline images.
+   *  An empty cell normally reserves one leading. Compare with the height
+   *  of the cell image, then add vertical padding. Each row honours its
+   *  minHeight. A multi-row cell adds any deficit to its last covered row.
    *  Padding resolves per cell through cell ?? row ?? `cellPadding` ?? table ??
    *  2pt, so it is read inside the cell loop rather than once up front. */
   measure(columnWidths: number[], opts: {

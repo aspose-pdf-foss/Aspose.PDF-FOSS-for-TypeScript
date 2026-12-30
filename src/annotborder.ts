@@ -6,7 +6,9 @@ import { isArray, isDict, isName, name, type PdfDict, type PdfObject } from './t
  *  and retained on imported annotations. */
 export interface DrawingBorderOptions {
   borderStyle?: 'solid' | 'dashed';
-  /** Dash lengths in points for the dashed style. Defaults to 3 on, 3 off. */
+  /** On/off lengths in points. Set borderStyle to 'dashed' to use them.
+   *  Omit or pass [] for the default 3 on, 3 off. Otherwise supply finite
+   *  non-negative lengths with at least one positive entry. */
   dashPattern?: number[];
 }
 

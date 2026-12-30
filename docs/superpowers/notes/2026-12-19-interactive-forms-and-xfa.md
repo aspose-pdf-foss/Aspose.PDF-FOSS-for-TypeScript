@@ -114,6 +114,26 @@ and `ToImage` on the projection. Read annotations and editable fields
 from a converted copy. Two consecutive calls without an edit return
 the same array on OPM 1644. Neither call runs conversion events.
 
+### Export the previewed form
+
+On OPM 1644 (`1ygw.1`), compare the projected sheets at half scale with
+and without `annotations: false`. Both buffers match their counterparts.
+The projection has incorporated the widget appearances into page content.
+Keep those two sheets and compare the document methods below before and
+after default conversion on a copy.
+
+| Read | After preview | After conversion |
+|---|---|---|
+| Fresh `GetXfaPages().length` | 2 | 0 |
+| `ToSvgBundle().entryPoints` | `page-1.svg` | `page-1.svg`, `page-2.svg` |
+| `ToHtmlBundle({ split: true }).entryPoints` | `page-1.html` | `page-1.html`, `page-2.html` |
+| `RecognizeText` with default selection and force off | One skipped page | Two skipped pages |
+
+Use an engine whose `recognize` returns an empty list. All skips should
+say `has-text`, including the placeholder. Check the [OCR and bundle
+selection rules](2026-12-30-inspection-and-output.md#locate-recognized-text)
+on a regular PDF separately.
+
 ## D2 · Compare calculation with display
 
 Run the [invoice example](../../../README.md#enable-custom-calculations-and-formats)
@@ -181,6 +201,26 @@ Narrow `Total` to `[36, 640, 66, 664]` and repeat. Both complete amounts
 still extract from the flattened copies. Inspect the printed currency
 and decimals at the right edge before accepting the template.
 
+### Check calculations after a merge
+
+For `1ygw.2` and `1ygw.3`, run [combinedInvoices](../../../README.md#calculate-each-invoice-before-flattening)
+with the same template. Reopen the result and read each page separately.
+Expect two pages, the amounts above in row order and no fields.
+
+For an editable comparison use `output: 'combined'` with the same three
+names in `keepFields`. Start with `stale` in the total, save and reopen
+before calling `Form.Recalculate({ customScripts: true })`.
+
+- In the original example `GetJavaScripts()` returns no `pricing` entry
+  after merging. Both actions still call `price`. Expect two
+  `unsupported` reasons and unchanged totals (`0kzi`).
+- Replace the calculation on the template with
+  `event.value = getField('Qty').value * getField('Price').value;`.
+  This removes the helper and the discount. The independent totals are
+  120 and 50. The merged form currently reports success and writes 120
+  twice (`jxq5`). Inspect `Qty_2` and the literal field names in the
+  second action. Compare the [copied field rules](../../../README.md#check-copied-fields-and-navigation).
+
 ## D4 · Check prototype inheritance before layout
 
 [Local references](../../../README.md#resolve-local-xfa-prototypes)
@@ -213,6 +253,13 @@ Reopen the saved PDF. Page 1 extracts `Batch-20` and its entire
 `ToPixels({ scale: 2 }).data` buffer matches the second projection.
 This tests the inherited control and updated drawing. The independent
 decode below uses the original `Batch-19` input with the label hidden.
+
+For `1ygw.4` and `1ygw.5`, check the output type before proceeding to
+record filling. After this barcode-only conversion the XFA entry is
+gone but there are no terminal fields to fill. Calling `FillFormRecords`
+on the result raises `UnsupportedFeatureError` before reading a row.
+To print different labels, set the dataset on a fresh copy for each
+record before converting. An AcroForm text edit cannot change painted bars.
 
 ## D5 · Compare the barcode pixels
 

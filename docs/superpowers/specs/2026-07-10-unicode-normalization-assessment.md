@@ -4,6 +4,10 @@
 **Date:** 2026-07-10
 **Outcome:** Deferred — no code shipped. Documented limitation; revisit on a concrete failing case.
 
+For current authoring behaviour, [choose a normalization form](../../../README.md#choose-a-normalization-form-for-shaping)
+and [check glyph coverage separately from extraction](../notes/2026-12-23-text-authoring-and-font-subsets.md#check-logical-text-and-coverage).
+An unmapped character can appear in the preceding glyph's Unicode mapping.
+
 ## Question
 
 Does the Phase-3 shaping pipeline (`src/shape.ts`) require a Unicode

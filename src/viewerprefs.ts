@@ -88,7 +88,8 @@ export interface ViewerPreferences {
   /** Inclusive, one-based page ranges for the print dialog. The writer
    *  checks each pair against the current page count. After extraction
    *  or imposition use the page numbers of the resulting PDF. The reader
-   *  checks pair structure without imposing the current page count. */
+   *  checks pair structure without imposing the current page count.
+   *  Use null in an update to delete the entry. An empty list reads as absent. */
   printPageRange?: readonly PrintPageRange[];
 }
 

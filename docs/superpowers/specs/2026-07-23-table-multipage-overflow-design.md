@@ -1,5 +1,12 @@
 # Multi-page overflow / auto-pagination — Design
 
+> [Check a cropped, rotated anchor](../notes/2026-12-30-table-authoring.md#change-the-starting-page).
+> Automatic pages append at the document end and inherit the MediaBox.
+> Validate margins before drawing (`zf58`). For manual continuation,
+> [compare auto-fit with fixed widths](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned).
+> For `4nw7.1`, [vary the header minimum](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> Compare the remainder and final y together. A taller heading can displace an entire row.
+
 **Issue:** `aspose-pdf-foss-for-ts-49l.5` (epic `-49l`, Table authoring & rendering)
 **Date:** 2026-07-23
 **Depends on:** `-49l.4` (page.AddTable rendering + public API), `-49l.3` (styles/borders), both shipped.
@@ -173,7 +180,7 @@ The paginating path calls the same helpers per page.
 ## `tableauthor.ts` change
 
 Add an internal continuation constructor so a remainder is a first-class,
-re-drawable `TableBuilder` whose column resolution is identical to the original:
+re-drawable `TableBuilder` with the original grid count and column specs:
 
 ```ts
 class TableBuilder {
@@ -192,7 +199,8 @@ class TableBuilder {
 `columnCount()` returns `forcedColumnCount ?? <rows-derived count>`. Because the
 continuation carries the original `columnSpecs` and column count, calling
 `page.AddTable(remainder, x, top, { width, … })` re-runs `resolveColumnWidths(width)`
-to the **same** per-column widths as the first page.
+with the same budget. Equal and explicit widths match the first page.
+Auto-fit can change when a row drops out of the remainder (`cpvt`).
 
 ## Testing (TDD, vitest — extend `test/table-render.test.ts`)
 

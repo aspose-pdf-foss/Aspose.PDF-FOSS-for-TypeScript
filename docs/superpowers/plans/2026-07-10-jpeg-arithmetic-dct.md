@@ -1,5 +1,8 @@
 # JPEG arithmetic-coded DCT decode (SOF9/SOF10) Implementation Plan
 
+> **Implemented in `ac6.1`.** Check [partial redaction of both arithmetic processes](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs)
+> and [DAC conditioning](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#arithmetic-jpeg-conditioning).
+
 > The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > exposed reversed DAC limits. The snippet below reflects `hof`.
 > L occupies the low nibble and U the high nibble. The independent

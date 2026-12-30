@@ -205,8 +205,9 @@ const operandsFor = (
 /**
  * Rewrite a content stream's colour operators to `to`.
  *
- * Never throws: a damaged operator is left exactly as it was. The graphics
- * state is a `q`/`Q` stack of the fill and stroke spaces, both starting at
+ * Each call starts a fresh `q`/`Q` stack of fill and stroke spaces.
+ * A page with several streams can carry colour state across a boundary
+ * that this per-stream pass misses (twlo). Both spaces start at
  * DeviceGray -- PDF's initial colour is black in DeviceGray, which is a fact
  * about the format and NOT about the target, so it is seeded the same way
  * whatever `to` is -- and an unbalanced `Q` clamps at the bottom rather than
@@ -252,8 +253,8 @@ export function colorOps(
           op.operator === 'g' || op.operator === 'G' ? GRAY
             : op.operator === 'rg' || op.operator === 'RG' ? { kind: 'rgb' }
               : { kind: 'cmyk' };
-        // The operator states its own space, so what the state records is the
-        // space the REWRITTEN operator sets -- the target, always.
+        // This records the output space. A later source sc or SC can
+        // still supply components in the original device space (c3oq).
         const after: GraySpace = { kind: to } as GraySpace;
         cur = fill ? { ...cur, fill: after } : { ...cur, stroke: after };
         const n = nums(op.operands);

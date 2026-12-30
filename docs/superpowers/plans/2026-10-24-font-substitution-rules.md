@@ -1,5 +1,8 @@
 # Font Substitution Rules Implementation Plan
 
+> **Current behaviour (g0ky.6).** The handler runs before the rules. Clearing the rules leaves the handler installed.
+> [Preview a substitution](../../../README.md#preview-a-font-substitution) · [Check callback caching](../notes/2026-12-30-font-management.md#substitution-checks)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Per-document name -> name font substitution rules and a custom handler, consulted before the built-in substitution ladder when RENDERING a non-embedded font.

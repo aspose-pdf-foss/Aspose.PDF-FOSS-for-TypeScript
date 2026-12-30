@@ -53,6 +53,40 @@ All ten reopened outputs matched the original page's `GetText()`
 and `ToPixels().data`. Compare both for each input. A successful
 page instruction comparison alone says nothing about glyph retention.
 
+## Compare Type 1 and OpenType CFF
+
+For `29z6.1` and `29z6.2`, use the two [Nimbus Sans programs](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regulart1--nimbussans-regularafm).
+The following measurements use Node 24.16.0 and the builders on
+`b3f15146`. The original issue measurements used earlier inputs.
+Run [subsetFonts](../../../README.md#check-simple-font-subsetting)
+and, on a fresh copy, run `Optimize()` with all four defaults.
+Use an ordinary full save in each case.
+
+| Input | Input PDF bytes | Font stream bytes saved | Font pass alone, PDF bytes | Defaults, PDF bytes |
+|---|---:|---:|---:|---:|
+| `buildType1Pdf(t1, { text: 'AVA', size: 40 })` | 105,090 | 80,309 | 24,803 | 24,803 |
+| `buildCffOttoPdf({ otto, content: '(AVA)' })` | 63,662 | 52,739 | 10,922 | 10,919 |
+
+Both font reports showed three glyphs kept and 852 dropped. In each
+case the reopened page extracted `AVA` and matched all original
+`ToPixels().data` bytes. Compare each output with its own input.
+Check the program structure as well as the visible result.
+
+- [Type 1](../../../test/optimize-type1.test.ts) keeps glyph names,
+  subroutines and the outlines for A and V. Check the blank B and
+  the three segment lengths. Try an unresolved code separately and
+  inspect `skipped`. [Removing the program](2026-12-14-font-unembedding.md#convert-after-removing-the-program)
+  has different consequences for the renderer.
+- [OpenType CFF](../../../test/optimize-otto.test.ts) keeps the sfnt
+  wrapper. Reparse `/FontFile3` with `parseSfnt` and compare the
+  `cmap`, glyph indices and CFF outlines. Exercise both simple PDF
+  subtypes. The CID-keyed variant is assembled by the test from the
+  same face and checks a different mapping.
+
+```sh
+npm test -- test/optimize-type1.test.ts test/optimize-otto.test.ts
+```
+
 ## Check the active font
 
 These two manual cases on `a97d6534` exercise font selection before

@@ -12,7 +12,9 @@ import { UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
 /** One draw in content order. Keep the original result to call its methods.
  *  Measurements are snapshots. A stale target raises `RangeError`, so
- *  enumerate again after editing. Form depth and structure can limit edits. */
+ *  enumerate again after editing, even for another draw in the same stream.
+ *  Editing through more than eight nested Forms or copying a Form with
+ *  structure parents raises `UnsupportedFeatureError`. */
 export interface EditableImagePlacement extends ImagePlacement {
   /** Omit this draw. Resources can survive, so this is unsuitable for redaction. */
   Hide(): void;

@@ -1,5 +1,10 @@
 # Table Repeating Header Rows Implementation Plan
 
+> [Compare heading positions](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned)
+> after the widest row drops out of a manual remainder (`cpvt`). Check for
+> [header-only slices](../notes/2026-12-18-authoring.md#when-only-the-header-fits)
+> before looping over a remainder (`x9fv`).
+
 > `7efj` · [Tagged tables](../../../README.md#tagged-tables) give each reprinted header
 > its own row in the same table. Explicit cell roles override the default
 > column scope. [Check both pagination modes](../notes/2026-12-18-authoring.md#tagged-table-authoring).

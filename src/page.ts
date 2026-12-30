@@ -449,7 +449,9 @@ export class Page {
   }
 
   /** Create a paper forms barcode field whose widget lands on this page.
-   *  A thin forwarder to Form.AddBarcodeField with `page` bound to this page. */
+   *  Supply opposite corners in rect. Use fields to select the source
+   *  answers and Form.RefreshBarcodes to inspect the calculated value.
+   *  For a fixed symbol placed by width and height use AddBarcode. */
   AddBarcodeField(init: Omit<BarcodeFieldInit, 'page'>): TextField {
     return addBarcodeField(this.doc, { ...init, page: this.Number });
   }
@@ -602,6 +604,8 @@ export class Page {
   /** Measure and edit individual image draws, including inline images and
    *  draws inside Forms. The optional positive finite `minDpi` flags a draw
    *  if either measurable axis is strictly below it. Re-enumerate after edits.
+   *  After Reorder, read the page from Document.Pages again for its current
+   *  number. A retained Page can report its previous position (oq43).
    *  Use {@link Images} for page-wide edits to an image resource. */
   GetImagePlacements(options: { minDpi?: number } = {}): EditableImagePlacement[] {
     return collectImagePlacements(this.doc, this, options.minDpi);
@@ -842,7 +846,9 @@ export class Page {
    *  for embedding. The ink can extend beyond the advance. Inherits the font's shaping
    *  default. Pass the same direction, script, language and feature overrides
    *  as {@link AddText} to include the same glyph advances. An ordered
-   *  `fallbackFonts` list selects a covering face per cluster, as in AddText. */
+   *  `fallbackFonts` list selects a covering face per cluster, as in AddText.
+   *  Use a positive finite size. Measurement alone can accept a font name
+   *  or size that drawing rejects (cvut). */
   MeasureText(
     text: string, fontSize = 12, font: AuthoringFont = 'Helvetica',
     opts: Pick<StampOptions, 'shape' | 'dir' | 'script' | 'language' | 'features' | 'fallbackFonts'> = {},
@@ -862,7 +868,9 @@ export class Page {
    *  For an embedded font, {@link StampOptions.shape} (with `dir`/`script`/
    *  `language` and `features`) enables bidi reordering, Arabic joining
    *  and OpenType substitution and positioning. Supply text in logical
-   *  order. Standard-14 fonts ignore shaping options. */
+   *  order. Standard-14 fonts ignore shaping options. A shaped stamp can
+   *  draw in visual order. Supply `fallbackFonts: []` for strict coverage
+   *  with the primary face and a logical /ActualText span. */
   AddText(text: string, x: number, y: number, options?: StampOptions): void {
     stampText(this.doc, this, text, x, y, options ?? {});
   }
@@ -914,8 +922,10 @@ export class Page {
    *  overflow horizontally. A split inside a word adds no space to the
    *  remainder. A style change alone does not split a word. Continue
    *  with the returned runs to preserve their colours and fonts.
-   *  Returns `null` when nothing remains. If the first line
-   *  is too tall, the whole input remains. Set `rotate` to turn
+   *  Returns `null` when nothing remains to lay out, including for wholly
+   *  undrawable input. If the first line is too tall, retry with more
+   *  height. Keep the original text because the remainder can lose
+   *  leading spaces even when nothing fits (nm8h). Set `rotate` to turn
    *  the laid-out lines about (x, y) in degrees, positive counter-clockwise.
    *  The angle preserves the remainder. Link annotations and inline
    *  boxes currently stay in their unrotated positions.
@@ -1030,7 +1040,8 @@ export class Page {
    *  containing width. Returns `usedHeight`, `skipped`, `unsupported` and
    *  the unplaced `remainder`. A forced break can leave room unused. Pass
    *  the remainder to `placeElements` at the same width to retain percentage
-   *  sizes. If the first element cannot fit, increase the height or use
+   *  sizes. Placing a target from the remainder can add a forward link
+   *  to the earlier page. If the first element cannot fit, increase the height or use
    *  `Document.AddHtml` or a `Flow` for automatic pagination. */
   AddHtml(src: string | HtmlDocument, rect: [number, number, number, number], options: HtmlFlowOptions & {
       /** Gap between consecutive blocks, on top of the CSS margins. Default 0,
@@ -1114,7 +1125,8 @@ export class Page {
 
   /** Start a buffered vector-drawing session on this page. Operators are
    *  accumulated until you call apply(), which splices them into /Contents
-   *  while preserving existing content. */
+   *  while preserving existing content. Start a fresh builder after a
+   *  nonempty apply() or a rejected path coordinate. */
   Graphics(): PageGraphics {
     return new PageGraphics(this.doc, this);
   }
@@ -1124,6 +1136,8 @@ export class Page {
    *  widget appearances. Text and text clips use the viewer's fonts. Vertical runs
    *  position a tspan per glyph. Axial and radial shadings use native SVG
    *  gradients. Pattern fills on outline text use a temporary glyph clip.
+   *  Check stroked text against ToPixels. SVG can omit stroking alpha
+   *  or emit a hairline as an invisible zero-width stroke.
    *  A selected fill pattern can hide a solid text stroke in modes 1, 2, 5 and 6.
    *  Patterned strokes clip to filled outlines. An empty outline can
    *  leave the pattern unclipped. A dashed outline can lose the join
@@ -1133,6 +1147,8 @@ export class Page {
    *  mask backdrop and treats knockout groups as ordinary groups.
    *  CSS isolation cannot reset the backdrop between paints. Compare
    *  the overlap with {@link ToPixels} at the intended output scale.
+   *  Both SVG routes can extend native gradients beyond their PDF bounds
+   *  or lose shading opacity. Use ToImage to check the backdrop.
    *  For function and mesh shadings use Document.ToSvgBundle
    *  to obtain PNG patches in place of the standalone gray fallback. */
   ToSvg(options?: SvgOptions): string {
@@ -1159,6 +1175,8 @@ export class Page {
    *  Semantic mode includes detected vector plots as PNG crops. For a
    *  figure spanning pages, only this page's crops and marked images qualify.
    *  A tagged figure can retain its description without an image source.
+   *  Without a plot crop, a nested caption can be omitted. Keep an
+   *  editable caption in a sibling paragraph.
    *  Fixed mode positions vertical glyphs individually using PDF metrics.
    *  It omits invisible text runs, including invisible OCR layers.
    *  Use `fragment: true` for body markup without the page and font CSS. */
@@ -1235,7 +1253,10 @@ export class Page {
    *  supply `bradley` to compare each pixel with its local mean.
    *  Anti-aliased vector fills (nonzero/even-odd) composite onto an RGBA canvas
    *  at device resolution (`scale`, or `width`/`height`), honoring `/Rotate` and
-   *  the crop/media box. The page backdrop defaults to white and accepts
+   *  the crop/media box. One target dimension preserves aspect ratio.
+   *  Two dimensions set the exact output size. The built-in renderer can
+   *  use bundled outlines for unembedded Standard-14 fonts.
+   *  The page backdrop defaults to white and accepts
    *  transparent or a normalized RGB or RGBA color.
    *  The built-in renderer clips shading and tiling fills to available
    *  glyph outlines. If it cannot build that clip, it falls back to solid
@@ -1271,7 +1292,9 @@ export class Page {
 
   /** Embed JPEG, PNG, BMP or TIFF bytes as an image XObject and paint it
    *  into `[x, y, width, height]` in PDF user space. Set `opts.page` to
-   *  select a zero-based TIFF frame. Existing content is preserved. */
+   *  select a zero-based TIFF frame. Existing content is preserved.
+   *  An expanded hierarchical JPEG can record the smaller base frame
+   *  dimensions (0gjz). Compare against a decoded PNG before using its DPI. */
   AddImage(data: Uint8Array, rect: [number, number, number, number], opts?: AddImageOptions): void {
     addImage(this.doc, this, data, rect, opts ?? {});
   }
@@ -1311,9 +1334,9 @@ export class Page {
   }
 
   /** Lay out a built table (see {@link createTable}) with its top-left corner at
-   *  (x, top) in PDF user space and draw its backgrounds, cell text (aligned),
-   *  and borders into this page's /Contents. `opts.width` is the total table
-   *  width in points; `opts.cellPadding` supplies the table level of the padding
+   *  (x, top) in PDF user space. Paint backgrounds, images, text and borders
+   *  in that order. `opts.width` is the column budget in points.
+   *  `opts.cellPadding` supplies the table level of the padding
    *  cascade (default 2), which a row or cell `padding` overrides.
    *  Rows joined by a span stay together. The first group can overflow
    *  `bottomMargin` if it cannot fit. Continue with `result.remainder` or
@@ -1392,9 +1415,11 @@ export class Page {
    *  and other draws of the same stream (sqd2). Open a copy if the source
    *  bytes must stay intact. Inspect all surviving placements after saving.
    *  Partial JPEG coverage requires decoding the image, including all
-   *  progressive scans. Covered pixels become opaque black regardless of
-   *  marker colour. The replacement uses Flate-compressed 8-bit DeviceRGB
-   *  even for 12-bit DCT input. Grayscale JPEG soft masks are resampled
+   *  progressive scans. Arithmetic, predictive lossless and hierarchical
+   *  JPEGs use the reconstructed grid of the final image. Covered pixels
+   *  become opaque black regardless of marker colour. The replacement uses
+   *  Flate-compressed 8-bit DeviceRGB even for 12-bit DCT input.
+   *  Grayscale JPEG soft masks are resampled
    *  to the base image grid. Mask inversion is ignored (xl3q) and a
    *  broken mask can leave uncovered pixels opaque (40do).
    *  An inverted RGB /Decode mapping on a JPEG

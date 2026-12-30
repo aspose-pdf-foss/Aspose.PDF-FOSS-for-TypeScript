@@ -233,8 +233,8 @@ parse-error emission with line/col, the preprocessing pass, the steering seam.
 and `<template>` (`zch2.1.3`) — whose fixtures come from web-platform-tests
 rather than html5lib-tests, which no longer carries them; see
 `2026-08-26-html5-tree-construction-design.md`. Also out: character-encoding detection from bytes, and the
-scripting flag — which is off, both because a print pipeline runs no script and
-because whether document-supplied JavaScript should ever execute is an open
-decision under `6t2v.2`.
+scripting flag. The HTML print pipeline keeps scripting disabled.
+`6t2v.2` is settled. [Form expression handling](../../../README.md#choose-how-to-handle-document-scripts)
+is independent of HTML parsing.
 
 Nothing here produces PDF.

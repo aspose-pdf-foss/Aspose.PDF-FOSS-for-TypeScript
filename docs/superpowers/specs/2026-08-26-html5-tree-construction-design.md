@@ -262,8 +262,9 @@ implied end tags, reset-the-insertion-mode, the tokenizer seam, and 1,328
 vendored cases green.
 
 **Out, and tracked:** foreign content, `<template>` and fragment parsing
-(`zch2.1.3`); processing instructions (`zch2.9`); the scripting flag (off, and
-`6t2v.2` decides whether it ever turns on); character-encoding detection from
-bytes (`zch2.8`); the public `parseHtml` export (`zch2.1.3`).
+(`zch2.1.3`), processing instructions (`zch2.9`), character-encoding detection
+from bytes (`zch2.8`) and the public `parseHtml` export (`zch2.1.3`).
+
+The scripting flag stays off by decision (`6t2v.2`).
 
 Nothing here produces PDF.

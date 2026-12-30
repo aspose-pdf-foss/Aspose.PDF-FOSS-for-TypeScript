@@ -5,6 +5,101 @@ colour modes. Use [the same page](../../../README.md#check-text-shading-and-over
 with the built-in renderer for these checks. A custom raster backend
 receives the whole PDF and can make different rendering decisions.
 
+## Compare page coordinates and pixels
+
+For `3sh.1` and `3sh.2`, start with the [rotated label](../../../README.md#match-svg-and-png-page-bounds).
+Open the saved PDF once. Run both outputs on the same page. The shared
+[interpreter](../../../src/pagerender.ts) sends painting operations to
+the [SVG](../../../src/svgrender.ts) or [raster](../../../src/raster.ts)
+renderer. A PNG preview does not require serialising an SVG.
+
+For a [sharp join](2026-12-18-authoring.md#draw-and-reopen-four-shapes),
+compare the same chevron with miter limits 2 and 10. The PDF operators
+and raster tips differ. SVG omits the limit in both cases (`xp9c`).
+
+At `194e4a79` the crop SVG had a 140 × 200 viewBox and a `Proof`
+text transform of `matrix(0 1 -1 0 90 20)`. On the media box the
+viewport became 160 × 240 and the translation became 100, 40.
+At width 280 the crop PNG was 280 × 400 and the media PNG 280 × 420.
+With both dimensions set to 280 × 300, both pages filled that size.
+Read pixels from the top left at byte offset `y * stride + 4 * x`.
+
+| Raster task | Check |
+|---|---|
+| `3sh.2.1` | Compare [interpreter events](../../../test/pagerender.test.ts) with the [SVG elements](../../../test/svgrender.test.ts). Trace the path, transform and active clip through save and restore. |
+| `3sh.2.2` | In the [fill tests](../../../test/raster.test.ts), the red rectangle at PDF (20, 20) on a 200-point page covers pixel (50, 150). Look for partial coverage on a diagonal and check each winding rule. |
+| `3sh.2.3` | Check [stroke caps and joins](../../../test/raster-stroke.test.ts), the gaps between dashes and the device width of a hairline under unequal scales. |
+| `3sh.2.4` | Check [nested clips](../../../test/raster-clip.test.ts) at a point in the intersection and another inside just one path. Sample the hole in the even-odd ring. |
+| `3sh.2.5` | Use the [four-colour image](../../../test/raster-image.test.ts) to distinguish a vertical flip from a rotation. In SVG, inspect the transform and the embedded image data separately. |
+| `3sh.2.6` | For the [embedded TrueType box](../../../test/raster-text.test.ts), expect red at (100, 115) and white at (30, 30). Test the reversed inner contour on the second font. |
+| `3sh.2.7` | Exercise the [CFF charstrings](../../../test/cff.test.ts) and check the rendered `/FontFile3` glyph in the text tests. |
+
+## Check the bundled outlines
+
+For `3sh.3`, use the [unembedded font fixture](../../../test/raster-std14.test.ts)
+with a 200 × 100 page, 60-point text at (20, 25), no explicit encoding
+and no registered render fonts. Render at scale 1. Count pixels where
+each RGB channel is below 100. The following counts used `194e4a79`
+and a capital H in all twelve Latin faces.
+
+| Family | Regular | Bold | Italic or oblique | Bold italic or oblique |
+|---|---:|---:|---:|---:|
+| Helvetica | 525 | 823 | 548 | 809 |
+| Times | 502 | 844 | 531 | 792 |
+| Courier | 470 | 772 | 496 | 735 |
+
+For Symbol code `61` hex the count was 427. For ZapfDingbats code
+`21` hex it was 350. Visible ink alone cannot identify the character.
+Check the interior of a glyph, the advance and the extracted Unicode
+separately. For these two bytes, `GetText()` returned `a` and `!`
+respectively (`lh8y`). Ordinary SVG text also uses the decoded string
+and depends on the viewer's available fonts.
+
+The [14 source fonts](../../../fonts/SOURCES.md) total 4,421,424 bytes.
+The deflated payloads total 2,441,016 bytes before base64 encoding.
+The generated TypeScript file occupies 3,255,346 bytes. These figures
+measure the data in the checkout, before npm archive compression.
+
+## Compare native gradients
+
+For `3sh.4` and `3sh.5`, open the 200 × 200 pages in the
+[fixture builders](../../../test/helpers/build-svg-fixtures.ts).
+Compare `ToPixels()` with [decoded PNG samples](../../../test/helpers/decode-png.ts)
+from `ToImage()`. On each of the first five pages below the two
+raster paths matched at every pixel. Coordinates are zero-based
+and all samples here had alpha 255.
+
+For the SVG column, encode `page.ToSvg()` with `TextEncoder` and place
+it on a new 200 × 200 page with `AddSVGObject(bytes, [0, 0, 200, 200])`.
+Sample that page with `ToPixels()`. The SVG entry from `ToSvgBundle()`
+matched the standalone markup for each of these inputs. This comparison
+uses the library's SVG importer. It does not test a browser.
+
+| Fixture and point | Direct raster RGB | After SVG placement | What to inspect |
+|---|---|---|---|
+| `axialShadingPdf`, (100, 100) | 127, 0, 128 | 127, 0, 129 | Midpoint of the red-to-blue ramp. Allow rounding. |
+| `axialShadingClippedPdf`, (6, 100) | 255, 255, 255 | 255, 255, 255 | The explicit path clip starts at x = 50. |
+| `shadingPatternPdf`, (191, 100) | 255, 255, 255 | 255, 255, 255 | The pattern fills a 100-point square. Check the sides of the square too. |
+| `bboxShadingPdf`, (6, 100) | 255, 255, 255 | 247, 0, 8 | The SVG clip omits the shading's own `/BBox` (`6ecy`). |
+| `radialShadingPdf`, (191, 100) | 255, 255, 255 | 0, 0, 255 | The radius is 80. The SVG extends blue beyond the rim despite `/Extend [false false]` (`w1l4`). |
+| Axial with half opacity, (100, 100) | 191, 128, 191 | 127, 0, 129 | The SVG rectangle lacks the nonstroking opacity (`z2z7`). |
+
+For the last row add `/ExtGState << /G << /ca 0.5 >> >>` to the axial
+page resources and paint `q /G gs /Sh0 sh Q`. Inspect the SVG rectangle
+and gradient definition before placing the SVG.
+
+In [the shading tests](../../../test/raster-shading.test.ts), compare
+direct `sh` with `scn` pattern paint. At x = 54 and 146 on row 100 the
+pattern measured (243, 0, 12) and (9, 0, 246). The axial shading with
+an explicit path clip measured (185, 0, 70) and (68, 0, 187). The
+pattern's axis spans only the square. For `SCN` check the
+[stroke outline](#patterned-stroke-clips) as well.
+
+```sh
+npm test -- test/pagerender.test.ts test/svgrender.test.ts test/raster.test.ts test/raster-stroke.test.ts test/raster-clip.test.ts test/raster-image.test.ts
+npm test -- test/raster-text.test.ts test/cff.test.ts test/raster-std14.test.ts test/raster-shading.test.ts
+```
+
 ## Annotation and widget previews
 
 For `57b`, run the [preview example](../../../README.md#preview-annotations-and-widgets)
@@ -66,6 +161,40 @@ npm test -- test/annotrender.test.ts test/flatten-annotations.test.ts
 [SVG](../../../src/svgrender.ts) uses the viewer's text shapes. For HTML
 compare [the backdrops](2026-12-18-html-export.md#check-the-backdrops)
 separately from selectable text.
+
+### Compare text strokes and clips
+
+Use [buildSvgPdf](../../../test/helpers/build-svg-fixtures.ts) with a
+180 × 120 MediaBox starting at the origin and a Type 1 Helvetica resource
+named `F1`. Replace `N` with each mode from 0 through 7.
+
+```text
+q 0 0 1 rg 0 1 0 RG 4 w
+BT /F1 100 Tf 30 20 Td N Tr (H) Tj ET
+1 0 0 rg 0 0 180 120 re f Q
+```
+
+At scale 1, count pixels with red 255 and green 0 in `ToPixels()`.
+In modes 0–3 the rectangle covers all 21,600 pixels. In modes 4–7
+only 1,422 match. Check the edge at device (36, 60) too. It is white
+for 4 and 7, pale green `[52, 255, 52]` for 5 and 6. The clip follows
+the glyph interior even when the stroke extends outside it.
+`GetText()` returns “H” in every case. The counts use the bundled
+outlines and can change with font substitution.
+
+Remove the rectangle, change the stroke to red and use `1 Tr` to
+isolate the outline. Count pixels with green below 255 and compare the
+opening `<text>` tag in `ToSvg()`. These checks inspect the markup.
+
+| PDF state | Raster pixels affected | SVG observation |
+|---|---|---|
+| `4 w`, `/ca 1 /CA 1` | 1,831 | Red stroke of width 4 |
+| `4 w`, `/ca 1 /CA 0` | 0 | Same stroke with no `stroke-opacity` (`uky9`) |
+| `1 w`, opaque | 744 | Stroke of width 1 |
+| `0 w`, opaque | 744 | `fill="none"` and `stroke-width="0"` suppress the hairline (`svkr`) |
+
+Apply the alpha pairs through an ExtGState before the text. Keep the
+fill alpha unchanged to isolate the missing stroke alpha.
 
 ## Pattern fills on text
 
@@ -152,6 +281,43 @@ shared edges and derives the Coons interiors. The geometry tests establish
 internal identities and sampled results. They do not compare a full patch
 render with an independent PDF viewer.
 
+### Sample shading interiors and gaps
+
+For `4gtd.3`–`4gtd.5`, use the [function fixtures](../../../test/helpers/build-svg-fixtures.ts)
+and [mesh builder](../../../test/helpers/build-mesh-pdf.ts). All pages
+here are 200 points square. Read RGB at zero-based device (x, y) from
+the top left of `page.ToPixels()` at scale 1. The byte offset is
+`y * stride + 4 * x`. Use a separate check for the dimensions of
+the PNG in `doc.ToSvgBundle({ patchDpi: 144 }).files`.
+
+| Fixture | Device point | RGB | PNG size in pixels |
+|---|---|---|---|
+| `type1ShadingPdf()` | (100, 100) | 128, 127, 0 | 400 × 400 |
+| `type1BackgroundPdf('pattern')` | (100, 100) | 0, 0, 255 | 200 × 200 |
+| `type1BackgroundPdf('sh')` | (100, 100) | 255, 255, 255 | 200 × 200 |
+| Type 4, free triangle | (100, 100) | 63, 65, 127 | 400 × 400 |
+| Type 5, lattice | (55, 100) | 2, 127, 126 | 400 × 400 |
+| Type 6, Coons | (80, 64) | 255, 255, 255 | 400 × 400 |
+| Type 7, tensor | (80, 64) | 31, 0, 224 | 400 × 400 |
+
+For the first fixture move to (5, 5) and expect (7, 248, 0).
+Both background fixtures agree at (55, 100), giving (28, 252, 0).
+Their difference at the centre isolates the pattern background.
+Standalone SVG emitted `fill="#808080"` on all seven fixtures.
+
+Build the meshes with these PDF coordinates and full-strength RGB
+primaries. See [the mesh tests](../../../test/mesh-shading.test.ts)
+for the boundary point order and lattice construction.
+
+- Type 4 uses three flag-zero vertices, red at (10, 10), green at
+  (190, 10) and blue at (100, 190).
+- Type 5 uses three vertices per row at x = 10, 100 and 190. Use red,
+  green and blue at y = 190 and blue, red and green at y = 10.
+- Types 6 and 7 share `squareBoundary(40, 40, 80 / 3)` and corner
+  colours red, red, blue, blue. Append four copies of (80, 195) for
+  type 7. The probe lies above the square in PDF space. Only the
+  displaced tensor surface extends that far.
+
 ### Mesh pattern coverage
 
 For `bir1`, compare [the saved meshes](../../../test/mesh-shading.test.ts)
@@ -218,6 +384,32 @@ cover a separate set of effects.
   Knockout preceded this epic. Toggle `/K` on overlapping translucent
   elements and check both isolated and non-isolated groups. SVG has no
   equivalent backdrop reset. RGB samples cannot establish plate accuracy.
+
+### Compare fill and stroke overprint
+
+Use the [single H fixture](#compare-text-strokes-and-clips) with
+`/G << /OP true /op false /OPM 1 >>` in the ExtGState resources.
+Set `N` below to each rendering mode in the table.
+
+```text
+0.5 0 0 0 k 0 0 180 120 re f
+/G gs 0 0 1 0 k 0 1 0 0 K 6 w
+BT /F1 100 Tf 30 20 Td N Tr (H) Tj ET
+```
+
+Sample (36, 60) at scale 1 in the built-in renderer. The point lies on
+the magenta stroke outside the yellow fill. The fill-only control
+shows the half-strength cyan backdrop. Swap the two flags and repeat.
+
+| Stroke / fill overprint | `0 Tr` | `1 Tr` | `2 Tr` and `6 Tr` |
+|---|---|---|---|
+| On / off | 128, 255, 255 | 128, 0, 255 | 255, 0, 255 |
+| Off / on | 128, 255, 255 | 255, 0, 255 | 128, 0, 255 |
+
+The combined paints should match the stroke-only control here.
+Currently the stroke follows the fill flag in both combined modes
+(`7zvk`). Keep this check separate from [group knockout](#knockout-groups).
+It needs no transparency group or partial opacity.
 
 ## Patterns, masks and blends
 

@@ -1,5 +1,9 @@
 # Auto-fit Table Columns Implementation Plan
 
+> [Manual pagination with repeating headers](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned)
+> preserves auto-fit, but a shorter set of rows can change the result (`cpvt`).
+> Use automatic pagination or set the resolved widths before the first draw.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Size a Markdown table's columns from their content instead of splitting the width equally, so a two-character `Qty` column stops claiming half the table.

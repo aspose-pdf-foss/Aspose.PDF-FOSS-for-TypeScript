@@ -1,5 +1,11 @@
 # page.AddTable Rendering Implementation Plan
 
+> [Current AddTable example](../../../README.md#repeat-a-heading-with-an-image)
+> paints backgrounds, images, text and borders. Check the [saved placements](../notes/2026-12-30-table-authoring.md#inspect-the-printed-pages)
+> and the returned pages and final y coordinate after pagination.
+> For `4nw7.2`, [inspect the path segments](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> A two-sided frame can have the same bounds as a complete rectangle.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add the public `page.AddTable` that lays out a built table and draws its cell text into a page's `/Contents`.

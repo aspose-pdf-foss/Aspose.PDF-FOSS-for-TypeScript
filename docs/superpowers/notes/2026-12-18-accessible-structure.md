@@ -49,6 +49,9 @@ For `4qhc.3` and `4qhc.4`, first [check annotation ownership](2026-11-24-autotag
 and [compare inferred roles](2026-11-24-autotag-inference-verification.md#check-inferred-roles).
 An annotation count measures new attachments in that pass. Reopen the
 document to inspect reused owners and structure-based tab order.
+[Compare the same linked list under five settings](2026-11-24-autotag-inference-verification.md#compare-the-order-book)
+and [inspect a review proof](2026-11-24-review-prepress-verification.md#inspect-a-resized-proof)
+where a page with structure-based tab order also has an untagged printer mark.
 
 When a region crosses streams, check [every affected MCID](2026-12-18-extraction-fidelity.md#styles-and-content-streams).
 `MarkContent` returns the first one and assigns them all to the same element.

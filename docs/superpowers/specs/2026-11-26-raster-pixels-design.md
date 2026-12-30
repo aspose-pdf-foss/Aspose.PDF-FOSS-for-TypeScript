@@ -1,7 +1,10 @@
 # Page raster pixels and backdrop color
 
+> [Current checks for `1t5g.4`](../notes/2026-12-30-inspection-and-output.md#sample-the-backdrop)
+> Compare raw samples with the decoded PNG over opaque and translucent backgrounds.
+
 > `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
-> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+> See the [backend checks](../notes/2026-12-17-image-placement-and-raster-tools.md#img2--check-the-backend-boundary).
 
 Beads `1t5g.4` gives callers direct access to the pixels used by the page renderer. A caller can composite or edit those pixels in memory and choose the backdrop against which PDF paint and blend modes operate.
 

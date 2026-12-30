@@ -38,7 +38,7 @@ current band ends immediately).
 
 `3ee` added 8-bit SOF2 with one, three or four components, chroma
 subsampling and restart markers. Related work added 12-bit precision
-(`1hw`), arithmetic, lossless and hierarchical modes (`ac6`) and
+(`1hw`), [arithmetic, lossless and hierarchical modes](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs) (`ac6`) and
 [DCT-encoded soft masks](../notes/2026-12-16-redaction-coverage.md#jpeg-soft-masks)
 (`hu8`). Check alpha after redaction for both baseline and progressive
 masks. See [decoder coverage](../../../README.md#jpeg-decoding).

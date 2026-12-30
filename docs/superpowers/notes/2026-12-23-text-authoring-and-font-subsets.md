@@ -78,6 +78,18 @@ entry. Change the second to Times-Bold and verify the two base names
 after saving. Compare [extracted advances](2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths)
 separately from the ink bounds.
 
+The public [`AuthoringFont`](../../../src/stamp.ts) type also admits
+Symbol and ZapfDingbats through `StdFont`. At size 12, measuring AB
+with these names gives 16.668 and 17.736 pt respectively. Both
+`AddText` and `AddTextBlock` reject them. With `fallbackFonts: []`
+measurement also rejects them. Try zero, negative and non-finite sizes
+separately. Measurement can return unusable advances for these (`cvut`).
+
+For JavaScript inputs, check each coordinate and channel (`bmwd`).
+Deleting slot zero from `[72, 600, 60, 30]` before the Courier block
+below can write `NaN 618 Td`. A sparse RGB triple `[1, , 0]` can produce
+`1 NaN 0 rg` on a stamp, a block or a run. Inspect decoded page content.
+
 For a shaped stamp, [compare both run directions](2026-12-17-codecs-standards-and-loaders.md#check-cursive-placement-in-a-saved-pdf)
 with the same right anchor. Check the baseline origin against the
 measured advance and inspect the vertical offsets separately.
@@ -100,6 +112,99 @@ For other controls see [Unicode line breaking](2026-12-17-codecs-standards-and-l
 and [block rotation](2026-12-19-proof-sheets-and-text.md#rotation-and-overflow).
 Repeat with an embedded run. The whole block should use left alignment
 when justification is requested.
+
+### Compare box heights
+
+Use the [Courier example](../../../README.md#compare-line-positions-and-remainders)
+at x = 72, y = 600 and width 60. Inspect the first `Td`, subsequent
+relative moves and `Tw` settings. Keep the 12 pt size and 15 pt leading.
+
+| Height | Returned string | Top-aligned baselines |
+|---|---|---|
+| 14 | `aaa bbb ccc ddd eee fff` | None |
+| 15 | `ccc ddd eee fff` | 603 |
+| 30 | `eee fff` | 618, 603 |
+| 40 | `eee fff` | 628, 613 |
+
+At 40 pt, centre alignment along the vertical axis moves both baselines
+down 5 pt. Bottom alignment moves them down 10 pt. The first line
+stretches only when another line fits. For the one-line case, check
+the natural advance even though the next word would wrap.
+
+- **No line fits (`nm8h`).** Prefix the input with two spaces at height
+  14. The page stays empty but the prefix disappears from the return
+  value. Giving the two spaces their own red run loses that run too.
+  Keep this case separate from the [consumed separator and raw tail](../../../test/layout.test.ts)
+  after a successful break.
+- **Indent.** At height 30, use left alignment and
+  `firstLineIndent: 12`. Pass the text as a single run. Expect
+  `aaa` at x = 84 and `bbb ccc` at x = 72. The remaining run contains
+  `ddd eee fff`. The plain string path with no tabs or fallback list
+  still begins at x = 72.
+- **Styles.** Put `eee fff` in a final Times-Bold run after a Courier
+  run ending with a space. At height 40 the remainder retains its font.
+  Give that run an embedded face to check the block-wide effect on
+  justification even before the run appears on the page.
+
+## Compare kerning and wrapping
+
+For `8u0.3` and `8u8.3`, run [`fitLabel`](../../../README.md#check-whether-kerning-changes-a-line-break)
+using `fonts/LiberationSans-Regular.ttf`. Compare the first baseline and
+the saved show operators in the 34 × 15 pt box at (40, 400).
+
+| Input at 12 pt | First x | First line | Remainder |
+|---|---:|---|---|
+| AV AV, kerning enabled | 41.09375 | `TJ` with three adjustments | `null` |
+| AV AV, kerning disabled | 57.992188 | One `Tj` for AV | `'AV'` |
+| Separate runs A and V AV, kerning enabled | 40.203125 | `Tj` then `TJ` | `null` |
+
+The first adjustment of 74.21875 thousandths of an em saves
+0.890625 pt. Splitting the first pair removes that adjustment.
+The y coordinate stays at 403. Check the [feature inheritance tests](../../../test/rich-run-features.test.ts)
+separately from these metrics.
+
+Use the [synthetic ligature font](../../../test/shape-authoring.test.ts)
+with `f`, `i` and space mapped to glyphs 10, 11 and 3. Let `liga`
+replace 10 and 11 with 20. At size 12, `fi fi` measures 51.6 pt
+with shaping and 54 pt without. In a 52 × 15 pt box with 15 pt leading
+the shaped line fits. With `features: { liga: false }` the second
+word remains. Add the test's glyph 12 for j and the −40 unit pair
+adjustment after glyph 20. Expect `fij` to measure 37.92 pt and emit
+`[<0014> 40 <000c>] TJ`.
+
+Insert U+200C between the first f and i. The built-in shaper skips
+the missing non-joiner and still forms the ligature (`rl1q`).
+The word measures 24 pt. With `liga` disabled, the word measures
+25.2 pt and the second word wraps. Compare glyphs and advances
+because the non-joiner can still appear in extracted text.
+
+## Check logical text and coverage
+
+Use [`readRtlLabel`](../../../README.md#read-a-right-to-left-label-after-saving)
+with Liberation Sans. Repeat as a block at `[40, 400, 160, 15]` with
+15 pt leading, 12 pt size and right alignment. The two letters advance
+14.712890625 pt. Both the stamp and block start at x ≈ 185.287109.
+
+| Shaping path | Saved glyph order | `GetText({ actualText: true })` code points |
+|---|---|---|
+| Built-in | Bet, alef | U+05D1 U+05D0 |
+| Built-in with `fallbackFonts: []` | Bet, alef | U+05D0 U+05D1 |
+| `shape: false` | Alef, bet | U+05D0 U+05D1 |
+
+The last row loses visual reordering. A [callback handling a run](../../../test/caller-shaper-reference.test.ts)
+also supplies logical replacement text via the writer. Compare the
+[direction and attachment tests](2026-12-17-codecs-standards-and-loaders.md#built-in-shaping-and-cursive-attachment)
+for Arabic joining and marks.
+
+For `g8sp`, draw A, U+4E00 and B with the same shaped font. The
+saved show string contains only glyphs 0024 and 0025 in hex, yet
+extraction includes U+4E00. Moving it before A loses it on extraction.
+The [source mapping](../../../src/embeddedfont.ts) uses the interval up
+to the next cluster. A gap can become part of the preceding glyph's
+text. [Partial loss in a shaped span](../../../test/textcoverage.test.ts)
+does not trigger `onUndrawable`. To require coverage, repeat with
+[`fallbackFonts: []`](../../../test/cluster-font-fallback.test.ts)
+and expect `UnsupportedFeatureError`.
 
 ## Follow a glyph through the TrueType subset
 

@@ -20,22 +20,26 @@ import { bounds, boxCorners, rot } from './tableorient.js';
 
 /** Options for {@link drawTable} / `page.AddTable`. */
 export interface AddTableOptions {
-  /** Total table width in points; feeds resolveColumnWidths. Required. */
+  /** Width budget in points for resolveColumnWidths. Required.
+   *  With only fixed columns the drawn width is their sum. */
   width: number;
   /** Inner padding per cell in points, standing in for the table style's
    *  `padding` (default 2). It occupies the *table* level of the cascade, so a
    *  row's or a cell's own `padding` still wins over it. */
   cellPadding?: number;
-  /** Append pages (sized to the anchor page) and draw the whole table. Default
+  /** Append pages at the end of the document and draw the whole table.
+   *  Copies the anchor's MediaBox. Its CropBox and rotation are not copied. Default
    *  false: draw what fits above the bottom line and return the rest as
    *  `remainder`. */
   autoPaginate?: boolean;
   /** Stop line, in points above each page's CropBox bottom edge: a row is drawn
-   *  only while it fits above `CropBox.y0 + bottomMargin`. Non-negative.
-   *  Default 0 (fill to the bottom edge). */
+   *  only while it fits above `CropBox.y0 + bottomMargin`, except that
+   *  the first row or span group can overflow. Use a finite non-negative
+   *  margin. Default 0 (fill to the bottom edge). */
   bottomMargin?: number;
   /** Continuation start, in points below an appended page's CropBox top edge:
-   *  each new page starts at `CropBox.y1 - topMargin`. Non-negative. Default =
+   *  each new page starts at `CropBox.y1 - topMargin`. Supply a finite
+   *  non-negative margin. Invalid values can fail after drawing (zf58). Default =
    *  the anchor's top inset (`anchor.CropBox.y1 - top`). Only used in auto
    *  mode. */
   topMargin?: number;
@@ -67,7 +71,8 @@ export interface AddTableResult {
   endY: number;
   /** Rows that did not fit, as a re-drawable TableBuilder. Set only in manual
    *  mode when the table overflowed. Includes repeating headers, so the
-   *  row count can stay unchanged if only those headers fit. Undefined
+   *  row count can stay unchanged if only those headers fit. Auto-fit may
+   *  remeasure the shorter table. Use fixed widths to preserve alignment. Undefined
    *  when everything was drawn. */
   remainder?: TableBuilder;
   /** The /Table element, when `tagged` and at least one row was drawn. An
@@ -183,7 +188,8 @@ function placeRows(
 
 /** Paint placed cells into `page`: backgrounds, then aligned text, then cell
  *  borders and (if given) the outer border around `blockRect`. Paint order is
- *  fills -> text -> borders. Existing content is preserved. */
+ *  fills -> images -> text -> borders. Cell edges are independent and
+ *  the outer frame paints last. Existing content is preserved. */
 function paintPlaced(
   doc: Document, page: Page, placed: Placed[],
   outerBorder: BorderInfo | undefined, blockRect: BlockRect | undefined,

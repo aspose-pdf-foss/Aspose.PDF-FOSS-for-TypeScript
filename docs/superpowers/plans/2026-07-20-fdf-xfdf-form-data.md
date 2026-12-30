@@ -1,5 +1,8 @@
 # FDF / XFDF Form-Data Import & Export Implementation Plan
 
+> Changes to the shared model also affect [JSON and AcroForm XML](../notes/2026-12-30-form-data-and-barcodes.md#compare-import-results).
+> Compare radio exports and a cleared list across the four formats.
+
 > For `e1p`, use the [current field mapping](../specs/2026-07-20-fdf-xfdf-form-data-design.md#import-value-mapping)
 > and [round-trip checks](../notes/2026-12-18-form-template-editing.md#fdf-and-xfdf-field-values)
 > for empty selections, radio states and rich-text appearances.

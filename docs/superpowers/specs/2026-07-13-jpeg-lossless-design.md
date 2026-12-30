@@ -6,14 +6,17 @@
 **Date:** 2026-07-13
 **Issue:** aspose-pdf-foss-for-ts-ac6.2 (Sub-project B of the arithmetic / lossless /
 differential / hierarchical bundle, ac6)
-**Status:** approved — planning
+**Status:** Implemented
 
-## Context
+## Result
 
-`decodeJpeg` (`src/jpeg.ts`) decodes baseline (SOF0), extended sequential (SOF1),
-and progressive (SOF2) **Huffman** DCT JPEGs, and — after ac6.1 — arithmetic
-sequential (SOF9) and progressive (SOF10) DCT via `src/jpegarith.ts`. Every other
-coding process throws `UnsupportedFeatureError`.
+The [predictive decoder](../../../src/jpeglossless.ts) supports standalone
+Huffman SOF3 at 2–16 bits and arithmetic SOF11 at 8 or 12 bits. Both produce
+eight-bit samples for rendering and [partial redaction](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs).
+Check the [independent SOF3 references](../../../test/fixtures/jpeg/PROVENANCE.md#files-and-mode-checks)
+separately from the synthetic SOF11 controls.
+
+## Original scope
 
 Issue ac6 wants the remaining processes so those `DCTDecode` images can flow
 through **partial image redaction** (decode → destroy covered pixels → re-encode).

@@ -23,7 +23,9 @@ export interface FontShapingRequest {
   readonly features: Readonly<Record<string, boolean>>;
   readonly unitsPerEm: number;
 }
-/** Shape synchronously, returning undefined to use built-in shaping for this run. */
+/** Return glyphs in visual order for one logical run, or undefined to
+ *  delegate it to built-in shaping. Include cluster zero. Measurement and
+ *  wrapping can call this function repeatedly. Results must be synchronous. */
 export type FontShaper = (request: FontShapingRequest) => readonly FontShapingGlyph[] | undefined;
 
 export interface PositionedGlyph extends FontShapingGlyph {
@@ -200,7 +202,8 @@ function shapeSegment(
   // Look up the supplied code points before GSUB. No NFC/NFD pass or
   // canonical mark reordering precedes this mapping (5pz). An unmapped
   // code point contributes no glyph. Clusters index the original input.
-  // RTL reversal below keeps the original punctuation glyphs (8bjy).
+  // Skipping an unmapped non-joiner can leave adjacent glyphs eligible
+  // for ligation (rl1q). RTL reversal keeps the punctuation glyphs (8bjy).
   const buf: ShapedGlyph[] = [];
   for (let i = start; i < end; i++) {
     const gid = sfnt.cmapLookup(codes[i]);

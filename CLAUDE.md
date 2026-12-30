@@ -370,12 +370,17 @@ Compare stored and painted text separately from the page's path warning.
   (`64rc`). Check the widget's appearance and the sheet's new navigation
   separately from the source field and destination.
 
-### Text stamping, layout and embedded fonts (b3y, 8u8, gnr)
+### Text stamping, shaping, layout and embedded fonts (b3y, 8u0, 8u8, gnr)
 
 Run the [text authoring and subset checks](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md)
 when changing font selection, wrapping or save-time embedding. Verify
 the overflow string and word spacing in the page stream, then reopen
 the PDF and check the font program, widths and extracted text separately.
+For [shaping changes](docs/superpowers/notes/2026-12-17-codecs-standards-and-loaders.md#trace-a-lookup-to-the-page),
+compare [line breaks with and without kerning](README.md#check-whether-kerning-changes-a-line-break).
+Use the same face and feature overrides for measuring and painting.
+Test a ligature and a pair of separate RTL glyphs. Compare ordinary
+extraction with [marked replacement text](README.md#read-a-right-to-left-label-after-saving).
 
 ### Proof sheets, block rotation and Standard-14 advances (cyiw, 25u9, g6nt)
 
@@ -416,6 +421,11 @@ when the bars no longer form a plot.
 For a single stroked path, compare [three and four points](docs/superpowers/notes/2026-12-19-reflow-figures.md#check-a-line-chart-on-a-layer).
 Check the gradient in the PNG and the caption in the text, then hide
 and remove the layer on separate copies.
+[Compare the tagged crop](docs/superpowers/notes/2026-12-19-reflow-figures.md#compare-declared-and-measured-bounds)
+with and without its declared box. Compare the DOCX media bytes and
+extent before reimport. [Check the no-crop branch](docs/superpowers/notes/2026-12-19-reflow-figures.md#check-figures-without-painted-paths)
+for a lost caption (`ftfm`) and a clip-only path for false detection
+(`zglu`). A nonempty asset array alone cannot establish visible ink.
 
 ### Semantic HTML figures and tables (6g6o, btqp, b96c)
 
@@ -433,7 +443,56 @@ for image bytes, description, reading order and inferred header roles.
 Include a [table with page references only on cells](docs/superpowers/notes/2026-12-19-semantic-figures-and-tables.md#tagged-tables-without-a-page-reference)
 and assert the header and data markup after reopening.
 
+### Form data, barcodes and page rendering (2srz, 3sh)
+
+Use the [order form checks](docs/superpowers/notes/2026-12-30-form-data-and-barcodes.md)
+for JSON and XML. Compare an omitted answer with an explicit clear
+after saving. Check a barcode's sources separately from the barcode's
+own export flag. Preview a pending symbol before calling
+`RefreshBarcodes` and check both report arrays. For fixed HTML, inspect
+the ordinary controls and the retained barcode appearance separately.
+
+The [page checks](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-page-coordinates-and-pixels)
+cover the shared interpreter, all seven raster tasks and bundled
+outlines. Compare decoded PNG with `ToPixels` at the same size.
+For [native SVG gradients](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-native-gradients),
+check the shading box, extension flags and opacity independently.
+The bundle uses the same native gradients for types 2 and 3.
+
+### Optimizer coverage and content exchange (29z6, 2fen)
+
+For `29z6.1` and `29z6.2`, [compare the two Nimbus programs](docs/superpowers/notes/2026-12-19-cff-subsetting.md#compare-type-1-and-opentype-cff).
+Check names, outlines, text and pixels independently. For `29z6.4` and
+`29z6.6`, [convert after removing the program](docs/superpowers/notes/2026-12-14-font-unembedding.md#convert-after-removing-the-program).
+Keep a rendering from each stage. Compare `applied` with the errors
+after reopening even if the optional `fontEmbedding` report is absent.
+For `29z6.3` and `29z6.5`, [check indirect filters](docs/superpowers/notes/2026-12-19-image-optimization.md#check-indirect-filters)
+and [measure both JPEG encodings](docs/superpowers/notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg).
+
+Use the [content exchange fixture](docs/superpowers/notes/2026-12-30-content-exchange.md)
+to check all four `2fen` exports. Compare asset identities across
+different figures and join offsets to the selected page text. Check
+the name tree and catalog associations after importing attachments.
+Repeat a page in a grouped archive and compare its physical matches
+with the tagged blocks. Keep ZIP member order distinct from tag order.
+
+### Inspection and distributable output (1t5g)
+
+Use the [inspection and output checks](docs/superpowers/notes/2026-12-30-inspection-and-output.md).
+Compare source findings before recovery and reopen both kinds of
+comparison PDF. Count annotations separately from changed words.
+Check the `[3, 1, 3]` selection and the empty list in bundles and OCR.
+Compare backdrop samples with decoded PNG pixels before testing
+caller backends. The [optional workflow assessment](docs/superpowers/notes/2026-12-30-inspection-and-output.md#optional-workflows)
+records the evidence behind the showcase logo change.
+
 ### HTML print fidelity and interactive forms (f2jz, 1ygw)
+
+On OPM 1644, [check the PDF pages used by OCR and bundles](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#export-the-previewed-form)
+before and after conversion. For batch calculations, [compare separate and
+merged totals](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#check-calculations-after-a-merge).
+Read the named script tree (`0kzi`) and the second action's field
+references (`jxq5`). An empty failure list can accompany a wrong total.
 
 For `wt6v`, compare [the stylesheet font on two pages](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#compare-a-stylesheet-face-across-pages)
 and [a translated field after filling](docs/superpowers/notes/2026-12-18-form-template-editing.md#check-a-transformed-html-field).
@@ -449,6 +508,11 @@ and compare the old and new projections with the reopened conversion.
   original input, body width and fonts. [Check the header with and without
   wrapping](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#check-the-invoice-header-and-link)
   before attributing a vertical shift to the link transform (`i2p3`).
+- For a [two-way link across a forced break](README.md#check-links-when-a-header-moves-below-a-float),
+  test the 170 and 171 pt widths. The first page's header and the return
+  destination move together. The translated grid on page 2 stays put.
+  Repeat with [inline boxes in a cell](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#put-the-return-link-in-a-table-cell)
+  to check the table adapter separately.
 - Use the [interactive form checks](docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md)
   for changes to projection, local prototypes, barcodes, calculations or
   record filling. Compare saved bytes across a read-only projection.
@@ -473,6 +537,46 @@ and which calls require `await`.
   and `remainder` in a single box. A valid package can still reflow.
 - PDF print intent and media storage belong to the library. Queue
   management and playback belong to the host or viewer.
+  [Reopen a review copy](docs/superpowers/notes/2026-12-18-migration-and-scope.md#check-a-review-copy)
+  to compare output page numbering, all seven print preferences, script
+  removal and the embedded flag on movie assets.
+- [Compare positioned and bare answers](docs/superpowers/notes/2026-12-18-migration-and-scope.md#check-what-survives-flattening)
+  before flattening. A value that survives editable conversion can still
+  disappear when its field has no widget.
+
+### Table authoring and rendering (49l, 4nw7)
+
+Start with [measuring a table](README.md#build-and-style-tables) and
+[compare the printed slices](docs/superpowers/notes/2026-12-30-table-authoring.md).
+Resolve and measure at the same width and padding as the draw. Vary the
+number of grid columns independently of the number of cells in a row.
+Check the returned pages, the saved placements and the logical rows.
+
+- Automatic pagination reuses the measured grid. A manual remainder
+  can change auto-fit widths when the widest row drops out (`cpvt`).
+  Compare the repeated heading's x coordinate with a fixed-width control.
+- Use a cropped, rotated anchor and a pre-existing following page to
+  check where new pages land. Exercise invalid margins on a scratch
+  document. A failed draw can leave changes behind (`zf58`).
+
+For `4nw7`, [change a row minimum without changing its text](docs/superpowers/notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+Inspect the number of printed rows as well as `endY`. The two can vary
+independently. Resolve padding per side. Borders replace the whole value
+and each cell paints its own edges. The original implementation deliberately
+retains coincident strokes. Check path operators for partial borders,
+including [sparse colour and dash inputs](docs/superpowers/notes/2026-12-30-table-authoring.md#check-border-inputs).
+
+### Interactive geometry and accessible tagging (4qhc)
+
+- For page edits, [compare direct destinations and bookmark actions](docs/superpowers/notes/2026-12-19-composition-and-navigation.md#rename-a-bookmark-after-resizing).
+  Read a fresh tree after resizing. A direct destination is a decoded
+  value and can overwrite an updated rectangle.
+- [Check the proof after adding a printer mark](docs/superpowers/notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof).
+  Compare line leaders and FreeText insets before inspecting the expanded
+  crop. Validate the incoming link, bookmark and open action independently.
+- [Compare the linked lists](docs/superpowers/notes/2026-11-24-autotag-inference-verification.md#compare-the-order-book)
+  on fresh copies. Check the attachment count and tab order separately.
+  Use a forced second pass to test ownership reuse.
 
 ### Page rendering (4gtd)
 
@@ -488,12 +592,17 @@ Compare a raster sample, standalone SVG markup and bundle assets separately.
   for `9yk`. Opaque interiors cannot detect a missing removal term.
 - Exercise paint and clip modes with two shows in one text object. Check
   extraction independently. An invisible OCR run can still occupy space.
+  [Compare stroke opacity and hairlines](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-text-strokes-and-clips)
+  in SVG markup and raster pixels (`uky9`, `svkr`).
+- [Probe types 1 and 4–7](docs/superpowers/notes/2026-12-18-page-rendering.md#sample-shading-interiors-and-gaps)
+  at known device coordinates. Compare patch dimensions separately from
+  shading coverage.
 - Compare [direct and pattern shading](docs/superpowers/notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)
   (`bir1`) at a gap, a translucent triangle and points outside a rotated
   or skewed box. For an SVG bundle, check patch alpha at both resolutions.
 - Compare overprint flags on different plates. Test group knockout with
   overlapping translucent objects. Inspect colour before reducing to
-  [gray or bilevel output](README.md#choose-a-raster-output-format).
+  [gray or bilevel output](README.md#compare-gray-and-bilevel-output).
 
 ### Positioned text (cgs)
 
@@ -573,6 +682,29 @@ after flattening a mark (`lbs4`).
 - [Import the Acrobat stamp](test/fixtures/xfdf/README.md#verify-the-stamp)
   and reopen the saved PDF. Check the image and mask references separately.
 
+### Archival repair and hybrid invoices (6x6h)
+
+- Run the [archival repair checks](docs/superpowers/notes/2026-12-30-archival-repair-and-invoices.md)
+  when changing file associations, CII packaging, registered fonts,
+  selected-page flattening or raw packet handling. Compare the saved
+  file specification at each use, including a live annotation.
+- [Invoice assembly](README.md#assemble-or-replace-a-hybrid-invoice)
+  works on a copy. Keep the source, conversion report and exported
+  validation report separate. Test a shared EN 16931 guideline both
+  with and without a pre-existing ZUGFeRD 2 namespace.
+- Compare invoice XML as bytes. For catalog XMP compare properties after
+  RDF edits and decoded bytes for raw copies. Include indirect stream
+  filters in both paths. Invoice reads can still fail on them (`44te`).
+
+### Hidden-data sanitization (74mf)
+
+Run the [saved-file checks](docs/superpowers/notes/2026-12-30-hidden-data.md)
+on fresh copies. Compare the [report](README.md#read-the-sanitization-report)
+with decoded streams and reopened objects. Include pending redactions,
+hidden widgets (`x4rv`) and page associations (`6nzv`). Exercise the
+Acrobat index with private data removal enabled and disabled.
+Check the output colour space after rasterization, which writes DeviceRGB.
+
 ### Standards, document properties and colour conversion (72nc, 85l8)
 
 - Use the [standards and document property checks](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md)
@@ -580,13 +712,21 @@ after flattening a mark (`lbs4`).
   header, then validate the reopened file. A conversion report lists
   remaining errors. Read the validator's warnings separately.
 - Exercise all three levels with and without a document attachment.
-  Compare stated and absent viewer preferences, replace a transition and
+  [Compare file registrations](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#compare-file-registrations)
+  when checking `EmbeddedFilesRequired`. A catalog association alone
+  leaves the name tree missing.
+- Compare stated and absent viewer preferences, replace a transition and
   check that the independent display time survives. Include nested forms
-  when checking marked artifacts and image resources.
+  when checking marked artifacts and image resources. The
+  [combined example](docs/superpowers/notes/2026-12-18-standards-and-document-properties.md#presentation-and-page-content)
+  checks one-based print ranges and artifact page numbers alongside
+  zero-based image failure indices.
 - Use the [colour conversion checks](docs/superpowers/notes/2026-12-18-document-colour-conversion.md)
   for changed operators, images, shadings and annotation colours. Compare
   the inherited-resource case with an unresolved name. Keep the stream
   and operator index on skipped inline images.
+  [Compare source colour state](docs/superpowers/notes/2026-12-18-document-colour-conversion.md#check-source-colour-state)
+  across streams and after device setters, even with no skips.
 - The [CMYK destination transform](README.md#use-an-icc-destination-profile-for-cmyk)
   converts RGB values. The [PDF/A pass](README.md#validate-and-convert-pdfa-4)
   handles the output intent. Its device-colour pass runs toward RGB when
@@ -644,6 +784,18 @@ values in the dataset, the saved XFA instance and the AcroForm field.
   writing. Convert fresh copies with events disabled and enabled, then
   check the report, reopened value, reset default and widget appearance.
 
+### Managing fonts in existing PDFs (g0ky)
+
+Use the [two-page font checks](docs/superpowers/notes/2026-12-30-font-management.md)
+to compare [inventory, embedding, replacement and rendering](README.md#manage-fonts-in-an-existing-pdf).
+Reopen each saved copy before checking the font dictionary and program.
+Two dictionaries with the same name can have different page usage.
+Take replacement handles from the document being edited (`85bb`).
+Check widget appearances and field defaults separately, including direct
+font dictionaries (`79lg`). Compare glyph origins and literal search
+after a change of advance widths (`akr3`). For rendering rules, compare
+the pixels and handler calls before and after clearing the rules.
+
 ### Extraction and HTML import (c3t7, zch2)
 
 - [Extraction checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md)
@@ -659,6 +811,10 @@ values in the dataset, the saved XFA instance and the AcroForm field.
   Compare `unsupported` declarations, `skipped` constructs and the saved
   pages. For a Flow, capture placement reports with `onNotRendered` during
   `Render`. For a rectangle, check `remainder` even after a forced break.
+  [Compare the link coordinates](README.md#compare-html-placement-widths)
+  to verify the containing width. For missing characters, [repeat the
+  import with a covering face](docs/superpowers/notes/2026-12-18-html-import.md#recover-missing-text)
+  and compare extracted text after saving.
 
 ### HTML export and JBIG2 decoding (kf8h, utax)
 
@@ -1924,6 +2080,9 @@ Source (`src/`):
   and MCID on the new page stream. The Form editor stages a fresh
   image and optional mask in the draw's effective resource scope. Hide removes
   only the selected paint operator and leaves resource entries intact.
+  After `Reorder`, compare the [reported and edited page](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md#reorder-before-selecting-a-draw).
+  A retained `Page` keeps its previous number (`oq43`). Editing follows
+  the dictionary through `pageNumberOf`.
 - **imageedit.ts** — editing an embedded image in place, behind
   `ImageInfo.Replace` and `ImageInfo.Remove`. Object-graph and content-stream
   work only; no decoding.
@@ -2304,6 +2463,16 @@ Source (`src/`):
   `/Contents` splicing), JPEG/PNG image embedding (`AddImage`) and text
   authoring (`8u8`, `gnr`). `MeasureText`, `AddText` and `AddTextBlock` share
   the 12 Latin WinAnsi faces and document-owned embedded fonts.
+  Test measurement and painting separately with unsupported faces and
+  invalid sizes (`cvut`). Verify that RGB arrays and rectangles have
+  entries at every index before relying on an `every` check (`bmwd`).
+  **Shapes and stroke state (`abhw`).** The page and tiling-pattern builders
+  share `VectorGraphics`. Painting clears the current point. A closed
+  subpath still has a current point, so a following arc emits a connecting
+  line. [Check the path operators and raster together](docs/superpowers/notes/2026-12-18-authoring.md#draw-and-reopen-four-shapes).
+  A miter limit can change painted pixels without changing the path bounds.
+  SVG omits the limit (`xp9c`). After failed coordinate validation, check
+  both pending operators (`fs2l`) and current-point state (`56g3`).
   **Single-line stamps (`b3y`).** Apply alignment along the rotated
   baseline. `appendContent` brackets previous streams with `q` and `Q`
   to keep their graphics state out of the stamp. Reuse matching WinAnsi
@@ -2320,6 +2489,9 @@ Source (`src/`):
   `justifySpacing` divides positive slack over spaces after the last tab.
   Embedded runs disable justification for the block. The [two-box check](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#inspect-wrapping-and-word-spacing)
   tests this boundary with overflow.
+  [Compare short boxes](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#compare-box-heights)
+  before and after the first line fits. Even with no output the
+  remainder can lose a leading space-only run (`nm8h`).
   `textdecor.ts` owns the decoration vocabulary shared by
   every text producer — per-font `VMetrics` and the `underline`/`strikethrough`/
   text-tight `background` rect geometry — so a stamp, a flow paragraph, a table
@@ -4069,8 +4241,12 @@ Source (`src/`):
   `svgcss.js` or `svgstyle.js`, and none throws. Nothing is exported from
   `index.ts` — `zch2.3` is the next consumer.
   **Invariant:** the property set follows the layout capabilities the importer
-  consumes. The test asserts all **86** longhands. The cascade records other
-  properties as `unknown-property`.
+  consumes. The [registry test](test/cssprop.test.ts) checks 92 longhands.
+  The cascade records other properties as `unknown-property`.
+  Compare [screen and print rules](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#compare-print-and-screen-rules)
+  across both stylesheet forms. A screen-only style element excludes font
+  faces but still contributes selectors (`ilo0`). A nested `@media screen`
+  block excludes both.
   **Invariant (`zch2.2.6`):** `LengthPct` is ONE shape,
   `{ px, pct }`, not the `{px} | {pct}` union it was — forced by the math
   functions, since `calc(100% - 20px)` is neither arm. A THIRD arm would have
@@ -5455,6 +5631,11 @@ Source (`src/`):
   The cascade passes them to inline layout, where `cssfont.ts` loads the faces
   requested by computed text. Source results are cached for one import. Data
   URLs use the font parser and other URLs resolve through `resolveFont`.
+  Check [font fallback](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#check-font-fallback)
+  with a missing URL and an unsupported descriptor separately. Inspect
+  the program and extracted text on both pages. For fixed HTML output,
+  [compare the page-specific WOFF assets](docs/superpowers/notes/2026-12-12-html-print-fidelity.md#compare-imported-and-exported-fonts)
+  even when both pages use the same PDF dictionary.
   **Invariant:** `htmlElements` needs a document for fonts and a positional
   width for resolving CSS boxes before layout reads `spaceBefore`. A flow
   supplies `columnWidth`, a page supplies `rect[2]` and document import
@@ -5914,9 +6095,12 @@ Source (`src/`):
   from the extraction stack below): `createTable` builds a page-independent
   `TableBuilder` of rows/cells over a table→row→cell style cascade (borders,
   background fills, H/V alignment, padding) with fixed/fractional column widths
-  and `colSpan`; `tableauthor.ts` owns the model plus `measure`
-  (word-wrap-driven row heights, image-aware) and `continuationFrom` (the
-  re-drawable overflow remainder, which embeds repeating-header rows).
+  and row and column spans. `tableauthor.ts` resolves the grid and measures
+  line bands. Index `cellLines` by position in `row.cells`. A cell image
+  shares the text area, while an inline image participates in a line band.
+  A spanning cell adds any height deficit to the last row it covers.
+  `continuationFrom` prepends repeated headers and preserves column specs
+  and the grid count. It carries the auto-fit flag without the computed widths.
   `tablerender.ts` (`page.AddTable`) lays it out and paints each page block
   (backgrounds → images → text → borders) through the stamping/`PageGraphics`
   primitives, with manual `remainder` or `autoPaginate` pagination, repeating
@@ -6205,7 +6389,9 @@ Source (`src/`):
   field-dict key `/JSONBarcode [names]`; without it, a reopened `json` barcode
   reads as a `value` one. Its content is `collectFormData` of the carried
   fields, itself excluded, with `options` dropped, through `writeFormJson`, so
-  `ImportJson` reads a scan back.
+  `ImportJson` reads a scan back. The collector includes empty answers
+  and ignores NoExport here. An exportable barcode can carry an excluded
+  answer through a later filtered export (`45ee`).
   **Invariant:** `Recalculate` skips a script `parseBarcodeScript` recognises:
   that script belongs to the barcode refresh, not to AForm recognition.
   **Note, measured:** all 26 mutations fail the suite, two only after a case
@@ -6781,8 +6967,9 @@ Source (`src/`):
   mangling with the real name in `xfdf:original`, and is read back from it;
   the leaf/container split is "has child elements", so the root's name is not
   checked and a leaf's whitespace is kept.
-  **Note:** an empty multi-select exported with `includeEmpty` is refused on
-  import (`no option ''`), exactly as XFDF refuses it.
+  **Empty selections (`mqha`).** XML can reject an empty leaf as an
+  unknown option. XFDF can silently omit the field during import.
+  Compare the saved selection with JSON, where `[]` clears the list.
   **Invariant:** an annotation dict in the neutral model carries no reference
   cycle — `/Popup` and `/IRT` are stripped and carried as `/NM` name links,
   because `/Popup` → popup → `/Parent` closes a loop that inlining cannot
@@ -6950,7 +7137,8 @@ Source (`src/`):
   `rethrowLimit` propagates through every recovery catch. Retain the
   protected-input marker even with Identity defaults. The read-only
   encryptor refuses preservation and appends. Independent iText inputs
-  live under `test/fixtures/itext-aesv4/`.
+  live under `test/fixtures/itext-aesv4/`. [Reopen both web copies](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#reopen-a-plaintext-web-copy)
+  to exercise the explicit plaintext rewrite and both hint layouts.
   **Invariant (`e8y8`):** `isEncryptDict` is the ONE shape test for an
   encryption dictionary, asked by `rebuild.ts`'s `findEncryptDict` and by
   `Document.build`'s decrypt step, which skips any object it matches, not only
@@ -9345,19 +9533,17 @@ Source (`src/`):
   It COMPOSES `ocflatten.ts`, `flatten.ts`, `embeddedfile.ts`,
   `Page.RemoveAnnotation` and `ClearMetadata`; what is its own is the action
   sweep and the report.
-  **Invariant:** the categories do not overlap. The annotation sweep never
-  touches a widget (`forms` owns those) or a `/FileAttachment` (`attachments`
-  owns those), and a popup whose parent is kept stays. That rule is what makes
-  every order except layers-first irrelevant. Layers-first is REASONED, not
-  measured: no fixture hides a widget.
-  **Invariant:** a GoTo `/A` on a link or outline item becomes `/Dest` (the
-  destination is not an action and holds no script), and every other action
-  goes. Movie `/A` holds activation settings. Keep those with the annotation.
+  **Order matters.** Flatten layers before forms. Ordinary annotation
+  removal exempts widgets, file attachments and their popups. Attachments
+  have their own pass. Rasterization excludes surviving annotations.
+  The action sweep counts remaining actions, so a link removed earlier
+  contributes to the annotation count alone. On a surviving link or
+  outline item a GoTo `/A` can become `/Dest`. Movie `/A` can hold
+  activation settings. Keep those with the annotation.
   The field-tree `/AA` walk is NOT redundant with the annotation walk: a
   non-terminal field node is in no `/Annots`.
-  **Note, measured:** the signed-document refusal is masked by
-  `flattenLayers`' own one while `layers` is on. The case that pins it passes
-  `layers: false`. All 15 mutations redden.
+  Validate the options and reject any signature field before requesting
+  a standalone save or changing layers. Exercise `layers: false` too.
   **Invariant (`74mf.2`):** `privateData` walks EVERY object for
   `/PieceInfo`, not the catalog tree, because a form XObject's is reached only
   through `/Resources`; Save()'s mark-sweep drops what that orphans.
@@ -10289,6 +10475,10 @@ Source (`src/`):
   when diagnosing a missing accent. Check glyph IDs, width, extraction
   and literal searches separately. A trailing skipped mark can still
   fall within the last cluster's `/ToUnicode` mapping.
+  Compare a missing visible character at the start and in the middle
+  of a label (`g8sp`). An unmapped U+200C can also leave a ligature
+  candidate intact (`rl1q`). [Inspect both the emitted glyphs and the
+  extracted text](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#check-logical-text-and-coverage).
   **GSUB type 5 format 1 (`2wm`)** — Coverage supplies the first
   glyph. In `contextFmt1` read `glyphCount`, then `seqLookupCount`,
   then the remaining glyph IDs and the lookup records. For type 6 read
@@ -11983,6 +12173,8 @@ Source (`src/`):
   caller errors propagate. Batch exports freeze the page order and geometry
   once and copy the PDF bytes per invocation. Copy returned samples before
   the next progress callback. Keep built-in samples in float until conversion.
+  [Compare thumbnails before and after saving](docs/superpowers/notes/2026-12-17-image-placement-and-raster-tools.md#compare-the-preview-with-the-saved-pages)
+  to check the snapshot, sibling draws and composition budget together.
   **Invariant (`s2i2.3`):** `PathsToSvg` serializes the supplied path snapshots
   in order, using the same CropBox matrix and SVG writer as `ToSvg`. A path's
   CTM runs before that matrix. Its recorded stroke width is already in page
@@ -12385,6 +12577,9 @@ Source (`src/`):
   half-strength cyan. RGB cannot recover plate identities or lighten a
   previously inked plate. Test blend precedence with `/BM /Screen`,
   whose result differs from both Darken and simple replacement.
+  For [combined text paints](docs/superpowers/notes/2026-12-18-page-rendering.md#compare-fill-and-stroke-overprint),
+  sample the stroke outside the fill. `showText` currently selects the
+  fill blend for both passes of modes 2 and 6 (`7zvk`).
   **Invariant:** `/OPM` is why DeviceCMYK and DeviceGray are gated on mode 1 and
   Separation/DeviceN are not. A Separation names a SUBSET of the device's
   colorants, so the rest preserve whatever the mode says; DeviceCMYK names every
@@ -12591,6 +12786,12 @@ Source (`src/`):
   The [two 37-column scans](test/fixtures/dctdecode/PROVENANCE.md#partial-redaction-across-a-pixel)
   exercise outward rounding. Check column 18 for black and column 19
   against the original decode on every row.
+  **JPEG redaction (`ac6`).** Compare [every surviving RGB sample](docs/superpowers/notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs)
+  against the reconstructed image after all scans or differential frames.
+  `ImageInfo.Decode()` passes DCT bytes through. Use the reopened Flate
+  image to check the edited samples. [Check the declared geometry separately](docs/superpowers/notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions).
+  `jpegHeader` uses the first SOF, which can understate the final dimensions
+  for embedding and composition (`0gjz`).
   **Invariant (`fdcy.5`):** Accept 2–16 bits for standalone Huffman SOF3.
   Keep DCT, SOF11 and hierarchical frames at 8 or 12 bits. In a lossless
   scan, each component starts each interval at `2 ** (P - Pt - 1)` and
@@ -13330,6 +13531,8 @@ Source (`src/`):
   shares `pagesegments.ts` with `SplitBy`. Apply byte and entry limits during
   assembly and raster limits before canvas allocation. `ReadPageArchive`
   checks the manifest, exact ZIP membership and SHA-256 digests before returning.
+  PDF and render selections keep order and repeats. Sorting with
+  `resolvePages` would change the archive and its source-page mapping.
 - **scaninspect.ts** — map the outer edges of ink pixels through the
   inverse device transform and clamp to the source CropBox. Index page
   numbers by dimensions and SHA-256. Re-render a representative and verify
@@ -14318,6 +14521,9 @@ Source (`src/`):
   omitted it inlines `data:` URIs as before, and `epubexport.ts` passes a sink
   that registers each image as a package part.
 - **exportbundle.ts** collects selected HTML and SVG entry points, content-addressed assets and local navigation. SVG and fixed HTML share the raster shading patch renderer.
+  Keep the first occurrence of each requested page. An empty list selects
+  all pages. The ascending selection in `pagerange.ts` used for OCR would
+  change both behaviours.
 - **html.ts**, **htmlsemantic.ts**, **htmlfixed.ts**, **htmlfont.ts**,
   **htmlfontembed.ts**, **imagehref.ts**, **sfntwrite.ts**, **woffwrite.ts** —
   HTML conversion (`Page.ToHtml` and `Document.ToHtml`). **html.ts**
@@ -14537,6 +14743,8 @@ Source (`src/`):
   embedded files. Payload paths identify shared filespecs across name-tree
   keys and catalog `/AF`. Import validates metadata, hashes and limits before
   it stages the detached objects and catalog changes for `Document` to publish.
+  A replaced filespec can remain reachable from an annotation's `/FS`.
+  Check its bytes separately from those returned by `GetAssociatedFiles`.
 - **actionscript.ts** formats a subset of `PdfAction` and `OutlineDest` as
   viewer script text with type-only imports. Keep named destinations separate
   from named menu commands. Quote every string argument, convert 1-based
@@ -16514,7 +16722,9 @@ Source (`src/`):
   when the caller selects `nodeSystemTrust`. Snapshot configured roots and
   allowed origins before consulting a host provider. Only a successful path
   sets `trustSource`, with configured anchors taking priority. Host
-  intermediates and roots never count as embedded DSS evidence.
+  intermediates and roots never count as embedded DSS evidence. For an
+  [offline comparison](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery),
+  hold the evaluation time fixed and vary only the source of the same root.
   **node-revocation.ts** provides the opt-in direct HTTP(S) transport.
   Recheck exact origins before DNS, reject non-public answers, connect to a
   checked address and retain the original TLS name. Discovery continues to
@@ -16742,6 +16952,11 @@ Source (`src/`):
   group. The pass repeats (max 8) until nothing merges, because a dict key
   serializes its refs and two images only match once their `/SMask`s have
   merged. Each rule is mutation-checked in `test/dedup-images.test.ts`.
+  **Indirect filters.** The filter eligibility check resolves references,
+  but `sampleKey` decodes without the resolver (`sjds`). An indirect
+  predictor can disappear from both the decoded samples and the key.
+  `recompress.ts` can also treat an indirect filter as absent (`oha0`).
+  Check both cases on fresh inputs with the other pass disabled.
   **unembed.ts** (`29z6.4`) is `Optimize({ unembedStandard14 })`, OFF by
   default. It deletes the descriptor's `/FontFile*` key and nothing else.
   **Invariant:** it declines wherever a viewer's built-in face could draw a
@@ -16905,6 +17120,11 @@ Source (`src/`):
   Since `85l8.2`, `doc.ConvertColors` publicly selects any of the three
   targets. The gray shorthand shares the same passes. `preserveSpotColors`
   and the CMYK `transform` belong to `ConvertColorsOptions`.
+  **Source state.** `convertContentSteps` calls `colorOps` per stream.
+  A later page stream can depend on a colour space set earlier (`twlo`).
+  In a single stream, a device operator such as `rg` changes the source
+  space for a later `sc`. Tracking the target instead can leave the
+  original component count in the output (`c3oq`).
   **Invariant (`85l8.1`):** `rgbToCmyk` lives in `colorrule.ts`, not in
   `pdfxcolor.ts` where it was written, because two callers need it and
   `pdfxcolor.ts` imports `EditableContent` — importing it from the leaf would

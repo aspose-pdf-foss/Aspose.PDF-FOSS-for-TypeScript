@@ -1,5 +1,10 @@
 # Table Image-in-Cell Implementation Plan
 
+> [Repeat a heading with an image](../../../README.md#repeat-a-heading-with-an-image)
+> and [inspect the saved bounds](../notes/2026-12-30-table-authoring.md#inspect-the-printed-pages).
+> JPEG, PNG, BMP and first-frame TIFF share the fit. Use `alt` for a tagged
+> figure or `artifact: true` for decoration.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `CellBuilder.setImage(data, opts?)` so a table cell can embed a JPEG/PNG, aspect-fit to the cell box with alignment, optionally alongside text.

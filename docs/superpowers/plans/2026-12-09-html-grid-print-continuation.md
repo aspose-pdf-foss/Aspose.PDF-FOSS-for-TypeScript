@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.3, f2jz.8).** Named placement, subgrid and inline grids are available. Page fit depends on whether each item can start in the available space.
 > [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+> [Compare grid placement beside and below a float](../notes/2026-12-12-html-print-fidelity.md#follow-the-return-link) at widths one point apart.
 
 `f2jz.8` extends the [block grid design](../specs/2026-12-09-html-grid-design.md).
 The CSS mapper resolves grid geometry and uses the existing Flow operations

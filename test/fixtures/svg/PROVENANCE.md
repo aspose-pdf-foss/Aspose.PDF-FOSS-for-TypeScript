@@ -8,6 +8,10 @@ two are independent implementations and agreement is evidence.
 
 ## Verify current output
 
+The [native gradient checks](../../../docs/superpowers/notes/2026-12-18-page-rendering.md#compare-native-gradients)
+compare direct rendering with SVG reimport. Those measurements use the
+library for both paths. Keep them separate from the browser captures here.
+
 Issue `0k7` added the cross-engine check in `2d7de9a4`. The current
 [fixture list](../../helpers/svg-golden-fixtures.ts) has 17 PNGs, including
 later cases for group compositing and nested clipping. The checks run at

@@ -1,5 +1,10 @@
 # Table: Repeating header rows on continuation (49l.6)
 
+> [Compare heading positions](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned)
+> after the widest row drops out of a manual remainder (`cpvt`). Check for
+> [header-only slices](../notes/2026-12-18-authoring.md#when-only-the-header-fits)
+> before looping over a remainder (`x9fv`).
+
 > `7efj` · [Tagged tables](../../../README.md#tagged-tables) give each reprinted header
 > its own row in the same table. Explicit cell roles override the default
 > column scope. [Check both pagination modes](../notes/2026-12-18-authoring.md#tagged-table-authoring).
@@ -57,8 +62,8 @@ composing:
 - `max(startRow, N)` avoids duplicating header rows in the body when page 1 could
   not fit all N header rows (pathological tall-header case): the undrawn header
   rows are still shown, but only once, via the header prefix.
-- `forcedColumnCount` and `columnSpecs` are already carried forward, so per-column
-  widths stay identical across pages.
+- `forcedColumnCount` and `columnSpecs` preserve equal and explicit widths
+  at the same budget. Auto-fit can remeasure a shorter set of rows (`cpvt`).
 
 ## `drawTable` — auto-mode loop
 
@@ -84,8 +89,7 @@ composing:
   once with no continuation.
 - Header rows may carry `colSpan`, per-cell/row styles, and backgrounds; they flow
   through the same place/paint path as any row.
-- Column widths stay identical across pages (already handled by
-  `continuationFrom` carrying `forcedColumnCount` + `columnSpecs`).
+- Automatic pagination resolves the widths once for all printed slices.
 
 ## Tests (vitest, programmatic fixtures)
 

@@ -22,6 +22,14 @@ pixels determines which options apply.
 
 ## Compare page encodings
 
+Start with the [rotated crop](2026-12-18-page-rendering.md#compare-page-coordinates-and-pixels).
+Keep the page box and target width fixed when comparing an encoded
+page with the RGBA buffer. Check the decoded dimensions before indexing.
+
+Before comparing codecs, [sample the backdrop](2026-12-30-inspection-and-output.md#sample-the-backdrop)
+with `ToPixels()`. A translucent backdrop changes the RGB result of
+Multiply even where the final pixel is opaque.
+
 Use a coloured page with different top and bottom edges, an odd pixel width
 and some unpainted area. Include solid red to distinguish Rec. 601 gray
 (76) from a simple channel average. Check decoded pixels as well as file
@@ -34,6 +42,27 @@ alpha channel.
 | `vk5h.2` | Decode the baseline JPEG and compare dimensions and approximate colours. Compare quality 10 with 95. Reject a transparent background and bilevel mode. | [JPEG encoder](../../../src/jpegencode.ts), [JPEG tests](../../../test/raster-jpeg.test.ts), [mode tests](../../../test/raster-mode.test.ts) |
 | `vk5h.3` | Compare original samples with decoded strips. Check unassociated alpha, byte count and row boundaries. Include differently sized frames in one file. | [TIFF encoder](../../../src/tiffencode.ts), [TIFF tests](../../../test/raster-tiff.test.ts) |
 | `vk5h.5` | Check bottom-up BGR and four-byte row alignment in BMP. In GIF, verify the palette at and above 256 distinct RGB colours. Inspect the GIF LZW stream with the independent test decoder. | [BMP tests](../../../test/raster-bmp.test.ts), [GIF tests](../../../test/raster-gif.test.ts), [quantizer](../../../src/quantize.ts), [test decoder](../../../test/helpers/decode-gif.ts) |
+
+### Sample three solid colours
+
+Run the [three-square example](../../../README.md#compare-gray-and-bilevel-output)
+for `4gtd.6`. At scale 1 the page is 120 × 40 pixels. Sample the centres
+at x = 20, 60 and 100 with y = 20. The same values appear in the first
+scanline, which uses PNG filter 0 in this example.
+
+| Output | Red | Green | Blue |
+|---|---|---|---|
+| 8-bit gray PNG | 76 | 150 | 29 |
+| Bilevel PNG, threshold 76 | 1 | 1 | 0 |
+| Group 4 TIFF, threshold 77, after `decodeTiff` | 0 | 1 | 0 |
+
+For 1-bit samples, strip the PNG filter byte and undo filtering before
+reading the packed row. Each row here has 15 bytes. Read the high bit
+first. [The TIFF decoder](../../../src/tiff.ts) normalizes these samples
+to black = 0, white = 1. Inspect the photometric tag before comparing raw
+TIFF bits with decoded pixels. The one-point change in threshold isolates
+the global tie rule. [Bradley thresholding](#bradley-thresholding) uses
+a neighbourhood and a different tie rule.
 
 ## Follow the TIFF frames
 

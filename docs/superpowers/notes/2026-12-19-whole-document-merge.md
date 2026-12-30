@@ -112,6 +112,10 @@ A repeated label alone tells you nothing about which copy was edited.
 
 ## Navigation, attachments and catalog
 
+For combined form records, [inspect named document scripts and renamed
+field references](2026-12-19-interactive-forms-and-xfa.md#check-calculations-after-a-merge)
+after reopening. Check the second row's calculation against its own inputs.
+
 Run the [two-chapter example](../../../README.md#check-bookmarks-and-attachments-after-merging).
 The result has destination `intro` on page 1, `intro_2` on page 2 and
 two attachments named `notes.txt`. Compare the extracted text of both

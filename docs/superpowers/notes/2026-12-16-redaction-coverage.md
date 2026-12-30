@@ -5,6 +5,9 @@ or lose information from an untouched copy. The [redaction guide](../../../READM
 describes the public methods. These checks use small, controlled fixtures.
 A passing result applies to those fixtures. Other occurrences, attachments
 and metadata in a particular file need separate review.
+If the workflow also calls `Sanitize()`, [compare pending and applied
+marks](2026-12-30-hidden-data.md#check-what-survives). A removed mark
+can leave the underlying text readable.
 
 Use the [stream and resource checks](2026-12-19-content-editing.md#inspect-removal-before-trusting-the-marker)
 to distinguish a painted marker from verified removal.
@@ -945,6 +948,48 @@ inversion above as the reference.
 
 ```sh
 npm test -- test/jpeg.test.ts test/jpeg-real.test.ts test/redact-image.test.ts
+```
+
+## Arithmetic, lossless and hierarchical JPEGs
+
+For `ac6`, run [`redactHalfJpeg`](../../../README.md#redact-part-of-a-progressive-jpeg)
+with one image per PDF. Use [`buildSingleImagePdfWithCm`](../../../test/helpers/build-image-pdf.ts)
+with `filter: 'DCTDecode'`, `bits: 8`, `cm: '100 0 0 100 0 0'`, the
+original JPEG as `raw` and `DeviceGray` or `DeviceRGB` as appropriate.
+Use the final width and height from the [fixture table](../../../test/fixtures/jpeg/PROVENANCE.md#files-and-mode-checks).
+This isolates redaction from the [first-frame issue](2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions)
+in `AddImage`.
+
+On 30 December 2026, Node.js 24.16.0 passed these checks for 15 inputs.
+The [boundary examples](../../../README.md#redact-arithmetic-lossless-and-hierarchical-jpegs)
+give the first surviving sample in row zero.
+
+| Inputs | Process | Cleared pixels per image | Retained pixels per image |
+|---|---|---:|---:|
+| `testimgari.jpg` | SOF9, 227 × 149 | 16,986 | 16,837 |
+| Both `reference-lossless-*.jpg` | SOF3, 37 × 29 | 551 | 522 |
+| Seven 37 × 29 `reference-hier-*.jpg` | Differential SOF5, 6, 7, 13 or 14 | 551 | 522 |
+| `reference-hier-exp-edge.jpg` | SOF7, 38 × 30 | 570 | 570 |
+| Four 16 × 16 RGB controls | SOF9, 10, 11 or 15 | 128 | 128 |
+
+For the four controls, repeat `[200, 100, 50]` across a 16 × 16 RGB array.
+Encode with the [arithmetic helpers](../../../test/helpers/build-jpeg-arith.ts)
+(sequential and progressive with `successive: true` on the latter),
+[lossless](../../../test/helpers/build-jpeg-lossless.ts) with `mode: 'arithmetic'`
+and [hierarchical](../../../test/helpers/build-jpeg-hier.ts) with
+`mode: 'arithmetic', residual: 'lossless', expand: 'hv'`.
+
+Before editing, `image.Decode()` matched the encoded JPEG bytes. After a
+full save, the replacement used Flate and DeviceRGB. Check every row.
+Columns before `Math.ceil(width / 2)` contained black triples. All other
+bytes matched [`decodeJpeg`](../../../src/jpeg.ts) on the original JPEG,
+repeating each gray value across RGB. This comparison checks the edit.
+The [independent decoder tests](../../../test/jpeg-real.test.ts) check
+the reconstruction itself against external decodes. For shared images,
+also [inspect the untouched draw](#two-draws-of-one-baseline-jpeg).
+
+```sh
+npm test -- test/jpegarith.test.ts test/jpeg.test.ts test/jpeg-real.test.ts test/jpeg-lossless.test.ts test/redact-image.test.ts
 ```
 
 ## Partial redaction of a 12-bit JPEG

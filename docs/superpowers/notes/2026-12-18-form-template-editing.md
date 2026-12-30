@@ -472,6 +472,10 @@ in `/V`. The flattened copy returns them from `Pages[0].GetText()`.
 
 ## FDF and XFDF field values
 
+Compare [JSON and AcroForm XML](2026-12-30-form-data-and-barcodes.md#compare-import-results)
+with the same answers. Include an empty list and an unchecked box.
+If a paper barcode carries those answers, [inspect its own export flag](2026-12-30-form-data-and-barcodes.md#check-what-the-barcode-carries).
+
 For `e1p`, run `npm test -- test/formdata.test.ts test/fdf.test.ts test/xfdf.test.ts test/formdata-roundtrip.test.ts`.
 Start with the [README example](../../../README.md#import-and-export-form-data-fdf--xfdf),
 then use two copies of [the form fixture](../../../test/helpers/build-form-pdf.ts)

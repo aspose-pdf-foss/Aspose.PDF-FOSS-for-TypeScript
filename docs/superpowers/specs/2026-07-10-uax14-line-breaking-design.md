@@ -5,6 +5,7 @@
 > break opportunities on growing prefixes of wide words.
 > [Compare the styled and embedded examples](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-styled-runs-and-embedded-glyph-widths)
 > to separate a legal break from the number of characters that fit.
+> [Vary kerning at a fixed width](../../../README.md#check-whether-kerning-changes-a-line-break) to move a break without changing the source text.
 
 **Issue:** aspose-pdf-foss-for-ts-aq4 (follow-up to complex-text shaping 8u0.3)
 **Date:** 2026-07-10

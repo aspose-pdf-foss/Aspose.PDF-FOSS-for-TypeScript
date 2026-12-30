@@ -1,6 +1,7 @@
 # Review and prepress implementation plan
 
 > `4qhc.5` · [Reproduce the review and prepress proof](../notes/2026-11-24-review-prepress-verification.md#repeat-the-proof).
+> [Check the resized proof](../notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof) after the page label expands the crop. Inspect the original trim and the tagged annotation owners.
 
 1. Exercise shape border dictionaries, dash operators and line leader endpoints. Implement typed creation and editing plus regeneration and fallback appearances in the annotation writer.
 2. Verify FreeText default appearance strings, font resources, visible inset/effect geometry and font use after save/reopen. Reuse the existing font and appearance machinery.

@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.4, f2jz.9).** Transformed ink and links can cross page cuts. The declared box still determines where later blocks start.
 > [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Invoice link geometry](../notes/2026-12-12-html-print-fidelity.md#check-the-invoice-header-and-link)
+> [Compare source and destination geometry](../notes/2026-12-12-html-print-fidelity.md#follow-the-return-link) when only the target page has a translated grid.
 
 [The design](../specs/2026-12-09-html-transforms-design.md) covers `f2jz.4`.
 Use the existing inline implementation and Beads workflow.

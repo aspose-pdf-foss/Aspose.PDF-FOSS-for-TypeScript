@@ -21,8 +21,10 @@ export interface FigureCrops {
   byCell: Map<PdfDict, FigureCrop[]>;
 }
 
-/** An OBJR or a text-only Figure can have a rectangle too. Only crop a tag
- * with painted paths, including unmarked artwork inside an authored layout box. */
+/** A box alone can describe text or an OBJR. Look for marked path
+ *  segments or an unmarked path inside a declared box. The visitor also
+ *  reports paths ended by n, including clip-only paths. These can currently
+ *  trigger a crop without painted ink (zglu). */
 function taggedPlotTest(doc: Document, page: Page) {
   const marked = new Set<number>();
   const unmarked: Rect[] = [];
@@ -51,7 +53,9 @@ function containsBox(outer: Rect, inner: Rect): boolean {
 
 /** Keep the unrotated PDF box for label filtering. Use the displayed width
  *  and height for PNG resolution and document layout. Retain encoded crops
- *  across pages and render only the current page's regions. */
+ *  across pages and render only the current page's regions. The renderer
+ *  shares one scale-2 canvas per page. Outward pixel rounding can make the
+ *  encoded dimensions slightly larger than twice the size in points. */
 export function* figureCropSteps(doc: Document, pages: Page[], context: OperationContext): OperationSteps<FigureCrops> {
   const byPage = new Map<Page, FigureCrop[]>();
   const byTag = new Map<PdfDict, FigureCrop[]>();

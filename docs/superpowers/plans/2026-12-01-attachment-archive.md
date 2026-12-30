@@ -1,5 +1,8 @@
 # Attachment archive implementation plan
 
+> For `2fen.3`, [compare all three conflict policies](../notes/2026-12-30-content-exchange.md#check-attachment-conflicts).
+> Check the catalog, name tree and page annotations separately after reopening.
+
 `ExportAttachmentArchive` writes a ZIP with a version 1 JSON manifest and
 one payload per embedded document-level file specification.
 `ImportAttachmentArchive` validates the complete archive and stages the

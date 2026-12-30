@@ -1,5 +1,8 @@
 # PDF/A Conversion / Remediation Implementation Plan
 
+> For the bundled substitutes added in `29z6.6`, [compare the conversion results](../notes/2026-12-14-font-unembedding.md#convert-after-removing-the-program)
+> with and without explicit widths. Check `FontEmbedded` in the action list.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.ConvertToPdfA(level, opts)` — remediate a document toward PDF/A levels `b`/`u`, then re-validate so the report mirrors `ValidatePdfA`.

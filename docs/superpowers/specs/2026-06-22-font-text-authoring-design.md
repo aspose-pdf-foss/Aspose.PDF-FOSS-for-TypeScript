@@ -4,6 +4,7 @@
 > for the last line in a box. The API now accepts [styled runs](../../../README.md#mix-styles-in-a-text-block)
 > and [embedded fonts](../../../README.md#embedding-a-font-arbitrary-unicode) (`gnr`).
 > Only Latin Standard-14 blocks support word-spacing justification.
+> [Compare box heights](../notes/2026-12-23-text-authoring-and-font-subsets.md#compare-box-heights) for the no-fit case (`nm8h`) and [check kerning](../../../README.md#check-whether-kerning-changes-a-line-break) for embedded text.
 
 > `25u9` · [`TextBlockOptions.rotate`](../../../README.md#rotate-a-wrapped-text-block) turns
 > the laid-out text and decorations together. The remainder is unchanged.

@@ -1,7 +1,7 @@
 # Choose a renderer per call
 
 > `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
-> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+> See the [saved preview comparison](../notes/2026-12-17-image-placement-and-raster-tools.md#compare-the-preview-with-the-saved-pages).
 
 For `8v1q.2`, add an optional synchronous `backend` callback to
 `PixelOptions`. Both synchronous and cooperative asynchronous calls treat

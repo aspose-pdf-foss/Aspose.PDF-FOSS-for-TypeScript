@@ -9,6 +9,10 @@ the embedded data is fully regenerable.
 All 14 files are TrueType (`glyf` outlines), so the runtime loader parses them
 uniformly via `parseSfnt`.
 
+The [rendering checks](../docs/superpowers/notes/2026-12-18-page-rendering.md#check-the-bundled-outlines)
+measure the generated data and sample all 14 faces at 60 points.
+Check positioning and character extraction separately from visible ink.
+
 ## Latin faces — Liberation 2.1.5 (SIL OFL 1.1)
 
 Metric-compatible substitutes for the Helvetica / Times / Courier families.

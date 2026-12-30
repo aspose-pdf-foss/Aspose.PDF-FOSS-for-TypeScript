@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.1).** A synchronous resolver supplies external font bytes. An explicit family resolver bypasses stylesheet lookup.
 > [README](../../../README.md#use-stylesheet-fonts-in-html-import) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+> [Compare a missing URL with a rejected weight range](../notes/2026-12-12-html-print-fidelity.md#check-font-fallback) before diagnosing line breaks.
 
 [Design](../specs/2026-12-08-html-stylesheet-font-faces-design.md)
 

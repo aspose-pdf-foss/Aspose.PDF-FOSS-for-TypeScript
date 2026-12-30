@@ -1,7 +1,10 @@
 # Raster pixels and backdrop color implementation plan
 
+> [Current checks for `1t5g.4`](../notes/2026-12-30-inspection-and-output.md#sample-the-backdrop)
+> Compare raw samples with the decoded PNG over opaque and translucent backgrounds.
+
 > `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
-> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+> See the [backend checks](../notes/2026-12-17-image-placement-and-raster-tools.md#img2--check-the-backend-boundary).
 
 Implement the [approved design](../specs/2026-11-26-raster-pixels-design.md) for Beads `1t5g.4`. Use the existing TypeScript renderer in `src/raster.ts`, Node.js 22+, ESM and Vitest. Keep runtime dependencies at zero. Use Beads for tracking. The tasks share one renderer and can be executed in order in the current session with a final branch review.
 

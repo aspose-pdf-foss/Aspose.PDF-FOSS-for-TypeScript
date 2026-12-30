@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.11).** Inline flex and grid participate in cell sizing and preserve links on continuation pages.
 > [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+> [Compare block and inline layout in the same cell](../notes/2026-12-12-html-print-fidelity.md#put-the-return-link-in-a-table-cell) and check the return link after reopening.
 
 Beads issue `f2jz.11` covers inline flex and grid. The HTML table adapter
 already fits CSS column widths and sends each cell through the shared table

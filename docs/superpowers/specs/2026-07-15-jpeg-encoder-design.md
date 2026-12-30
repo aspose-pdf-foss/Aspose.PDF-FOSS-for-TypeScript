@@ -18,7 +18,9 @@ generator and exactly the two things a production encoder must do properly. See
 
 The encoder shipped separately from the [optimizer](2026-07-15-document-optimize-design.md).
 Issue `kqy` uses it for opt-in recompression, with optional downsampling.
-For baseline and progressive output see the [shared image checks](../notes/2026-12-19-image-optimization.md).
+For `29z6.5`, [compare both sampling grids](../notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg)
+with the internal encoder. The public optimizer exposes `progressive`
+under `images` and uses the default RGB sampling grid.
 
 ## Scope
 
@@ -59,9 +61,11 @@ export interface JpegEncodeOptions {
   subsampling?: '4:4:4' | '4:2:0';
   /** Per-image Huffman tables. Default true. */
   optimizeHuffman?: boolean;
+  /** Spectral-selection progressive JPEG. Default false. */
+  progressive?: boolean;
 }
 
-/** Encode interleaved 8-bit samples as a baseline JPEG. */
+/** Encode interleaved 8-bit samples as baseline or progressive JPEG. */
 export function encodeJpeg(
   width: number, height: number, samples: Uint8Array, kind: JpegKind,
   opts?: JpegEncodeOptions,

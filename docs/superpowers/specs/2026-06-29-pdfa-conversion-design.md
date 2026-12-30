@@ -115,6 +115,12 @@ and operation controls. Both methods share the same sequence of passes.
 font report in `fontEmbedding`. A successful report has `passed === true`.
 Check warnings separately with `ValidatePdfA`.
 
+By default, the [bundled Standard-14 pass](../../../README.md#check-bundled-substitutes-in-pdfa)
+records successful substitutions under `applied` with rule `FontEmbedded`.
+The `fontEmbedding` report is present for the opt-in registered-font pass.
+For `29z6.6`, [compare an absent width table with incompatible widths](../notes/2026-12-14-font-unembedding.md#convert-after-removing-the-program)
+and exercise `preserve: ['fontEmbedding']` on a fresh copy.
+
 ## Remediation passes
 
 The tables summarize the original passes. See [the implementation](../../../src/pdfaconvert.ts)

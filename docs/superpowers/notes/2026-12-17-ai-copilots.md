@@ -31,6 +31,10 @@ exports and example imports.
 
 ## Exercise the README examples together
 
+For a check independent of the model adapter, [use the local OCR engine](2026-12-30-inspection-and-output.md#locate-recognized-text)
+on rotated and signed inputs. Compare selection order, clipped boxes
+and PDF coordinates before testing the model's normalized grid.
+
 Eight TypeScript snippets from the model, OCR, summary, question and
 description examples were compiled in strict NodeNext mode against
 [`src/index.ts`](../../../src/index.ts). The run used two in-memory inputs

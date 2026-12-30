@@ -2,6 +2,7 @@
 
 > **Current behaviour (zch2.4).** Percentage lengths resolve at import. Text wraps in the space available during placement.
 > [README](../../../README.md#mix-html-with-flow-content) · [Verification](../notes/2026-12-18-html-import.md#import-and-placement)
+> [Compare percentage margins and link destinations in all three layouts](../notes/2026-12-18-html-import.md#compare-the-three-destinations).
 
 Issue: `zch2.4`, under epic `zch2` (HTML to PDF conversion, `gap-vs-java`).
 Date: 2026-08-31.

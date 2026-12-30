@@ -1,5 +1,9 @@
 # Paper-Barcode Form Field Implementation Plan
 
+> For `2srz.4` through `2srz.6`, [verify the selected answers](../notes/2026-12-30-form-data-and-barcodes.md#check-what-the-barcode-carries)
+> and compare the pending appearance, saved PDF and fixed HTML.
+> The Reader captures establish calculation results only.
+
 > **Current behaviour (upwl.7).** An optional calculation pass runs before save-time barcode refresh. Its report callback can stop the write.
 > [README](../../../README.md#recalculate-form-fields-on-save) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 

@@ -11,6 +11,8 @@ Verify structural roles, marked content, link ownership, false positives and rea
 
 ## Verification for 4qhc.4
 
+[Compare five runs on fresh input](../notes/2026-11-24-autotag-inference-verification.md#compare-the-order-book). Count headings, list containers, artifacts and new annotation owners separately.
+
 With `headingStrategy: 'thresholds'`, compare the dominant point size
 against one to six positive, strictly descending minima. The cutoff is
 inclusive and blocks longer than two lines are excluded. `lists` defaults

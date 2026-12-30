@@ -4,6 +4,8 @@ See the [ICC conversion example](../../../README.md#use-an-icc-destination-profi
 and [profile checks](../../../docs/superpowers/notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles).
 Both profiles contain all three B2A tags. The missing-intent check uses
 temporary copies so the reference inputs stay unchanged.
+For an end-to-end comparison, [check the saved ink values](../../../docs/superpowers/notes/2026-12-18-document-colour-conversion.md#compare-the-saved-ink-values)
+on one page containing RGB, gray and existing CMYK drawings.
 
 ## What is here
 

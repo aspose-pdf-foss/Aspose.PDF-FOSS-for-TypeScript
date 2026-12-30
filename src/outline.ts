@@ -12,7 +12,9 @@ export interface OutlineItem {
   Title: string;
   /** Local target. Named destinations retain their name even if unresolved.
    *  A heading may omit both Dest and Action. A local GoTo read from /A
-   *  can expose both, but a newly authored item must choose one. */
+   *  can expose both, but a newly authored item must choose one.
+   *  Read outlines again after a resize. Writing an earlier explicit
+   *  Dest can restore the old page coordinates. */
   Dest?: OutlineDest;
   /** Typed bookmark /A. An unmodelled action can have no typed value.
    *  Keep the original item or a shallow copy for same-document edits

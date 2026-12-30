@@ -36,28 +36,21 @@ Out of scope, deliberately:
 
 ## Architecture
 
-Three modules, so that field semantics and format quirks never mix:
+The four formats share field lookup and assignment in `formdata.ts`.
 
 | Module | Responsibility | Depends on |
 |---|---|---|
 | `src/formdata.ts` | Format-neutral middle. Owns *all* interaction with the form. | `document.ts`, `form.ts` |
 | `src/fdf.ts` | bytes ↔ `FormData` in FDF (PDF syntax) | `lexer.ts`, `object-parser.ts`, `serialize.ts` |
 | `src/xfdf.ts` | bytes ↔ `FormData` in XFDF (XML) | `xml.ts` |
-| `src/xml.ts` | Minimal XML reader/writer: node tree, escaping, raw-content passthrough. | nothing outside itself |
+| `src/formjson.ts` | Typed JSON fields and source metadata | `formdata.ts` types, `errors.ts` |
+| `src/formxml.ts` | Nested AcroForm elements and repeated leaf values | `xml.ts`, `loadlimits.ts` |
+| `src/xml.ts` | Node tree, escaping and raw-content passthrough | `errors.ts`, `loadlimits.ts` |
 
-**As built:** the XML reader lives in its own `src/xml.ts` rather than inside
-`xfdf.ts` — it has a single responsibility, is testable with no XFDF concepts,
-and issue 73p (annotation round-trip) reuses it.
-
-Neither format module imports `Document` or `Field`; `formdata.ts` knows
-nothing about FDF syntax or XML. Each is independently testable: the format
-modules against literal byte fixtures, `formdata.ts` against a built PDF.
-
-`xfdf.ts` carries a small recursive-descent XML reader (~120 lines) producing
-a minimal node tree — elements, attributes, text, CDATA, comments, entity
-unescaping, self-closing tags — plus an escaping writer. The regex scanning in
-`xmp.ts` is not reusable here: XFDF nests `<field>` elements by name segment,
-and regex cannot match balanced nesting.
+XFDF and AcroForm XML share the reader in `src/xml.ts`. XFDF nests
+`<field>` elements. AcroForm XML uses the name segments themselves
+as element names. Test the format modules with literal files and
+the field mapping with a saved PDF.
 
 ### Data flow
 
@@ -72,12 +65,14 @@ Import:  bytes --readFdf/readXfdf--> FormData --applyFormData--> ImportReport
 interface FormDataField {
   /** Fully-qualified field name, segments joined with '.'. */
   name: string;
-  /** Source field type; 'unknown' on the import path (see below). */
+  /** Source type, or 'unknown' if the input omits it. */
   type: FieldType;
   /** Always strings; length > 1 only for multi-select choice. */
   values: string[];
   /** Verbatim XHTML from /RV, when present. */
   richText?: string;
+  value?: string | string[] | boolean;
+  options?: ChoiceOption[];
 }
 
 interface FormData {
@@ -88,17 +83,18 @@ interface FormData {
   id?: [string, string];
   annots?: AnnotData[];
   annotSkips?: SkippedAnnot[];
+  radioExports?: boolean;
 }
 ```
 
-Values are always strings because XFDF has no boolean type — a checkbox
+The `values` array contains strings because XFDF has no boolean type. A checkbox
 travels as its appearance-state name (`Off`, or the widget's on-state).
 `values` is an array so that multi-select choice needs no special case.
 
 `type` is populated on the **export** path, where `fdf.ts` needs it to decide
 whether `/V` is written as a name (checkbox, radio) or a string (text,
-choice). On the **import** path the format modules cannot know it, so they set
-`'unknown'` and `applyFormData` resolves the real type from the live form.
+choice). On import JSON may supply the type. The other formats use
+`'unknown'` and `applyFormData` resolves the type from the live form.
 
 ### Import value mapping
 
@@ -121,6 +117,13 @@ A rejected value produces a skip. Other fields can still be applied.
 A multi-select field with one answer can therefore read back as a string.
 For an empty selection, FDF can produce an invalid empty option and XFDF
 can omit the field during import (`mqha`).
+
+The [JSON and XML paths](../notes/2026-12-30-form-data-and-barcodes.md#compare-import-results)
+use the same field lookup. For `2srz.1`, JSON supplies a typed `value`
+directly. A stated type must match and the destination owns the options.
+For `2srz.2`, XML groups sibling leaves and sets `radioExports` so radio
+answers bypass state lookup. An empty leaf can become an invalid choice
+while a JSON empty array clears a multi-select field.
 
 `signature` and `pushbutton` fields are never assigned; a data file naming one
 produces a `skipped` entry.

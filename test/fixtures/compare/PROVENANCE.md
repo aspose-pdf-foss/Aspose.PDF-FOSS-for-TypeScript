@@ -6,6 +6,13 @@ expected comparison does not come from this library: the edits were made in
 Word by `scripts/gen-compare-word.ps1`, so a comparison that disagrees with the
 list below is wrong, whatever our own diff thinks.
 
+## Distributable reports
+
+Use the same revisions in [both comparison outputs](../../../docs/superpowers/notes/2026-12-30-inspection-and-output.md#reopen-both-comparison-outputs)
+for `1t5g.2`. Page-by-page comparison treats text that moves across
+a page break as a deletion and insertion. Use the original document-wide
+comparison when checking the edit list below.
+
 ## Producer
 
 - **Microsoft Word 2010**, version 14.0, build 14.0.7268 (Russian UI), driven

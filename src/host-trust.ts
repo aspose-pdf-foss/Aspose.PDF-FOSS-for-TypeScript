@@ -2,7 +2,9 @@ import { X509Certificate } from 'node:crypto';
 import tls from 'node:tls';
 import { UnsupportedFeatureError } from './errors.js';
 
-/** Host certificate material in DER. Only roots are trust anchors. */
+/** DER certificates for one VerifySignatures call. Only roots are anchors.
+ *  Intermediates help build paths and locate issuers. Host certificates
+ *  do not count as validation evidence embedded in the PDF. */
 export interface HostTrustStore {
   readonly roots: readonly Uint8Array[];
   readonly intermediates?: readonly Uint8Array[];

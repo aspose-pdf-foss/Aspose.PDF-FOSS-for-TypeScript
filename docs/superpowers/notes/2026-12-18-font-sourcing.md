@@ -4,7 +4,9 @@ Epic `l1my` covers authoring with fonts supplied as files, bytes or family
 names. Use `test/fixtures/fonts` as the folder in the README examples and
 leave system folders unregistered for reproducible results. Rendering a
 PDF that already contains a [legacy font](2026-12-17-legacy-fonts-and-functions.md)
-uses a separate reader.
+uses a separate reader. For an existing PDF, compare [embedding a
+registered face](2026-12-30-font-management.md#embedding-checks) with
+[previewing a render substitute](2026-12-30-font-management.md#substitution-checks).
 
 | Issue | Implementation | Regression tests |
 |---|---|---|

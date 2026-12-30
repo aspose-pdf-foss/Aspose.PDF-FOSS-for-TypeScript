@@ -1791,7 +1791,9 @@ export class Flow {
    *
    *  The column width determines CSS percentages at import. Text wraps
    *  against the available width during placement, including any space
-   *  reserved for floats.
+   *  reserved for floats. A forced page break advances to a new page
+   *  even if another column is available. The HTML title leaves this
+   *  document's metadata unchanged.
    *
    *  The result contains `skipped` for constructs dropped or degraded during
    *  import and `unsupported` for CSS declarations the cascade could not use.

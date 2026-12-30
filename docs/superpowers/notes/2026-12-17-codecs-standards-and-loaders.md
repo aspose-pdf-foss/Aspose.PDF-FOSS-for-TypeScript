@@ -60,7 +60,7 @@ wrapping and the case where two strings share an outline.
 Run the authoring and layout checks for `8u0` and `97x` together.
 
 ```sh
-npm test -- test/shape.test.ts test/shape-authoring.test.ts test/bidi test/otlayout.test.ts
+npm test -- test/shape.test.ts test/shape-authoring.test.ts test/bidi test/otlayout.test.ts test/cluster-font-fallback.test.ts test/caller-shaper
 ```
 
 Try [`shapeLabels`](../../../README.md#complex-text-shaping-embedded-opentype-fonts)
@@ -89,6 +89,30 @@ uses it for horizontal placement. The flag selects the vertical parent and
 the sign of the child's offset. Keep this direction through contextual and
 chained lookups. When testing through the public API, enable shaping and
 request `features: { curs: true }` on a face with that feature.
+
+#### Trace a lookup to the page
+
+| Issue | What to compare | Regression checks |
+|---|---|---|
+| `8u0.1` | Start with nominal glyph IDs and advances. Check GDEF classes, GSUB substitutions, advances of the substituted glyphs and GPOS adjustments in order. | [Layout lookups](../../../test/otlayout.test.ts) and [shaping driver](../../../test/shape.test.ts) |
+| `8u0.2` | Compare paragraph level, per-character levels, removed controls and visual indices. Then inspect the emitted glyphs. | [Bidi cases](../../../test/bidi.test.ts), [Unicode rows](../../../test/bidi-conformance.test.ts) and [saved punctuation](#check-mirrored-punctuation) |
+| `8u0.3` | Keep feature settings identical for measurement and painting. Vary width by less than the adjustment to see if the break moves. | [Kerning and wrapping](2026-12-23-text-authoring-and-font-subsets.md#compare-kerning-and-wrapping) and [logical extraction](2026-12-23-text-authoring-and-font-subsets.md#check-logical-text-and-coverage) |
+| `8u0.4` | Compare matching and nonmatching class sequences for GSUB 5/6 and GPOS 7/8 format 2. Test nested lookups on a later glyph. | [Class rule builders](../../../test/helpers/build-sfnt.ts) and [lookup tests](../../../test/otlayout.test.ts) |
+| `8u0.5` | Check horizontal and vertical cursive placement independently. Associate a mark with each component of the same ligature. | [Cursive placement](#check-cursive-placement-in-a-saved-pdf) and [GPOS type 5 tests](../../../test/otlayout.test.ts) |
+
+For the class-based `calt` fixture, glyphs 4 and 5 belong to classes
+1 and 2. The nested substitution turns `[4, 5]` into `[4, 99]` and
+leaves `[4, 6]` alone. In the GPOS 7 fixture, the second advance goes
+from 200 to 220 only on a match. For GPOS 8 change the preceding glyph
+from 4 to 9 and verify that the advance remains 200. Keep these cases
+separate from the [format 3 header check](#coverage-offsets-in-format-3).
+
+For mark-to-ligature placement, start with a 1,000-unit ligature advance
+and component anchors at x = 200 and 600. A mark with its own anchor at
+x = 10 has x offsets of −810 and −410 respectively. The two offsets
+distinguish component selection even when the advance stays fixed.
+Then run the combined GSUB and GPOS case. The mark between the two
+source components should follow the first component after ligation.
 
 #### Check cursive placement in a saved PDF
 

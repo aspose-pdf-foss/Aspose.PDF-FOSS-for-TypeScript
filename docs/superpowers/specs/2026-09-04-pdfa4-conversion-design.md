@@ -2,6 +2,8 @@
 
 > **Current behaviour (72nc.2).** Conversion mirrors supported metadata into XMP before removing `/Info` or restricting it to `/ModDate` alongside catalog `/PieceInfo`.
 > See the [saved-file example](../../../README.md#validate-and-convert-pdfa-4) and [verification checks](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4).
+> For `'4f'`, [compare a named attachment with a catalog-only association](../notes/2026-12-18-standards-and-document-properties.md#compare-file-registrations).
+> Only the former supplies the embedded-files name tree checked by this rule.
 
 ## The gap this closes
 

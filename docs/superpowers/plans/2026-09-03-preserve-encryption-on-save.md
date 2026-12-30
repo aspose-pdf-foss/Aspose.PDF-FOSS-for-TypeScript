@@ -5,7 +5,7 @@
 > to compare a preserved password with an explicit plaintext rewrite.
 
 > `9w91.2` requires an explicit rewrite for AESV4. `9w91.5` records legacy writer limits.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md) and [current incremental save checks](../notes/2026-12-18-incremental-save.md#check-the-selected-save-path).
+> See the [plaintext rewrite comparison](../notes/2026-12-17-secure-input-trust-and-output.md#reopen-a-plaintext-web-copy) and [current incremental save checks](../notes/2026-12-18-incremental-save.md#check-the-selected-save-path).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

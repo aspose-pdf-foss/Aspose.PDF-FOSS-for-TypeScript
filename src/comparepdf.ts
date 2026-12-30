@@ -12,7 +12,10 @@ export interface ComparisonPdfOptions extends ComparisonReportOptions {
   fontBytes?: Uint8Array;
 }
 
-/** Write a paginated, searchable text diff from an existing comparison. */
+/** Write a paginated, searchable text diff, including changes on pages
+ * missing from a marked copy. Context counts unchanged words or characters
+ * on each side. Supply fontBytes covering the title and report text when
+ * the default font cannot draw them. */
 export function comparisonToPdf(result: TextComparison, options: ComparisonPdfOptions = {}): Uint8Array {
   if (options.title !== undefined && typeof options.title !== 'string')
     throw new TypeError('comparisonToPdf: title must be a string');

@@ -21,6 +21,11 @@ Use the [text fixtures](../../../test/helpers/build-text-pdf.ts) and
 [integration tests](../../../test/text.test.ts) to separate character
 mapping, spacing and visibility.
 
+For [shaped labels](2026-12-23-text-authoring-and-font-subsets.md#check-logical-text-and-coverage),
+compare visual order, Unicode mappings and marked replacement text.
+Use two separate RTL glyphs to test reordering and a ligature to test
+multiple source letters represented by one glyph.
+
 | Input | Expected result |
 |---|---|
 | WinAnsi `(Hello World) Tj` | `Hello World` with a literal space. |

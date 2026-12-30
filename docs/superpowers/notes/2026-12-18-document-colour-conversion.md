@@ -24,6 +24,41 @@ Separation or DeviceN alternates need their own updates. With
 the grid in `spotSpaces`. Use the [spot tests](../../../test/colorsep.test.ts)
 for curved tint functions. A gray alternate can still leave a named plate.
 
+## Check source colour state
+
+Use the [pageColours example](../../../README.md#check-colour-operands-after-saving)
+to compare settings before and after each conversion. For a control,
+put these three drawings in one page stream.
+
+```text
+1 0 0 rg 0 0 20 20 re f
+0.5 G 1 1 20 20 re S
+0 0 1 0 k 0 20 20 20 re f
+```
+
+Convert independent copies to gray, RGB and CMYK. In each run expect
+one rewritten stream, two changed operators and an empty skip list.
+One of the three original settings already matches each target.
+Inspect the operands in the reopened document. For image-only input,
+[compare conversion before and after rasterization](2026-12-30-hidden-data.md#rasterization-and-colour-conversion).
+
+Now put each of the following sequences before `0 0 20 20 re f` on a
+fresh page. The final fill is red in every input. Both target runs
+reported an empty skip list for all three cases on 2026-12-30.
+
+| Source | Gray output | CMYK output |
+|---|---|---|
+| `/DeviceRGB cs 1 0 0 sc` in one stream | `/DeviceGray cs 0.299 g` | `/DeviceCMYK cs 0 1 1 0 k` |
+| Same operators split into two streams immediately after `cs` (`twlo`) | `/DeviceGray cs 1 0 0 sc` | `/DeviceCMYK cs 0 0 0 0 k` |
+| `0 0 1 rg 1 0 0 sc` in one stream (`c3oq`) | `0.114 g 1 0 0 sc` | `1 1 0 0 k 1 0 0 sc` |
+
+The split input loses the source selection when [the walk](../../../src/colorconvert.ts)
+starts another stream. The CMYK result uses no ink. In the last case
+[the operator pass](../../../src/colorops.ts) records the rewritten space
+after `rg` and leaves three RGB operands in a one- or four-component
+space. Inspect the joined page and the individual streams. For an
+inline-image skip, count operators from zero in its own input stream.
+
 ## Destination ICC profiles
 
 Run [`cmykCopy`](../../../README.md#use-an-icc-destination-profile-for-cmyk)
@@ -50,6 +85,22 @@ manages output intents.
   for `B2A1` or `B2A2`. Compare that intent with `B2A0` on the original.
   Remove access to `B2A0` as well and expect `UnsupportedFeatureError`.
   A malformed selected table must fail parsing.
+
+### Compare the saved ink values
+
+Use the three-drawing control above and the [two synthetic profiles](../../../test/fixtures/icc/PROVENANCE.md).
+The README helper requests intent 1. Compare the four operands of
+each saved `k` or `K` operator in C, M, Y, K order.
+
+| Conversion | Red fill | Gray stroke |
+|---|---|---|
+| Default CMYK | 0, 1, 1, 0 | 0, 0, 0, 0.5 |
+| `synthetic-cmyk.icc` | 0.3172, 0.4447, 0.4546, 0.1043 | 0.3136, 0.35, 0.4, 0.1034 |
+| `synthetic-curved-cmyk.icc` | 0.3172, 0.5132, 0.5319, 0.2117 | 0.3057, 0.3566, 0.2625, 0.0867 |
+
+The existing yellow fill stays `0 0 1 0 k` in all three outputs.
+Expect `cmykTransform` to read `naive` on the first run and `supplied`
+on the other two. Inspect the document's output intents independently.
 
 ## Run the checks
 

@@ -1088,7 +1088,7 @@ git status   # MUST show up to date with origin
 - Flip jpeg.test SOF2-throws assertion → Task 3 Step 8. ✅
 - Real-stream slot + provenance recipe → Task 7. ✅
 - README update → Task 7. ✅
-- Later work covered arithmetic JPEGs, 12-bit precision and DCT soft masks (`ac6`, `1hw`, `hu8`).
+- Later work covered [arithmetic, lossless and hierarchical JPEGs](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs) (`ac6`), 12-bit precision (`1hw`) and DCT soft masks (`hu8`).
   [Compare the masks](../notes/2026-12-16-redaction-coverage.md#jpeg-soft-masks)
   with identical base pixels and different JPEG scan layouts.
 

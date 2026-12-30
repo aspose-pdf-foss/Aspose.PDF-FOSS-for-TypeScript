@@ -184,6 +184,12 @@ byte-for-byte identical to today** for non-shaped documents.
 A `/ToUnicode` entry can map one ligature to its source string.
 It cannot by itself restore logical order across runs. For caller-shaped
 clusters, see [marked-content extraction](../../../README.md#supply-a-shaping-engine).
+The strict fallback path also wraps the logical text in `/ActualText`,
+including when the primary face covers every character. [Compare the two
+saved labels](../../../README.md#read-a-right-to-left-label-after-saving).
+Check unmapped code points separately from legitimate multi-character
+ligatures (`g8sp`). A missing U+200C can permit substitution across
+the intended boundary (`rl1q`). See [lookup and placement checks](../notes/2026-12-17-codecs-standards-and-loaders.md#trace-a-lookup-to-the-page).
 
 ## API surface
 

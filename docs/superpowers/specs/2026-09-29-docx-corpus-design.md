@@ -1,6 +1,8 @@
 # Real-world DOCX corpus — design (`m2fp.4`)
 
 > **Word input (6t2v.4).** The corpus checks the source model. Check [PDF layout and import reports](../../../README.md#review-the-word-import-report) separately. [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Check a plot after Word import](../../../README.md#check-a-plot-after-word-import)
+> on two sheet sizes to separate PNG encoding from placement and font substitution.
 
 Epic `m2fp` imports DOCX over the flow engine. `m2fp.3` built the reader
 (`readDocx`) and anchored its RESOLUTION rules on a document we wrote and Word

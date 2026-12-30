@@ -1,5 +1,10 @@
 # Table: Image-in-cell support (49l.7)
 
+> [Repeat a heading with an image](../../../README.md#repeat-a-heading-with-an-image)
+> and [inspect the saved bounds](../notes/2026-12-30-table-authoring.md#inspect-the-printed-pages).
+> JPEG, PNG, BMP and first-frame TIFF share the fit. Use `alt` for a tagged
+> figure or `artifact: true` for decoration.
+
 **Issue:** aspose-pdf-foss-for-ts-49l.7 (epic 49l — Table authoring & rendering)
 **Depends on:** 49l.4 (page.AddTable rendering + public API), shipped.
 **Date:** 2026-07-23

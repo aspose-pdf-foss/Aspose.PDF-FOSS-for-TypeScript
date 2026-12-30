@@ -1,6 +1,7 @@
 # Coordinated page resize implementation plan
 
 > `4qhc.1` · [Check incoming targets and signed line leaders](../notes/2026-12-19-composition-and-navigation.md#follow-a-link-across-a-resize).
+> [Check a FitR view and FreeText insets](../notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof) with different horizontal and vertical scales.
 
 > `o2vl.2` added [displayed dimensions and mixed margins](../../../README.md#mix-fixed-and-percentage-page-margins).
 > The original `ResizePages` still takes a box in unrotated PDF coordinates.

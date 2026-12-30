@@ -1,5 +1,8 @@
 # Baseline JPEG Encoder Implementation Plan
 
+> This plan covers SOF0. For SOF2 (`29z6.5`), [compare both encodings](../notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg)
+> at the same quality and chroma sampling.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `encodeJpeg` — a baseline (SOF0) JPEG encoder with real quantization, quality control, and optimized Huffman tables — so `Optimize({ images })` (issue `kqy`) can honor a target quality.

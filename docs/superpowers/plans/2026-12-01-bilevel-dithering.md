@@ -1,5 +1,8 @@
 # Bilevel dithering implementation plan
 
+> [Check three solid swatches](../notes/2026-12-18-raster-output.md#sample-three-solid-colours)
+> with dithering off to establish the global cutoff and decoded polarity.
+
 > **Output modes (4gtd.6).** Thresholding remains the default. [Dithering](../../../README.md#dither-bilevel-images) applies to bilevel PNG and TIFF. [Rendering checks](../notes/2026-12-18-page-rendering.md)
 
 `ImageOptions.dither` selects deterministic Floyd–Steinberg for 1-bit PNG

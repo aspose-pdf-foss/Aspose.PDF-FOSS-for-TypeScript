@@ -2,6 +2,8 @@
 
 > **Word input (6t2v.4).** The importer reflows .docx packages, including supported notes and tab stops. Review import and placement reports separately. Binary .doc remains unsupported.
 > [Current API](../../../README.md#render-a-word-document) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Check a plot after Word import](../../../README.md#check-a-plot-after-word-import)
+> on two sheet sizes to separate PNG encoding from placement and font substitution.
 
 Epic `m2fp` imports DOCX as a DOCUMENTED SUBSET lowered onto the flow engine
 that `AddHtml` and `AddMarkdown` share — never a Word layout engine. `m2fp.1`

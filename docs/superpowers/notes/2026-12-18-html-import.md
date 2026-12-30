@@ -7,6 +7,10 @@ and the reopened PDF separately. For the reverse direction, see
 
 ## Parsing and CSS
 
+For print styles, [compare a screen-only sheet with a screen-only rule](2026-12-12-html-print-fidelity.md#compare-print-and-screen-rules).
+Check visible text as well as font resolution. The sheet's media attribute
+can suppress a face while its selectors still affect pagination (`ilo0`).
+
 | Issue | What to check | Regression coverage |
 |---|---|---|
 | `zch2.1`, `zch2.1.1`, `zch2.1.2` | Character references, malformed input, implied elements and tree construction. Compare tokens first when the tree differs. | [Tokenizer](../../../test/html5lib-tokenizer.test.ts) and [tree construction](../../../test/wpt-tree.test.ts) |
@@ -26,6 +30,12 @@ disagree on 38 tokenizer cases. Keep that exclusion specific to this
 corpus. These counts describe the parser fixtures alone.
 
 ## Import and placement
+
+Use the [two-page link example](../../../README.md#check-links-when-a-header-moves-below-a-float)
+to compare a forced page break with a width change beside a float. When
+placing a remainder, inspect the first page again after placing the target.
+The [fragment cases](../../../test/html-fragment-links.test.ts) cover both
+the delayed annotation and a transformed destination.
 
 For a form template, [fill an imported input](../../../README.md#fill-a-translated-html-control)
 after the HTML layout pass. Check the widget rectangle, the local
@@ -51,6 +61,26 @@ in the second rectangle and reopen the saved PDF. Expect First on page
 one and Second on page two. Avoid retrying an unchanged remainder in a
 rectangle too small for its first element.
 
+### Compare the three destinations
+
+Run [`compareHtmlPlacement`](../../../README.md#compare-html-placement-widths)
+with each mode. Reuse the parsed tree. On the 240 × 110 pt sheet, check
+the left edge of the Start link and its `XYZ` destination on page 2.
+Allow for rounding of fractional coordinates.
+
+| Mode | Width for the 10% margin | Link left | Destination (left, top) |
+|---|---:|---:|---|
+| Document | 240 | 24 | (24, 110) |
+| Two columns with a 20 pt gap | 110 | 11 | (11, 110) |
+| Rectangles starting at x = 10 and x = 25 | 180 | 28 | (43, 90) |
+
+Only document import sets both the Info and XMP titles to Report and
+enables `DisplayDocTitle`. In the Flow, the page break skips the second
+column. In the first rectangle, check `usedHeight` of 16 pt and an empty
+annotation list. Placing the remainder adds the link to page 1 once
+Finish has a location. Check for one link and no remaining elements.
+All three runs should have empty CSS and rendering reports.
+
 ## Diagnostics
 
 Use [`convertHtml`](../../../README.md#convert-html-bytes-and-inspect-diagnostics)
@@ -71,8 +101,30 @@ with the Report sample and the default font. Inspect both result arrays.
   during `Render`. Document and page imports include placement reports in
   `skipped` already. Counting the callback again duplicates those records.
 
-For stylesheet fonts, flex and grid breaks, transformed links and
+Check [stylesheet fallback](2026-12-12-html-print-fidelity.md#check-font-fallback)
+when the page count matches but the text differs. A missing font can
+leave `unsupported` empty while the chosen fallback loses a whole line.
+For flex and grid breaks, transformed links and
 the filing comparison, see [print fidelity](2026-12-12-html-print-fidelity.md).
+
+## Recover missing text
+
+1. Reopen the Report PDF from [`convertHtml`](../../../README.md#convert-html-bytes-and-inspect-diagnostics).
+   Expect two spaces between alpha and omega, then tail on the next line.
+   The page names an unembedded Times-Roman.
+2. On that copy, call `doc.EmbedFonts({ bundledStandard14: true })`.
+   Check for one bundled LiberationSerif record. Save and reopen. The
+   gap remains because the importer omitted the Cyrillic glyphs.
+3. Run `importReportWithFont` from the same example on the original HTML.
+   Its `resolveFont` supplies Liberation Sans for the paragraph rule.
+   Check that the degraded `text` report clears while the dropped iframe
+   and unsupported CSS declaration remain. Reopen the saved PDF and
+   check for `alpha При omega` followed by tail.
+4. Inspect the [font inventory](2026-12-30-font-management.md#inventory-and-scope)
+   after reopening. The authoring placeholder can initially have no name.
+   Expect LiberationSans, Type 0 with Identity-H, a CIDFontType2 descendant
+   and an embedded TrueType program. Both page lists should contain only
+   page 1. A further embedding pass returns two empty arrays.
 
 ## Focused tests
 

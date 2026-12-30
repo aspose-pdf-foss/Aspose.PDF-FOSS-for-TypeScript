@@ -1,5 +1,11 @@
 # Table core model + cell/row builders + measurement — Design
 
+> [Measure a wrapped cell](../../../README.md#build-and-style-tables) at two widths.
+> Use the [line breaks and heights](../notes/2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks)
+> to check line bands, per-side padding and indexing by cell within a row.
+> For `4nw7.1` and `4nw7.4`, [compare a row before and after resetting its floor](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> `row.minHeight` records the request. Read `rowHeights` for the laid-out height.
+
 **Issue:** `aspose-pdf-foss-for-ts-49l.1` (epic `-49l`, Table authoring & rendering)
 **Date:** 2026-07-22
 **Parity target:** Aspose-PDF-FOSS-for-Go `_examples/feature_showcase/main.go`

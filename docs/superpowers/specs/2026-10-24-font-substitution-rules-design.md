@@ -1,5 +1,8 @@
 # Font substitution rules and a custom handler (g0ky.6)
 
+> **Current behaviour (g0ky.6).** The handler runs before the rules. Clearing the rules leaves the handler installed.
+> [Preview a substitution](../../../README.md#preview-a-font-substitution) · [Check callback caching](../notes/2026-12-30-font-management.md#substitution-checks)
+
 ## Intent
 
 A PDF that names a font it does not embed is rendered with a stand-in face.

@@ -239,35 +239,39 @@ as `AddTextField` has), creating a text field through `formcreate.ts`'s
 existing path — validate everything before allocating, a rejected call leaves
 the document byte-identical. Options:
 
-- `name`, `page`, `rect` — as every `Add*Field`.
+- `name` and `rect` use the field conventions. Only the form method
+  takes the one-based `page`.
 - `symbology`: `'pdf417' | 'datamatrix' | 'qr'`, default `'pdf417'` (Acrobat's).
-- symbology options: PDF417 `ecLevel`/`columns`, Data Matrix `shape`, QR `ecc`.
+- PDF417 takes `ecLevel` and `columns`. QR takes `ecc`. Data Matrix
+  uses the default square. Only [fixed labels](../../../README.md#size-pdf417-and-data-matrix-symbols)
+  accept a Data Matrix `shape`.
 - `encoding`: `'tab'` (default), `'json'`, `'value'`.
-- `fields`: which fields the barcode carries. The default is every field that
-  exists when the barcode is created, written into the script as an EXPLICIT
-  `aFields` list, as Acrobat's own UI writes it; fields added later are not
-  carried, which Adobe documents for its barcodes too. The reproduction also
-  handles `aFields: null` (every field) for scripts others wrote. *My call.*
-  `fieldNames`
-  (header row, tab only), default false. `compress` → `/DataPrep 1`.
+- `fields` defaults to the current field names excluding signatures,
+  push buttons and other paper barcodes. It can include passwords and
+  NoExport fields. [Check both export flags](../notes/2026-12-30-form-data-and-barcodes.md#check-what-the-barcode-carries).
+  Existing scripts with `aFields: null` can select later additions.
+- `fieldNames` adds a header to tab data. `compress` sets `/DataPrep 1`
+  and compresses the UTF-8 bytes for the symbol.
 
 ### Encodings for fields we create
 
-- **`tab` (default)** — writes Acrobat's tab-delimited script verbatim with
-  the chosen fields filled in, so Acrobat and Reader recompute it, and our
-  refresh recomputes it the same way. Default because it stays current in
-  every viewer and is what existing barcode decoders (e.g. Adobe's Barcoded
-  Forms Decoder) expect. *Builder's/my call; the user chose "Acrobat and
-  Reader too", and this is the encoding that satisfies it.*
-- **`json`** — the barcode holds `doc.ExportJson` of the chosen fields,
-  written compactly, so a scan goes straight into `ImportJson`. **No script is
-  written**, so it stays current only through this library; documented as
-  such. Writing a JavaScript re-implementation of `ExportJson` was rejected:
-  two implementations of one format drift.
-- **`value`** — the barcode shows the field's own `/V`; no script; any viewer
-  redraws it when the value is typed.
+- **`tab` (default)** writes the calculation script and registers the
+  field in `/CO`. The library recognises the script and reproduces the
+  calculation. The Reader probe above established the text calculation
+  with the version guard removed. Acrobat Pro redraws remain unverified.
+- **`json`** stores the selection for later refreshes and emits typed
+  fields including empty answers. The payload omits options, file and ID.
+  The library can read the decoded text with `ImportJson`.
+- **`value`** draws the field's own string without a calculation script.
 
-## The oracle
+For `2srz.5` and `2srz.6`, [preview the pending symbol](../notes/2026-12-30-form-data-and-barcodes.md#preview-before-saving)
+and verify the fixed HTML controls. When the form tree exceeds the depth
+limit the renderer falls back to stored appearances.
+
+## Original probe plan
+
+The [recorded procedure](../../../test/fixtures/paper-barcode/PROVENANCE.md)
+supersedes the proposed window decoding below.
 
 There is no Acrobat Pro on this machine, but Adobe Reader 26.1 is, and Reader
 recalculates and renders barcode fields itself. So:

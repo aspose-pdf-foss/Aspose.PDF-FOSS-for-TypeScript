@@ -7,9 +7,11 @@ import { findRanges, pageSearchLayout, splitsSurrogate, type SearchOptions } fro
 export interface TextRecordOptions extends Pick<SearchOptions, 'region' | 'includeHidden' | 'actualText' | 'ignoreCase' | 'wholeWord'> {
   /** Omit to export words. A string or RegExp exports only matching ranges. */
   find?: string | RegExp;
-  /** One-based source page numbers or a range string. Default all pages. */
+  /** One-based source numbers or a range such as '2-5,8'. Sorted and
+   * deduplicated. Omit for all pages. An empty array selects none. */
   pages?: number[] | string;
-  /** Maximum Unicode code points of context on each side. Default 32. */
+  /** Maximum Unicode code points on each side within the same page text.
+   * A non-negative safe integer. Default 32. Zero omits context text. */
   contextChars?: number;
 }
 
@@ -36,6 +38,7 @@ export interface TextRecord {
 
 export interface TextRecordsExport {
   version: 1;
+  /** Join a record to its source by page number, even for sparse selections. */
   pages: TextRecordPage[];
   records: TextRecord[];
 }

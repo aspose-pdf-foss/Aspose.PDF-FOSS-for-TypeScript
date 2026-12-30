@@ -111,6 +111,35 @@ PDFs passed full validation.
 all four declarations. The [save and reopen tests](../../../test/optimize-unembed.test.ts)
 also cover PDF/X-1a and PDF/X-3 files with identification only in `/Info`.
 
+## Convert after removing the program
+
+This follow-up checks the built-in renderer and PDF/A-2b validator
+for `29z6.4` and `29z6.6`. The viewer measurements above use different
+inputs. Use the [unembedding fixture](../../../test/optimize-unembed.test.ts)
+with Nimbus Sans, `ABCDEF+Helvetica`, WinAnsi, `AVA` at 20 pt and
+`omitWidths: true`. Run [checkFontRemoval](../../../README.md#check-standard-14-font-removal)
+and reopen the saved bytes before calling [checkArchivalFonts](../../../README.md#check-bundled-substitutes-in-pdfa).
+
+On `b3f15146` the first save reduced the PDF from 104,966 to 834 bytes.
+The removed program accounted for 104,001 bytes. Its removal changed the
+rendering. The next comparison uses the unembedded preview as the baseline.
+
+| Input to conversion | Options | Result after saving and reopening |
+|---|---|---|
+| Without stated widths | Default | `applied` names Liberation Sans. No PDF/A-2b errors. All pixels match the preview. |
+| Without stated widths | `preserve: ['fontEmbedding']` | No embedding action. `FontEmbedded` remains. |
+| With the builder's flat widths of 1000 | Default | The advances disagree. `FontEmbedded` remains. |
+
+In the default run `report.fontEmbedding` is absent. Check the
+`FontEmbedded` action in `applied`. Inspect the new `/FontFile2` and
+compare used and unused outlines in the [substitute tests](../../../test/pdfa-std14.test.ts).
+Repeat removal on the converted PDF. Its PDF/A declaration now prevents
+removal. Check the reason in `unembedSkipped`.
+
+```sh
+npm test -- test/optimize-unembed.test.ts test/pdfa-std14.test.ts test/unembed-drift.test.ts
+```
+
 ## Reproduce
 
 Run from the checkout with project dev dependencies installed on Windows.

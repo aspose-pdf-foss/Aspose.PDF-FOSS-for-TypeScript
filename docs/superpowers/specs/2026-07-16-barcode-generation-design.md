@@ -78,6 +78,14 @@ type BarcodeModel = LinearBarcode | MatrixBarcode;
   MatrixBarcode` — automatic mode selection (numeric / alphanumeric / byte-UTF-8),
   all four ECC levels, automatic version sizing 1..40 (overridable via `version`),
   penalty-based mask selection.
+- `makePdf417(data: string, opts?: Pdf417Options): MatrixBarcode` uses
+  1–30 data columns and error correction levels 0–8. Reserve two quiet
+  modules per edge and three module widths per row.
+- `makeDataMatrix(data: string, opts?: DataMatrixOptions): MatrixBarcode`
+  uses square ECC 200 symbols by default. Allow a rectangle with
+  `shape: 'any'` or require one with `shape: 'rectangle'`. Reserve
+  one quiet module per edge. For both `2srz.3` encoders, empty strings
+  raise `TypeError` and excess capacity raises `RangeError`.
 
 Invalid input (non-digit EAN payload, wrong length, checksum mismatch,
 data too large for the chosen version/ECC) throws `TypeError` or `PdfParseError`.
@@ -140,6 +148,10 @@ widths plus the enabled quiet zones. A caption reserves the smaller of
 12 pt and 20% of the height below the bars. For a QR code, divide the
 shorter dimension by `size + 8` with quiet zones enabled. Both modes
 centre the resulting square. [Compare module counts and pixels](../notes/2026-12-18-authoring.md#measure-barcode-modules).
+
+For [PDF417 and Data Matrix](../notes/2026-12-30-form-data-and-barcodes.md#measure-the-printed-matrix)
+fit the two dimensions independently and use the smaller scale.
+`barcodemodel.ts` also supplies this layout to paper barcode appearances.
 Use a fully populated rectangle (`9r9s`) and a layer owned by the page's
 document (`2io5`).
 

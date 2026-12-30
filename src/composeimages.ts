@@ -13,7 +13,9 @@ import { encodeTiff } from './tiffencode.js';
 export interface ComposeImagesOptions {
   /** Top-aligned or left-aligned PNG strip, or one TIFF frame per input. */
   mode: 'horizontal' | 'vertical' | 'tiff';
-  /** maxImagePixels applies per input, maxCanvasPixels to the padded strip or sum of frames. */
+  /** Defaults to LoadLimits.defaults independently of the source document.
+   *  maxImagePixels applies per input, maxCanvasPixels to the padded strip
+   *  or sum of frame areas. */
   limits?: LoadLimits;
 }
 
@@ -149,6 +151,8 @@ function openStill(data: Uint8Array, limits: LoadLimits): Still {
  *  Preserve input order and stored pixel dimensions. GIF and TIFF supply
  *  their first frame. PNG strips use transparent padding. TIFF keeps each
  *  frame at native size. The result is an encoded file.
+ *  Expanded hierarchical JPEGs can raise PdfParseError when the first
+ *  frame is smaller than the decoded picture (0gjz).
  *  Check `maxFileBytes` per file, `maxImagePixels` per input and
  *  `maxCanvasPixels` for the layout before decoding pixels. */
 export function composeImages(inputs: readonly Uint8Array[], options: ComposeImagesOptions): Uint8Array {

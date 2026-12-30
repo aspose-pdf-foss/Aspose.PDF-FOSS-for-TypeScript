@@ -41,6 +41,9 @@ retain the removed data. See the [edit regressions](2026-12-17-signature-evidenc
    and [page-tree balancing](../../../test/save-balanced-pages.test.ts).
    After a removal operation, inspect the [standalone bytes](../../../test/sanitize-saved-bytes.test.ts).
    [Sanitization](../../../test/sanitize.test.ts) rejects empty signature fields too.
+   A successful pass requires a standalone save even with zero removals.
+   [Check the reopened objects](2026-12-30-hidden-data.md#check-what-survives)
+   for hidden widgets and page associations.
 4. For filesystem failures, compare the directory entries as well as file
    contents. On a successful exclusive link followed by failed cleanup, the
    destination already holds a complete file. For a failed batch, examine

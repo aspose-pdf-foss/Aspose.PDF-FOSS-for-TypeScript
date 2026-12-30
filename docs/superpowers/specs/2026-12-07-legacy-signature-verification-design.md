@@ -5,7 +5,7 @@
 > to distinguish current page contents from signed coverage.
 
 > `9w91.3` adds opt-in host roots. `9w91.5` retains verification-only support.
-> See the [verification guide](../notes/2026-12-17-secure-input-trust-and-output.md).
+> See the [host trust comparison](../notes/2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery).
 
 Extend `Document.VerifySignatures()` with verification-only dispatch for `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1`. The first obtains the RSA signer from the signature dictionary's `/Cert`. The second verifies a CMS signature over an encapsulated SHA-1 digest and compares that digest with the signed PDF byte ranges.
 

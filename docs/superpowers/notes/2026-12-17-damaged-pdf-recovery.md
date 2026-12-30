@@ -4,6 +4,8 @@ Epic `dxfk` covers automatic recovery in [Document.Open](../../../src/document.t
 Start with the [reader example](../../../README.md#check-and-repair-a-salvaged-document)
 and the [report fields](../../../README.md#read-the-recovery-report).
 The original designs describe successive stages of the implementation.
+For the same samples, [compare source findings with recovery](2026-12-30-inspection-and-output.md#inspect-the-received-bytes)
+before saving a repaired copy.
 
 | Issue | Design and plan | What to verify today |
 |---|---|---|

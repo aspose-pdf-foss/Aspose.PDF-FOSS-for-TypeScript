@@ -10,6 +10,8 @@ import { readXref, revisionFooterEnd, type XrefResult } from './xref.js';
 
 type Stage = 'input' | 'header' | 'xref' | 'trailer' | 'object';
 interface Location { stage: Stage; objectNumber?: number; offset?: number }
+/** An offset, when available, refers to the supplied byte view. Narrow
+ * category to 'limit' to read the bound and the measured value. */
 export type SourcePreflightFinding = Location & { message: string } & (
   | { category: 'malformed' | 'unsupported' }
   | { category: 'limit'; limit: LimitField; allowed: number; reached: number }

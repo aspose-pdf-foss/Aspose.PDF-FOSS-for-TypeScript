@@ -1,7 +1,7 @@
 # Effective image DPI per placement
 
 > `8v1q.1` binds each measured occurrence to its own edit methods.
-> See the [verification guide](../notes/2026-12-17-image-placement-and-raster-tools.md).
+> See the [page reorder check](../notes/2026-12-17-image-placement-and-raster-tools.md#reorder-before-selecting-a-draw).
 
 Print QA needs to locate the particular use of an image that falls below a job's resolution requirement. An image resource can be drawn repeatedly at different scales.
 

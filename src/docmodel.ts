@@ -466,6 +466,8 @@ function* elementNodeBody(ctx: Ctx, el: StructElement): OperationSteps<DocNode |
       }
       return children.length === 1 ? children[0] : { kind: 'container', type: 'Div', children };
     }
+    // Without a crop this branch emits the images and description only.
+    // A nested Caption can disappear even outside the image box (ftfm).
     const placed = ctx.figures.imagesOf(el);
     return {
       kind: 'figure', alt: el.Alt ?? el.ActualText ?? '',

@@ -14,6 +14,8 @@ Verification uses **2027-01-01 00:00:00 UTC** (Unix time `1798761600`),
 within all certificates' validity periods. The temporary keys were discarded.
 See the [verification guide](../../../docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md)
 for the expected report fields and the effect of a later revision.
+The [host trust comparison](../../../docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery)
+uses `cms-attributes.pdf` and `root.der` at the same evaluation time.
 
 | File | Signature material | SHA-1 of concatenated PDF byte ranges |
 | --- | --- | --- |

@@ -2,6 +2,7 @@
 
 > **Current behaviour (f2jz.2, f2jz.7).** Block and inline flex support baseline alignment. Tall rows can continue across pages.
 > [README](../../../README.md#lay-out-an-invoice-with-flex-and-grid) · [Verification](../notes/2026-12-12-html-print-fidelity.md)
+> [Check the flex header at 170 and 171 pt](../../../README.md#check-links-when-a-header-moves-below-a-float) and verify that the return destination moves with it.
 
 The work in `f2jz.7` builds on the [block flex design](../specs/2026-12-09-html-flex-design.md).
 Reuse the HTML box tree, flex solver, text layout and Flow placement. Keep

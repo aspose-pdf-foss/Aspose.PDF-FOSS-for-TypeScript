@@ -9,6 +9,8 @@ Keep valid existing structure ownership during forced re-tagging and count newly
 
 ## Verification for 4qhc.3
 
+[Inspect a linked list item](../notes/2026-11-24-autotag-inference-verification.md#compare-the-order-book) and [check a printer mark on a tagged page](../notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof).
+
 Tab order applies to a page with annotations even when every entry is
 skipped. Widget owners use `Form`. Popups, printer and trapping marks,
 invisible or hidden entries and zero-area point widgets are excluded.

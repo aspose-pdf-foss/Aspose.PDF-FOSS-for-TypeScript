@@ -34,16 +34,20 @@ export interface BarcodeFieldInit extends FieldInit {
   ecc?: QrEcc;
   /** What the barcode holds. 'tab' (default): Acrobat's tab-delimited form
    *  data, with Acrobat's own calculation script, so Acrobat Pro recomputes
-   *  it too. 'json': `doc.ExportJson` of the carried fields -- no script, so
-   *  only this library keeps it current. 'value': the field's own value. */
+   *  it too. 'json' carries typed fields including empty answers, without
+   *  option lists or document metadata. Only this library recomputes it.
+   *  'value' draws the field's own string. */
   encoding?: 'tab' | 'json' | 'value';
   /** The fields carried ('tab', 'json'). Default every field that exists now
    *  except signature fields, push buttons and other barcode fields; a field
-   *  added later is not carried, as in Acrobat. */
+   *  added later is not carried. Use full names to restrict what is printed.
+   *  The default includes password and NoExport fields. Setting exportable
+   *  on this barcode only controls its own eligibility for filtered exports. */
   fields?: readonly string[];
   /** 'tab' only: a header row of field names first. Default false. */
   fieldNames?: boolean;
-  /** Flate-compress the content inside the symbol (/PMD /DataPrep 1). */
+  /** Flate-compress UTF-8 bytes inside the symbol (/PMD /DataPrep 1).
+   *  The text field value remains readable without decompression. */
   compress?: boolean;
   /** 'value' only: the initial value. */
   value?: string;

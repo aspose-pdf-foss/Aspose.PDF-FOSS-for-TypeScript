@@ -15,8 +15,8 @@
 //
 // **Invariant:** whether the face agrees with what is shown is
 // `simpleembed.ts`'s per-shown-code check, shared with ConvertToPdfA's
-// Standard-14 pass. Faces with CFF outlines and composite fonts are declined
-// and reported, never guessed at.
+// Standard-14 pass. Simple faces include name-keyed CFF and Type 1.
+// cidembed.ts checks the CID mappings and widths of Identity-H composites.
 
 import type { Document } from './document.js';
 import { isDict, isName, type PdfDict } from './types.js';
@@ -33,8 +33,8 @@ import { embedCidFonts, type CidEmbedRequest } from './cidembed.js';
 
 /** Options for {@link Document.EmbedFonts}. */
 export interface EmbedFontsOptions {
-  /** Shrink each embedded program to the glyphs the document shows. Glyph
-   *  slots are kept, so nothing is renumbered. Default true. */
+  /** Subset newly embedded programs to the glyphs in use. Default true.
+   *  Set false to keep full programs. Existing embedded fonts are skipped. */
   subset?: boolean;
   /** A non-embedded font naming one of the twelve Latin Standard-14 faces
    *  (`Helvetica`, `Times-Bold`, ...) with no registered face of that name

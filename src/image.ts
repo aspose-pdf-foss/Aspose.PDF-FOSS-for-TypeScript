@@ -19,7 +19,8 @@ import {
 
 /** One occurrence of a painted image, in page content order. */
 export interface ImagePlacement {
-  /** One-based page number. */
+  /** One-based number on the Page used for enumeration. The value stays
+   *  fixed if the page moves. Read a fresh Page after reordering. */
   page: number;
   kind: 'inline' | 'xobject';
   /** Axis-aligned extent in unrotated PDF page coordinates, before clipping. */
@@ -123,7 +124,8 @@ export class ImageInfo {
   get RawData(): Uint8Array { return this.stream.raw; }
 
   /** Decode the filter chain. DCTDecode passes encoded JPEG bytes through,
-   *  including 12-bit DCT and Adobe CMYK or YCCK files. The byte count
+   *  including arithmetic, lossless, hierarchical, 12-bit DCT and
+   *  Adobe CMYK or YCCK files. The byte count
    *  is the JPEG length, even for one-component grayscale and 4:4:4
    *  colour images. Rendering and partial redaction decode
    *  that data to 8-bit samples. After partial redaction, inspect the

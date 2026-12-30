@@ -1,6 +1,8 @@
 # Real-world DOCX Corpus Implementation Plan (`m2fp.4`)
 
 > **Word input (6t2v.4).** The corpus checks the source model. Check [PDF layout and import reports](../../../README.md#review-the-word-import-report) separately. [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Check a plot after Word import](../../../README.md#check-a-plot-after-word-import)
+> on two sheet sizes to separate PNG encoding from placement and font substitution.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

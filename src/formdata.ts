@@ -49,6 +49,7 @@ interface FieldExportOptions {
    *  also omits a literal 'Off' answer in text and choice fields. */
   includeEmpty?: boolean;
   /** Skip fields with the effective NoExport flag, even with includeEmpty.
+   *  A separate, exportable barcode can still contain a copy of their values.
    *  Default false for compatibility with existing exports. */
   respectNoExport?: boolean;
 }
@@ -71,7 +72,7 @@ export interface ExportXmlOptions extends FieldExportOptions {}
 export interface ExportJsonOptions extends FieldExportOptions {
   /** The source-file reference written as `file`. Omitted when absent. */
   file?: string;
-  /** Spaces to indent by, as `JSON.stringify` takes them. Default: none. */
+  /** Spaces per level, an integer from 0 to 10. Default compact. */
   indent?: number;
 }
 

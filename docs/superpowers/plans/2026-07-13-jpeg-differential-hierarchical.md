@@ -1,5 +1,9 @@
 # JPEG differential + hierarchical decode (SOF5-7/13-15, DHP, EXP) Implementation Plan
 
+> **Implemented in `ac6.3`.** Use the [independent hierarchies](../../../test/fixtures/jpeg/PROVENANCE.md#files-and-mode-checks)
+> to check [final dimensions](../notes/2026-12-17-scanned-images-and-embedded-fonts.md#compare-reference-and-final-jpeg-dimensions)
+> and [partial edits](../notes/2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs).
+
 > The [`w6m` arithmetic fixture](../../../test/fixtures/jpeg/PROVENANCE.md#comparing-the-libjpeg-images)
 > exposed reversed DAC limits. The snippet below reflects `hof`.
 > L occupies the low nibble and U the high nibble. The independent

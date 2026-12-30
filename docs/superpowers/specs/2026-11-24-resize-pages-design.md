@@ -15,6 +15,8 @@ Use the existing geometry tests to guard Page.Resize defaults. Exercise differen
 
 ## Verification for 4qhc.1
 
+[Check a FitR view and FreeText insets](../notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof) with different horizontal and vertical scales.
+
 Map inset differences as distances. Scale a line leader perpendicular
 to its line and keep its sign. For unequal axis scales, a line with
 coincident ends has no defined normal (`m04r`). See the [reproduction](../notes/2026-11-24-review-prepress-verification.md#repeat-the-proof).

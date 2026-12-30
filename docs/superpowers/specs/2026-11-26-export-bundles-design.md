@@ -1,5 +1,11 @@
 # HTML and SVG asset bundles
 
+> [Compare PNG sizes](../notes/2026-12-18-page-rendering.md#sample-shading-interiors-and-gaps)
+> for a bounded function field and full-page meshes at the same DPI.
+
+> [Current checks for `1t5g.3`](../notes/2026-12-30-inspection-and-output.md#follow-the-exported-files)
+> Follow links in split and combined HTML and compare patch size with the SVG viewBox.
+
 > **Shading output (4gtd.3–5).** [Standalone SVG](../../../README.md#choose-an-output-for-shaded-artwork)
 > uses native axial and radial gradients. Bundles add PNG patches for
 > function and mesh shadings. In [mesh patches](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)

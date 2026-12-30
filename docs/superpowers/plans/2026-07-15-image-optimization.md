@@ -2,6 +2,8 @@
 
 > Historical plan. For `kqy`, use the [current settings](../../../README.md#downsample-photographs)
 > and [shared image checks](../notes/2026-12-19-image-optimization.md) to verify output.
+> For `29z6.5`, [compare baseline and progressive JPEG](../notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg)
+> on fresh copies of the same PDF.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

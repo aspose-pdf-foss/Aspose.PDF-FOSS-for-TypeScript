@@ -1,5 +1,8 @@
 # Contextual text records implementation plan
 
+> For `2fen.2`, [check a match inside the page text](../notes/2026-12-30-content-exchange.md#locate-a-word-or-phrase).
+> Offsets count UTF-16 code units and the context length counts code points.
+
 `ExportTextRecords` returns versioned JSON-ready data. `ExportTextRecordsCsv`
 serializes the same rows as CSV. With a query they return search matches,
 and with no query they return Unicode word segments. Offsets index the

@@ -239,6 +239,9 @@ export function decodeJpegFrame(data: Uint8Array, limits: LoadLimits = LoadLimit
  *  image gives interleaved RGB triples. Both omit block-edge padding.
  *  For 12-bit DCT input, assemble applies the level shift and clamps at
  *  source precision before discarding the low four bits of each sample.
+ *  Standalone SOF3 accepts 2–16 bits. Arithmetic lossless, DCT and
+ *  hierarchical frames accept 8 or 12 bits. For hierarchical input,
+ *  return the reconstructed final frame after expansion and residuals.
  *  ImageInfo.Decode passes encoded JPEG data through separately. */
 export function decodeJpeg(data: Uint8Array, limits: LoadLimits = LoadLimits.defaults): JpegImage {
   if (data.length < 2 || data[0] !== 0xff || data[1] !== 0xd8) throw new PdfParseError('JPEG: missing SOI');

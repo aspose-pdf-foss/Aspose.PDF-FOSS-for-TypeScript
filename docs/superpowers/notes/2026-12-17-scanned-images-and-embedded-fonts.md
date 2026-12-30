@@ -76,6 +76,29 @@ lose the centre column when the left half is redacted. For SOF3,
 restart prediction per component even mid-row, restore the point
 transform and round once when scaling to 8 bits.
 
+#### Compare reference and final JPEG dimensions
+
+For `ac6.3`, run [`checkJpegSize`](../../../README.md#check-hierarchical-jpeg-dimensions)
+on the [independent hierarchies](../../../test/fixtures/jpeg/PROVENANCE.md#files-and-mode-checks).
+The [header reader](../../../src/imageembed.ts) stops at the first SOF.
+The [decoder](../../../src/jpeghier.ts) expands the reference along the
+axes selected by EXP and combines residuals at the new frame's extent.
+A 19 × 15 base can yield either 37 × 29 or 38 × 30.
+
+| JPEG | PDF dimensions from `AddImage` | Decoded PNG | DPI after placing the PNG at 100 × 100 points |
+|---|---|---|---|
+| `reference-hier-noexp.jpg` | 37 × 29 | 37 × 29 | 26.64 × 20.88 |
+| `reference-hier-exp.jpg` | 19 × 15 | 37 × 29 | 26.64 × 20.88 |
+| `reference-hier-exp-edge.jpg` | 19 × 15 | 38 × 30 | 27.36 × 21.60 |
+
+On 30 December 2026 both expanded JPEGs reported 13.68 × 10.8 DPI
+when placed directly. Passing either to `composeImages([jpeg], { mode:
+'horizontal' })` raised `PdfParseError` on the dimension mismatch
+(`0gjz`). The unexpanded control succeeded. Embedding the PNG and
+composing it in a horizontal strip both preserved the final dimensions.
+Check [partial redaction](2026-12-16-redaction-coverage.md#arithmetic-lossless-and-hierarchical-jpegs)
+separately using the final grid.
+
 #### Grayscale and colour baselines
 
 For `ehd`, first run `npm test -- test/jpeg-real.test.ts` against the

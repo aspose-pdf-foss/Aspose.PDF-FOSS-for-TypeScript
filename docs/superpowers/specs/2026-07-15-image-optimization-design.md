@@ -181,6 +181,9 @@ Pure and independently testable: `(src, w, h, channels, newW, newH) → Uint8Arr
 ### Encode and replace
 
 Call `encodeJpeg(newW, newH, samples, kind, { quality, progressive })`.
+The size comparison uses that one candidate. For `29z6.5`, [compare
+the photograph with the gradient](../notes/2026-12-19-image-optimization.md#compare-progressive-and-baseline-jpeg)
+to see which input benefits from spectral selection.
 Copy the dictionary and update the entries that describe the new payload.
 
 ```ts

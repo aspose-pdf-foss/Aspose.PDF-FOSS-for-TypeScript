@@ -31,8 +31,9 @@ pointer, the `fragment` bucket's retirement, and `parseHtml` exported from
 1,936**.
 
 **Out, and tracked:** processing instructions (`zch2.9`), `<selectedcontent>`
-(`4h3p`), the scripting flag (`6t2v.2`), character-encoding detection from
-bytes (`zch2.8`). Handing an SVG subtree to `svgdraw.ts` is `zch2.4`/`zch2.5`.
+(`4h3p`) and character-encoding detection from bytes (`zch2.8`). Handing
+an SVG subtree to `svgdraw.ts` is `zch2.4`/`zch2.5`. The scripting flag
+stays off by decision (`6t2v.2`).
 
 **Out, by decision:** `parseHtmlFragment` is implemented and tested but **not
 exported** — see *Public surface*.

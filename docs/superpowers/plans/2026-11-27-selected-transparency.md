@@ -1,5 +1,9 @@
 # Selected-page transparency flattening implementation plan
 
+> **Shipped in `6x6h.5`.** See [page selection and skip reasons](../../../README.md#flatten-transparency-on-selected-pages)
+> and the [mixed selection check](../notes/2026-12-30-archival-repair-and-invoices.md#selected-pages).
+> A cancellation can leave previously processed pages rasterized.
+
 Implement the [approved design](../specs/2026-11-27-selected-transparency-design.md) in TypeScript using the existing renderer, page-range parser, and glyphless font writer.
 
 1. Extend the transparency fixture tests to exercise a mixed selection, rotation, DPI, searchable and image-only output, tagged content, and both filled and empty signature fields. Verify invalid options fail before mutation and each selected page appears once in the report.

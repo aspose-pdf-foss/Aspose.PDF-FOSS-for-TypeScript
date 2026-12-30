@@ -1,5 +1,8 @@
 # Reading-order records implementation plan
 
+> For `2fen.1`, [match figures to assets](../notes/2026-12-30-content-exchange.md#match-figures-to-assets)
+> and compare the tag order with the order in which the page is painted.
+
 `Document.ExportReadingOrder({ includeAssets? })` returns versioned records
 and optional figure files. Locations contain one-based page numbers and PDF
 page-space bounds. Tagged records follow the tag tree and untagged records use

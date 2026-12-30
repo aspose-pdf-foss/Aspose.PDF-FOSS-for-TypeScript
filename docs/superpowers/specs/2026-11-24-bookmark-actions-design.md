@@ -13,6 +13,8 @@ Detect intentional edits to either target projection, including edits inside a v
 
 ## Verification for 4qhc.2
 
+[Rename both kinds of local bookmark](../notes/2026-12-19-composition-and-navigation.md#rename-a-bookmark-after-resizing). A stale direct destination can restore the old rectangle.
+
 The [public example](../../../README.md#preserve-bookmark-actions)
 uses object spread to retain the original action metadata. An unknown
 action can have no typed `Action` value. JSON cannot carry the raw

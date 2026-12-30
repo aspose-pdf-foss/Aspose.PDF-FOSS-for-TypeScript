@@ -91,8 +91,9 @@ both stops opaque to check the colour ramp independently of the mask.
 ## Crop ownership and size
 
 `6q7v.2` reached main at `0aa17c93`. The [crop renderer](../../../src/figurecrops.ts)
-checks for painted paths before rendering a tagged region. A text-only
-figure can have a rectangle. Keep its text when no plot is rendered.
+checks path segments before rendering a tagged region. A text-only
+figure can have a rectangle. [Check the caption separately](#check-figures-without-painted-paths)
+when no plot is rendered. A non-painting path can also pass this test.
 The [shared model](../../../src/docmodel.ts) filters covered label glyphs
 only after a successful crop. A caption outside the bounds, neighboring
 text on the same baseline and a bitmap outside the declared box can survive.
@@ -108,6 +109,72 @@ exercise the following cases.
 | Tagged paragraph, table cell or figure spanning pages | Reopen the paragraph exports. Keep each cell's plot with its text and each split HTML entry with its own page's crop. |
 | Inferred first page and tagged second page | Check the plot precedes the second page's words in all three outputs. |
 | Cancellation during tag discovery | Abort at `figureTags` before rendering begins. The `figures` phase reports progress by page. |
+
+### Compare declared and measured bounds
+
+Use [the tagged sales plot](../../../README.md#tag-a-plot-and-keep-its-caption-editable)
+with its 90° page rotation. Inspect the region before checking the image.
+`detectFigureRegions(doc, doc.Pages)` is an internal test helper.
+Its boxes use unrotated PDF coordinates. Read the PNG width and height
+as big-endian integers at byte offsets 16 and 20 respectively.
+
+| Change to the example | Region in points | PNG pixels | Editable text |
+|---|---|---|---|
+| Keep the declared box | [40, 50, 112, 112] | 124 × 144 | Sales in May, See notes |
+| Omit `SetLayoutAttributes` | [42, 52, 110, 110] | 116 × 136 | Sales in May, See notes |
+| Lower the declared bottom to 30 | [40, 30, 112, 112] | 164 × 144 | See notes |
+
+For the first row compare the bytes in `plots/img-1.png`, the PNG
+referenced by `page-1.html` in the bundle and `word/media/image1.png`
+in the DOCX. All three matched. The HTML image declares 62 × 72 points
+and the DOCX extent is 787400 × 914400 EMUs (12700 per point).
+The shared canvas uses two pixels per point. Fractional crop edges
+round outwards to whole pixels. Inspect physical size separately.
+
+[Reimport the Word package](../../../README.md#check-a-plot-after-word-import)
+on Letter paper. The saved placement was [72, 648, 134, 720] and the
+two lines remained editable. With no font folder registered, Calibri
+substitution was reported twice. Repeat with the source page changed
+to `PageFormat.custom(240, 180)` and omit the import format override.
+The same crop travelled in Word, but the default import scaled the
+picture to fit and moved the text to a second page. See the [Word
+import checks](2026-12-18-migration-and-scope.md#check-layout-and-host-boundaries).
+
+### Check figures without painted paths
+
+For `ftfm`, replace the graphic and label in the tagged sales example
+with a two-pixel RGB PNG. Use `page.AddImage(png, [42, 52, 60, 30],
+{ tag: plot })` and keep the original box and caption. Reopen the PDF.
+The `Caption` child still returns “Sales in May” from `GetText()`.
+Compare the text in HTML, Markdown and `word/document.xml`.
+
+| Figure content | Nested caption outside the box |
+|---|---|
+| Marked filled bar | Preserved once |
+| Bitmap only | Missing from all three outputs |
+| Only the tagged “Peak” text | Missing from all three outputs |
+
+The no-crop branch of [the model](../../../src/docmodel.ts) emits images
+and a description without walking a caption child. Put the caption in
+a sibling paragraph after the figure to keep it editable. A description
+or placeholder alone cannot confirm that either pixels or text survived.
+
+For `zglu`, use [buildTextStatePdf](../../../test/helpers/build-text-state-pdf.ts)
+with the following content. Create a `Figure` on page 1 with `K` set
+to MCID 0, alternate text “Plot” and box [40, 50, 112, 112].
+
+```text
+/Figure <</MCID 0>> BDC q 42 52 24 32 re W n Q EMC
+```
+
+Save, reopen and count nonwhite pixels in the external Markdown PNG
+with [decodePng](../../../test/helpers/decode-png.ts). The endings
+`n`, `W n` and `W* n` each yielded an all-white crop. The filled
+control `f` yielded 3,072 ink pixels and the stroke `S` yielded 448.
+Repeat with “Stay editable” in a sibling paragraph at (43, 74) in
+eight-point Helvetica. Even the clip-only path caused the text to
+move into the PNG. The untagged detector checks fill and stroke flags.
+The tagged check currently counts the segments alone.
 
 For surrounding behavior see [semantic HTML figure sources](2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources),
 [Markdown assets](2026-12-17-pdf-to-markdown.md) and

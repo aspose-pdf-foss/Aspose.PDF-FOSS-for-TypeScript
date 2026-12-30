@@ -1078,7 +1078,8 @@ function showText(
   element(() => {
     // A stroke-ONLY run (Tr 1 and its clipping twin) reads /OP over the stroke
     // colour space; everything else reads /op over the fill one, which is also
-    // what a mode that does both paints first.
+    // what a mode that does both paints first. Modes 2 and 6 currently
+    // reuse the fill blend for the stroke even when /OP differs (7zvk).
     syncPaintState(ctx, gs,
       strokesText(gs.textRender) && !fillsText(gs.textRender) ? 'stroke' : 'fill');
     // A non-painting mode (3 and 7) is gated HERE rather than in each sink, so

@@ -1,5 +1,11 @@
 # page.AddTable rendering + public API — Design
 
+> [Current AddTable example](../../../README.md#repeat-a-heading-with-an-image)
+> paints backgrounds, images, text and borders. Check the [saved placements](../notes/2026-12-30-table-authoring.md#inspect-the-printed-pages)
+> and the returned pages and final y coordinate after pagination.
+> For `4nw7.2`, [inspect the path segments](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> A two-sided frame can have the same bounds as a complete rectangle.
+
 **Issue:** `aspose-pdf-foss-for-ts-49l.4` (epic `-49l`, Table authoring & rendering)
 **Date:** 2026-07-23
 **Depends on:** `-49l.1` (core model + measurement) and `-49l.2` (column widths + colspan), both shipped.

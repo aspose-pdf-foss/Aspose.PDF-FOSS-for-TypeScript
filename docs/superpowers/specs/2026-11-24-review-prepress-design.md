@@ -6,6 +6,8 @@ Page-information marks combine the caller's label, page number and optional time
 
 ## Verification for 4qhc.5
 
+[Check the resized proof](../notes/2026-11-24-review-prepress-verification.md#inspect-a-resized-proof) after the page label expands the crop. Inspect the original trim and the tagged annotation owners.
+
 Use `borderStyle: 'dashed'` and `dashPattern` on drawing annotations.
 A link uses `border` and `highlight`. Preserve its action and appearance
 on a style change. A `pageInformation` mark is opt-in. The timestamp is

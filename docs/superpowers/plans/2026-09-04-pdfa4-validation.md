@@ -2,6 +2,8 @@
 
 > **Current behaviour (72nc.1).** Validation supports `'4'`, `'4e'` and `'4f'`. The base target requires absent conformance. An empty value is invalid.
 > See the [level comparison](../../../README.md#validate-and-convert-pdfa-4) and [verification checks](../notes/2026-12-18-standards-and-document-properties.md#pdfa-4).
+> For `'4f'`, [compare a named attachment with a catalog-only association](../notes/2026-12-18-standards-and-document-properties.md#compare-file-registrations).
+> Only the former supplies the embedded-files name tree checked by this rule.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

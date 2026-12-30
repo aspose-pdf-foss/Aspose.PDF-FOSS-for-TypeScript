@@ -1,5 +1,8 @@
 # Read-only OCR on a document
 
+> [Current checks for `1t5g.5`](../notes/2026-12-30-inspection-and-output.md#locate-recognized-text)
+> Compare the rotated box, callback order and incremental bytes after recognition.
+
 Beads `1t5g.5`. A caller inspecting a scanned PDF can ask a supplied `OcrEngine` for text and locations while preserving the document for signing, comparison or later edits.
 
 ## Public API

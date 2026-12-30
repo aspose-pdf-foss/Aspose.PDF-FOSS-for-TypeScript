@@ -34,7 +34,9 @@ export interface HtmlFlowOptions extends OperationControlOptions {
   resolveFamily?: FamilyResolver;
   /** Supply bytes synchronously for an @font-face URL, even during async
    *  import. Data URLs decode directly. Return undefined to try the next
-   *  source. A thrown error stops import. URL results are scoped to one import. */
+   *  source. A thrown error stops import. URL results, including misses,
+   *  are cached for one import. No callback is needed for local() sources.
+   *  Check the embedded face and extracted text if a fallback changes wrapping. */
   resolveFont?: (src: string) => Uint8Array | undefined;
   /** Supply image bytes for external sources. Data URLs decode directly.
    *  Return `undefined` for an unresolved image. Check `skipped` for the
@@ -54,8 +56,9 @@ export interface HtmlFlowResult {
    *  Document and Page. `describeNotRendered` formats a single record.
    *  Details for missing glyphs can include source text. */
   skipped: NotRendered[];
-  /** Declarations the cascade could not use, for a caller reporting what it
-   *  could not render. */
+  /** Unsupported CSS declarations and descriptors. A face can still load
+   *  with an ignored descriptor. A missing font URL can fall back without
+   *  a CSS error. Check skipped for text the chosen face could not draw. */
   unsupported: UnsupportedDeclaration[];
 }
 
@@ -75,7 +78,10 @@ export interface AddHtmlResult extends HtmlFlowResult {
   remainder: FlowElement[];
 }
 
-/** Map an HTML document to flow elements against a containing width in POINTS. */
+/** Prepare flow elements at the destination width in PDF points.
+ *  Place them in the same document. CSS percentages are already resolved.
+ *  Keep paragraphSpacing at zero for CSS margins alone and use
+ *  onNotRendered to collect later placement decisions. */
 export function htmlElements(doc: Document, src: string | HtmlDocument, width: number, options: HtmlFlowOptions = {}): HtmlElements {
   return runOperation('htmlElements', options, (context) => htmlElementsSteps(doc, src, width, options, context));
 }

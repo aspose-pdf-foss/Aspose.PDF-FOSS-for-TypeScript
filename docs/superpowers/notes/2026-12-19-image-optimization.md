@@ -68,6 +68,65 @@ On these two files the second report showed zero merged streams,
 zero recompressed streams and zero bytes saved. The ordinary save
 lengths stayed at 11,580 and 11,581 bytes respectively.
 
+## Check indirect filters
+
+For `29z6.3`, start with the [image pairs](../../../test/dedup-images.test.ts).
+The 16 × 16 RGB image has 768 raw sample bytes. Reverse the order of
+the raw and Flate objects and check that the smaller payload survives
+both times. Change sample 100 by one bit. In a separate run, interpret
+the same bytes as a 16 × 48 grayscale image in one stream. Each change
+should keep the streams separate.
+For matching soft masks the first pass can merge the masks before the
+parents compare equal. Check both draws after reopening.
+
+The following two cases reproduced on `b3f15146`. Make each image an
+indirect 8-bit DeviceGray XObject, draw at one point per pixel and read
+the red byte of each pixel from the reopened page. Save and reopen the
+input before optimizing. Repeat the test on fresh copies with the named
+pass alone, with defaults and with the pass disabled.
+
+| Issue | Input | Before | With defaults or the isolated pass |
+|---|---|---|---|
+| `sjds` | Two 4 × 1 images side by side. Flate-compress four bytes of value 10 for each. Only the second has an indirect `/DecodeParms` dictionary with `/Predictor 2 /Columns 4`. | First image flat, second 10, 20, 30, 40 | `dedup.merged` is 1 and `dedup.bytesSaved` is 12. Both images are flat. |
+| `oha0` | One 32 × 1 image with an indirect `/ASCIIHexDecode` filter. Write `AB` 32 times followed by `>`. | 32 samples of 171 | `compress.bytesSaved` is 51. The samples alternate between 65 and 66. |
+
+In [deduplication](../../../src/dedup.ts), compare the resolved filter
+chain with the parameters actually used by `decodeStream`. In
+[recompression](../../../src/recompress.ts), compare `filterList` with
+and without the document resolver. Disabling `dedup` in the first case
+and `compress` in the second preserves the original samples.
+See the [reader guidance](../../../README.md#compare-image-samples-before-merging).
+
+## Compare progressive and baseline JPEG
+
+For `29z6.5`, run the [progressive tests](../../../test/jpeg-progressive.test.ts)
+with [testorig.ppm](../../../test/fixtures/jpeg/PROVENANCE.md).
+The 227 × 149 source exercises padding in both dimensions. Encode
+the original RGB samples twice per row at quality 75. These are JPEG
+payload lengths on Node 24.16.0.
+
+| Sampling | Baseline SOF0 | Progressive SOF2 | Difference |
+|---|---:|---:|---:|
+| 4:2:0 | 5,608 | 5,486 | 122 bytes smaller |
+| 4:4:4 | 6,690 | 6,749 | 59 bytes larger |
+
+Decoded samples matched within each row. The 4:4:4 control uses the
+internal encoder. The [public image pass](../../../README.md#downsample-photographs)
+uses 4:2:0 for RGB. Check its output separately with the 128 × 96
+gradient from `buildSimpleImagePdf`. With the other passes off, the
+6,942-byte PDF became 4,443 bytes with baseline and 4,476 bytes with
+progressive. The respective streams measured 3,757 and 3,790 bytes.
+Both saved space and matched each other's reopened pixels. This time
+progressive was larger even at 4:2:0.
+
+Inspect the SOF marker and one DC scan followed by one AC
+scan per component. Compare page pixels across the two outputs and
+check `skippedImages` when a candidate fails to shrink.
+
+```sh
+npm test -- test/dedup-images.test.ts test/recompress.test.ts test/jpeg-progressive.test.ts test/imageopt.test.ts
+```
+
 ## Measure both placements
 
 Run the README's `compressPhotos` on `buildTwoPlacementPdf().bytes` from

@@ -18,6 +18,10 @@ For the reverse conversion, see [HTML import](2026-12-18-html-import.md).
 For fixed output, check the [WOFF options](../../../README.md#embed-fonts-in-fixed-html)
 and [EOT decision](2026-12-09-eot-demand.md). Imported stylesheet fonts
 have separate [print checks](2026-12-12-html-print-fidelity.md).
+The [Nimbus Sans comparison](2026-12-12-html-print-fidelity.md#compare-imported-and-exported-fonts)
+starts with a WOFF2 or OTF stylesheet source and follows one embedded PDF
+font through complete and split HTML. Check each page's CSS URL before
+deduplicating its WOFF assets.
 
 Epic `kf8h` covers the fixed layout of [PDF to HTML](../../../README.md#export-pdf-to-html).
 There are two values of `mode`. The three graphics choices apply within
@@ -109,6 +113,10 @@ With `3 Tr` instead, neither span appears and `GetText()` returns
 before diagnosing missing font data.
 
 ## Check embedded fonts
+
+For split files, [follow the exported paths](2026-12-30-inspection-and-output.md#follow-the-exported-files)
+from each entry point. Identical font files can share one asset even
+when each page needs its own CSS.
 
 For `kkh`, run [the export example](../../../README.md#embed-fonts-in-fixed-html)
 on the [TrueType fixture](../../../test/helpers/build-optimize-pdf.ts)
@@ -229,7 +237,9 @@ name. There is no enclosing form. With
 inspect the POST action, submit and reset controls and disabled signatures.
 Inspect the markup locally without submitting it.
 
-Use the barcode test's ordinary field and barcode on one page. Repeat
+Use the barcode test's ordinary field and barcode on one page. Include
+a [pending symbol](2026-12-30-form-data-and-barcodes.md#preview-before-saving)
+and verify that rendering leaves its saved value untouched. Repeat
 with all three backdrops. Only the ordinary field becomes an input.
 With annotations enabled the barcode still draws. With `annotations: false`
 the control remains and the barcode appearance disappears. For a painted

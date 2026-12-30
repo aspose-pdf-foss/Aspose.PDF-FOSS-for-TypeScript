@@ -81,7 +81,9 @@ function inferredRegions(doc: Document, page: Page): Rect[] {
   return regions;
 }
 
-/** Find tagged figure extents and infer plots only on pages without structure.
+/** Find candidate extents in unrotated page space, clipped to the CropBox.
+ *  A page with structure ownership or StructParents skips path inference.
+ *  A declared figure box still needs a separate content check before export.
  *  Results follow requested page order and, for tags, structure-tree order. */
 export function detectFigureRegions(doc: Document, pages: readonly Page[]): FigureRegion[] {
   const regions: FigureRegion[] = [];

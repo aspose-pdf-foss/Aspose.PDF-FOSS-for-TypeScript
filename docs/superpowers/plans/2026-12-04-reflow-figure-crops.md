@@ -2,6 +2,8 @@
 
 > `6q7v.2` reached main at `0aa17c93`. See [crop ownership and size](../notes/2026-12-19-reflow-figures.md#crop-ownership-and-size)
 > for reopened exports, label placement and physical dimensions.
+> [Check a nested caption and a clip-only path](../notes/2026-12-19-reflow-figures.md#check-figures-without-painted-paths)
+> to catch lost text (`ftfm`) and blank PNGs (`zglu`).
 > [Compare the two-bar outputs](../notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
 > to verify that an uncropped label remains editable.
 

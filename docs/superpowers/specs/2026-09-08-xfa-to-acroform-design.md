@@ -1,4 +1,4 @@
-# XFA read and flatten to AcroForm (`6t2v.3`)
+# XFA to editable AcroForm conversion (`6t2v.3`)
 
 > For `164g`, [compare projection and conversion](../../../README.md#compare-projected-and-converted-pages)
 > on the same bytes. Dynamic layouts can replace a placeholder with editable
@@ -7,17 +7,20 @@
 > **Current behaviour (1ygw.1, 1ygw.4, 1ygw.5).** Read-only projection and conversion share local prototype resolution and barcode painting on dynamic pages.
 > Compare [OPM 1644](../../../test/fixtures/xfa-dynamic/PROVENANCE.md#read-only-projection) with a
 > [barcode inherited from a prototype](../../../README.md#resolve-local-xfa-prototypes). A projected sheet can have ink without editable fields.
+> [Compare the PDF pages used by OCR and export](../notes/2026-12-19-interactive-forms-and-xfa.md#export-the-previewed-form) before and after conversion.
 
 > **Editable fields (6t2v.3).** Conversion can lay out dynamic pages and reconcile hybrid fields. Flattening requires a separate call.
-> [Workflow comparison](../../../README.md#choose-a-form-editing-workflow) · [Scope checks](../notes/2026-12-18-migration-and-scope.md)
+> [Workflow comparison](../../../README.md#choose-a-form-editing-workflow) · [Check what survives flattening](../notes/2026-12-18-migration-and-scope.md#check-what-survives-flattening)
 
 > **Current behaviour (vdp9).** Native dataset edits are available separately. Conversion recovers saved scalars and can evaluate supported load events on request.
 > [README](../../../README.md#convert-an-xfa-form-to-an-acroform) · [Verification](../notes/2026-12-18-xfa-data-and-events.md#saved-values-and-conversion-events)
 
 ## The decision this records
 
-`6t2v.3` was filed as a scope decision: read XFA and flatten it to an AcroForm,
-or decline outright. The answer is **build it**, and this spec is the design.
+The original question in `6t2v.3` used “flatten” for two operations.
+`ConvertXfaToAcroForm()` produces editable fields. A subsequent
+`FlattenForm()` paints visible widgets and removes the form. This design
+covers the first operation.
 
 The issue's own framing needed correcting first, because its "pragmatic subset"
 — read plus flatten, explicitly without the dynamic layout engine — is close to

@@ -255,7 +255,8 @@ export interface SkippedImage {
  *  the rule the Markdown and `.docx` exports already use for the same reason.
  *
  *  A file write failure rejects the call and leaves earlier outputs in place.
- *  Ordinary encoding failures go into `skipped` and extraction continues.
+ *  Ordinary encoding failures go into `skipped` with a zero-based page
+ *  index and resource name. Extraction continues without using a file number.
  *  Resource-limit errors propagate.
  *  The helper creates outDir if necessary. With no images, both result
  *  arrays are empty. Existing unrelated files are left in place.

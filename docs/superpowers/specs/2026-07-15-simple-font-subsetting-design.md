@@ -7,6 +7,8 @@
 **Status:** Implemented for simple TrueType and name-keyed CFF.
 The [public example](../../../README.md#check-simple-font-subsetting)
 isolates the font pass and checks extracted text after saving.
+For the later Type 1 and OpenType CFF paths, [compare the two Nimbus Sans inputs](../notes/2026-12-19-cff-subsetting.md#compare-type-1-and-opentype-cff)
+and inspect the saved program in its original container.
 
 ## Scope
 

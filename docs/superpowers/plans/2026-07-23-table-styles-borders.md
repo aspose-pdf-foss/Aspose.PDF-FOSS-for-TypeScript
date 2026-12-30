@@ -1,5 +1,12 @@
 # Table Styles, Borders & Backgrounds Implementation Plan
 
+> [Current styling rules](../../../README.md#style-rows-and-cells) resolve padding
+> per side and replace a border as a whole. Only the table sets the outer
+> frame. [Compare the header rule with adjacent edges](../notes/2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks).
+> `4nw7.2` and `4nw7.3` extended the original all-edge, scalar model below.
+> [Compare padding and side flags](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> An omitted padding side inherits. An omitted border flag in a sides object is off.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add borders, background fills, H/V text alignment, and a table→row→cell style cascade to the table renderer, with cell padding promoted into the table style.

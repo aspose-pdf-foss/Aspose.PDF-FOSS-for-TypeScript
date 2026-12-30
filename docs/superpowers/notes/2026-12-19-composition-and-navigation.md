@@ -218,6 +218,29 @@ For a named GoTo compare the name in `Dest` with the resolved page in
 `Action`. Replace one target at a time. Test a conflicting pair on a new
 item and check that the previous tree remains intact.
 
+### Rename a bookmark after resizing
+
+Use the [review proof](../../../README.md#resize-a-review-proof-and-add-a-job-label).
+The link, bookmark and open action each frame the FreeText annotation.
+For a control, replace the bookmark's `Action: action` with
+`Dest: { page: 2, view: action.view }`. Compare reading the items
+immediately before and immediately after `ResizePages`, then change
+only the title and call `SetOutlines` on the same document.
+
+| Original bookmark | Read for editing | Reopened FitR rectangle |
+|---|---|---|
+| Local GoTo in `Action` | Before or after resize | [45, 127, 325, 217] |
+| Explicit `Dest` | Before resize | [30, 100, 170, 160] |
+| Explicit `Dest` | After resize | [45, 127, 325, 217] |
+
+An unchanged action retains the original PDF object in the same graph.
+The direct destination is a decoded value. Writing an old copy can
+restore the earlier coordinates even though the incoming link and
+open action both moved. Re-read the tree after page edits. Compare
+the link's `Action` with the bookmark and `GetOpenAction()` after saving.
+For `FitH` and `FitBH` check y only, for `FitV` and `FitBV` check x only.
+A named reference should keep its name while the resolved view moves.
+
 ## Check margins in displayed coordinates
 
 Run the [mixed margins example](../../../README.md#mix-fixed-and-percentage-page-margins)

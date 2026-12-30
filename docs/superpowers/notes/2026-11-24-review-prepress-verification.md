@@ -32,6 +32,31 @@ with `leaderLineLength: -5` saves successfully. After reopening,
 `ResizePages([1], [0, 0, 500, 700])` throws `PdfParseError` for `/LL`
 (`m04r`). Moving the second endpoint to `[30, 45]` avoids the failure.
 
+## Inspect a resized proof
+
+Run the [review proof](../../../README.md#resize-a-review-proof-and-add-a-job-label).
+The second page starts with a 200 × 300 crop at (10, 20). Its new trim
+is 400 × 450 at (5, 7). Work in unrotated user space even though the
+page retains a 90° rotation. Check the reopened annotations by subtype.
+
+| Object | Expected result |
+|---|---|
+| Link on page one | `Rect` stays [50, 610, 175, 632], `Highlight` is `push`, and the target frames the new FreeText rectangle. |
+| Line | `Line` is [45, 67, 285, 67], `LeaderLineLength` is −12 and `DashPattern` is [6, 3]. |
+| FreeText | `Rect` is [45, 127, 325, 217] and `InnerRect` is [57, 139, 301, 202]. The cloudy effect retains intensity 1.5. |
+| Page information | The caption includes “Proof B”, page 2 and the fixed UTC timestamp. CropBox reaches y = 495 and TrimBox ends at 457. |
+
+The line's perpendicular distance scales vertically. The FreeText insets
+scale as distances along their respective axes. Compare the three
+[FitR destinations](2026-12-19-composition-and-navigation.md#rename-a-bookmark-after-resizing)
+before judging the visible result from the viewer's opening position.
+
+Before closing `saved`, run `saved.AutoTag({ tables: false })` and save
+and reopen again. Expect one paragraph and three newly attached
+annotations. The link sits inside the paragraph. The line and FreeText
+have separate `Annot` owners. Both pages have `/Tabs /S` and the printer
+mark has no `StructParent`. Compare with [a linked list](2026-11-24-autotag-inference-verification.md#compare-the-order-book).
+
 ```sh
 npm test -- test/annot-dash-leader.test.ts test/annot-freetext-style.test.ts test/annot-link-style.test.ts test/freetext-rich.test.ts test/printermarks-page-information.test.ts
 ```

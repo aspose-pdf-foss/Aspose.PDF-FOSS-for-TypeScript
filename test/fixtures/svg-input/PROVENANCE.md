@@ -5,6 +5,10 @@
 Third-party **SVG going in**: files fed to `page.AddSVGObject`, i.e. the
 SVG→PDF direction.
 
+The [showcase logo check](../../../docs/superpowers/notes/2026-12-30-inspection-and-output.md#optional-workflows)
+also uses `icon.svg` (`1v6v`). It compares direct import with a template
+placed over the same red background after saving and reopening.
+
 They are **not** `test/fixtures/svg/`, which holds browser-rendered goldens for
 `Page.ToSvg()` output — the PDF→SVG direction. Same format, opposite direction,
 different bug class. Read the directory name before adding to either.

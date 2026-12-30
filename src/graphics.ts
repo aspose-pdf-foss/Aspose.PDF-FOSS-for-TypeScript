@@ -312,9 +312,9 @@ export abstract class VectorGraphics {
   }
   setLineCap(cap: 0 | 1 | 2): this { return this.op(`${checkEnum('lineCap', cap)} J`); }
   setLineJoin(join: 0 | 1 | 2): this { return this.op(`${checkEnum('lineJoin', join)} j`); }
-  /** Miter limit: the ratio at which a miter join (`setLineJoin(0)`) is cut off
-   *  into a bevel. The viewer default is 10, which spikes a sharp corner; lower
-   *  it to clamp. Must be at least 1 (PDF 32000-1 8.4.3.5). */
+  /** Set the maximum ratio of miter length to line width for `setLineJoin(0)`.
+   *  Larger ratios produce bevels. The PDF default is 10. A nonfinite value
+   *  or one below 1 raises TypeError. ToSvg currently omits this limit (xp9c). */
   setMiterLimit(limit: number): this {
     if (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 1)
       throw new TypeError('miterLimit must be a finite number >= 1');
@@ -422,9 +422,10 @@ export abstract class VectorGraphics {
     return this.ellipse(cx, cy, r, r);
   }
 
-  /** An open polyline through `points` (at least two `[x, y]` pairs): a moveTo
-   *  followed by a lineTo each. Compose with `stroke()`/`fill()`/`fillStroke()`
-   *  like any other path. */
+  /** Start an open subpath through at least two finite [x, y] pairs.
+   *  Paint with stroke, fill or fillStroke. Supply both coordinates at
+   *  every index. A sparse pair can leave earlier segments buffered upon
+   *  rejection (fs2l). */
   polyline(points: [number, number][]): this {
     const pts = checkPoints(points);
     this.moveTo(pts[0][0], pts[0][1]);
@@ -439,10 +440,9 @@ export abstract class VectorGraphics {
     return this.polyline(points).close();
   }
 
-  /** A rectangle with quarter-circle corners of radius `r`, clamped to half the
-   *  shorter side (so an over-large radius gives a stadium, never a self-crossing
-   *  path). `r <= 0` emits a plain `re`, which is what the shape degenerates to
-   *  and is one operator instead of nine. */
+  /** Add a closed rectangle with positive width and height. Clamp the corner
+   *  radius to half the shorter side. Zero emits a plain rectangle (`re`).
+   *  A negative radius or any nonfinite argument raises TypeError. */
   roundedRect(x: number, y: number, w: number, h: number, r: number): this {
     [x, y].forEach((n, i) => checkNum(`roundedRect[${i}]`, n));
     if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0)
@@ -467,14 +467,14 @@ export abstract class VectorGraphics {
       .close();
   }
 
-  /** A circular arc of radius `r` about (`cx`, `cy`), from `startAngle` to
-   *  `endAngle` in **radians** (0 = +x axis, increasing counter-clockwise, as in
-   *  Canvas 2D). `endAngle < startAngle` sweeps clockwise.
+  /** Append a circular arc of positive radius. Supply finite coordinates
+   *  and angles in radians. Zero points along +x. In default page space
+   *  increasing angles sweep counterclockwise and decreasing ones clockwise.
+   *  Each cubic spans at most a quarter turn.
    *
-   *  With a path already under construction the arc is joined to it by a line to
-   *  its start point; otherwise it opens a new subpath there. Sweeps wider than
-   *  90 degrees are split into that many cubic segments, since a single cubic
-   *  cannot hold a wider arc to acceptable error. */
+   *  Connect the current point to the arc start with a line. With no
+   *  current point, including after painting, start a new subpath there.
+   *  A full turn leaves the path open. Call close() to join the ends. */
   arc(cx: number, cy: number, r: number, startAngle: number, endAngle: number): this {
     checkNum('arc cx', cx);
     checkNum('arc cy', cy);

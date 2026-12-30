@@ -48,6 +48,37 @@ replacement. For U+1F600 expect one `3F` in either legacy encoding,
 The default UTF-8 output is `F0 9F 98 80`. Set `unmappable: 'error'`
 to detect loss before writing a file.
 
+### Check a review copy
+
+Use the [review copy example](../../../README.md#check-the-output-before-handing-it-to-a-viewer)
+for `6t2v.1`, `6t2v.2` and `6t2v.5`. For storage checks a three-byte
+sentinel `new Uint8Array([1, 2, 3])` is enough. No player or printer
+participates. Compare the returned bytes after a second open.
+
+| Check | Expected observation |
+|---|---|
+| Page selection | `ExtractPages([3, 1, 3])` gives labels “Source 3”, “Source 1”, “Source 3”. Page handle index 1 holds the first source page. |
+| Opening view | `GetOpenAction()` gives a destination on page 2 with a `Fit` view. |
+| Print area and clip | `CropBox` and `TrimBox` respectively. |
+| Scaling, duplex and tray | `None`, `DuplexFlipLongEdge`, `pickTrayByPDFSize: true`. |
+| Copies and range | Two copies and `[[1, 2]]` in the output page order. The PDF still has three pages. |
+| Movie on the first page | `tour.mov` has `Embedded: false`. Calling `GetBytes()` raises `PdfParseError`. No path lookup is needed. |
+| Movie on the second page | `sample.mov` has `Embedded: true`. Compare the three bytes with the input. |
+
+Add `copy.SetJavaScript('init', 'var copies = 9;')` before saving.
+The reopened named entry contains the supplied text. The print preference
+still says two. Remove the entry with `RemoveJavaScript('init')`, save and
+reopen. The list is empty, the page 2 destination survives and all seven
+preferences remain unchanged. Named script storage and print intent
+are independent. The [no-execution check](../../../test/aform-noexec.test.ts)
+covers evaluator entry points separately.
+
+For file-based migration check return types in [Document](../../../src/document.ts)
+and the [Node helpers](../../../src/node.ts). `OpenFile` and `WriteTo` are
+synchronous. Await `mergePdfFiles`, `splitPdfFile`, `saveImagesFile`
+and `docxFileToPdf`. A path-drawn plot can yield no embedded source
+images and still produce a [PNG in editable output](2026-12-19-reflow-figures.md#compare-declared-and-measured-bounds).
+
 ## Separate storage, calculation and conversion
 
 1. Save a named script and a different opening action. Reopen, remove
@@ -75,7 +106,33 @@ as text only. Check that page 1 becomes page 0 and that the same name
 produces distinct destination and menu calls. The [TypeScript formatter](../../../README.md#format-a-viewer-action-as-javascript)
 reports omitted views and refuses field selection and raw scripts.
 
+### Check what survives flattening
+
+For `6t2v.3`, use [buildXfaPdf](../../../test/helpers/build-xfa-pdf.ts)
+with each template below. Run `ConvertXfaToAcroForm()` without options,
+write `doc.Form.Fields[0].Value = 'East'`, save and reopen the editable
+copy. Both fields retain “East” and both conversions report
+`xfaRemoved: true`. Run `FlattenForm()` on the reopened copy and save
+and reopen again.
+
+| Template | Route | dataOnly | Skipped entries | Widgets flattened | Page text afterwards |
+|---|---|---|---|---|---|
+| `POSITIONED_TEMPLATE` | `positioned` | false | 0 | 1 | East |
+| `FLOWED_TEMPLATE` | `bare` | true | 1 | 0 | Empty |
+
+Neither flattened copy contains a form field. The second fixture lacks
+a content area for placement. A bare answer has no widget to paint.
+Keep a copy of the field values before flattening. For hybrids and
+dynamic pages [inspect every route](../../../README.md#compare-projected-and-converted-pages).
+A hybrid can report `dataOnly: true` while keeping its existing widgets.
+
 ## Check layout and host boundaries
+
+For `6t2v.4`, [round-trip the tagged chart](../../../README.md#check-a-plot-after-word-import)
+on a Letter page and a smaller sheet. Compare the media part and
+[display size](2026-12-19-reflow-figures.md#compare-declared-and-measured-bounds)
+before checking the Word reader. A change in placement during import
+can occur even when the PNG bytes match exactly.
 
 - Run [the same DOCX](../../../README.md#render-a-word-document) through
   the document, flow and rectangle methods. Include a header, an
@@ -99,5 +156,5 @@ npm test -- test/compose-pages.test.ts test/save-version.test.ts test/resize-rul
 npm test -- test/readme-api.test.ts test/merge.test.ts test/split.test.ts test/node.test.ts
 npm test -- test/docaction.test.ts test/docjs.test.ts test/aform- test/xfaconvert.test.ts test/xfaconvert-events.test.ts test/xfa-real.test.ts test/xfa-dynamic-oracle.test.ts
 npm test -- test/docx-import test/docx-file.test.ts test/docx-notes.test.ts test/wml-tabs.test.ts test/tab-oracle.test.ts test/spacing-oracle.test.ts
-npm test -- test/document-viewerprefs.test.ts test/media.test.ts
+npm test -- test/document-viewerprefs.test.ts test/media.test.ts test/rich-media-preview.test.ts
 ```

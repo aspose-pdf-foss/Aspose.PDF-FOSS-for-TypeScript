@@ -1,5 +1,9 @@
 # Column Widths + Colspan Implementation Plan
 
+> [Check the three-column example](../notes/2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks).
+> Count occupied grid columns including spans. A fully fixed grid keeps its
+> own width. Fractional columns need positive space after the fixed ones.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend the table authoring model with fixed/proportional column-width specs, a pure width resolver, and horizontal cell colspan.

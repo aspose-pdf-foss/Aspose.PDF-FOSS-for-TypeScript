@@ -4,6 +4,11 @@ The [recovery suite](../../corrupt-real.test.ts) uses these PDFs for `dxfk.4`.
 See the [verification guide](../../../docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md)
 for the three designs and saved-copy checks.
 
+For `1t5g.1`, [inspect the received bytes](../../../docs/superpowers/notes/2026-12-30-inspection-and-output.md#inspect-the-received-bytes)
+before recovery. Compare the location in the damaged object stream sample
+with the intact qpdf file. A missing cross-reference table can stop
+inspection before the damaged object is reached.
+
 This directory is unlike every other one under `test/fixtures/`. A corrupt file
 has no producer, so there are no third-party bytes to vendor. **What is
 third-party here is the source.** The rest of the recovery suite damages

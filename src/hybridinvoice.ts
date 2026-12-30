@@ -22,7 +22,8 @@ export interface HybridInvoice {
 }
 
 export interface HybridInvoiceOptions {
-  /** Semantic relationship of the XML to the visual invoice. Defaults to the profile convention. */
+  /** Relationship of the XML to the visual invoice. Defaults to Data for
+   *  Factur-X MINIMUM and BASIC WL, and Alternative for all other profiles. */
   relationship?: Extract<AFRelationship, 'Data' | 'Alternative' | 'Source'>;
 }
 

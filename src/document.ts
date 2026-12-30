@@ -326,7 +326,9 @@ export interface AddFontOptions {
    *  Override with `shape` on {@link Page.AddText},
    *  {@link Page.AddTextBlock} or {@link Page.MeasureText}. */
   shape?: boolean;
-  /** Synchronous visual-order shaping for this font program and collection face. */
+  /** Synchronous visual-order shaping for this font program and collection
+   *  face. Each request contains logical text for one script and bidi level.
+   *  Return undefined to delegate a run. Handled text gets /ActualText. */
   shaper?: FontShaper;
   /** Zero-based face in a `.ttc`, `.otc` or `.dfont`. Defaults to 0.
    *  Ignored for a single font. Name-based loading selects its own index. */
@@ -343,7 +345,8 @@ export interface OpenOptions {
   /** Standard handler password (R2–R7). Omission tries the empty password.
    *  User authentication takes precedence when both credentials match.
    *  Read {@link Document.Authentication} for the successful role.
-   *  Standard V6/R7 authenticates AESV4 values on open. Saving requires
+   *  Standard V6/R7 authenticates individual AESV4 strings and streams on
+   *  open. This leaves clear metadata outside those checks. Saving requires
    *  an explicit full rewrite with new encryption or plaintext. */
   password?: string;
   /** Credential for a public-key (PubSec) document. An external provider
@@ -858,13 +861,18 @@ export class Document {
     return splitBy(this, options);
   }
 
-  /** Write selected editable pages, split segments or rasters to a versioned ZIP. */
+  /** Write editable page PDFs (default), split segments or renders to a ZIP.
+   *  PDF and render selections keep order and repeats. An empty selection
+   *  writes only the manifest. Use group: 'selection' for a single PDF
+   *  with shared fields and links between retained pages. */
   ExportPageArchive(options: PageArchiveOptions = {}): Uint8Array {
     return writePageArchive(this, options, (copy, checkBytes) =>
       runOperation('Save', undefined, context => copy.saveSteps({ incremental: false }, context, checkBytes)));
   }
 
-  /** Read an archive and verify every manifest member before returning its bytes. */
+  /** Check the version 1 page manifest, paths, sizes and digests. The files
+   *  map contains the payloads in manifest order. Open PDF members separately
+   *  to inspect their pages. For attachment ZIPs use ImportAttachmentArchive. */
   static ReadPageArchive(bytes: Uint8Array, options: PageArchiveReadOptions = {}): PageArchive {
     return readPageArchive(bytes, options);
   }
@@ -970,7 +978,10 @@ export class Document {
     this.syncPages(kids);
   }
 
-  /** Inspect the original PDF structure before deciding whether to open it. */
+  /** Inspect the supplied byte view without recovery. Findings identify
+   *  malformed structure, unsupported checks and the first enforced limit.
+   *  An empty list covers structural checks only. Compare {@link recovery}
+   *  separately after opening the same bytes. */
   static Preflight(buf: Uint8Array, options: { limits?: LoadLimits } = {}): SourcePreflightReport {
     return inspectSource(buf, options.limits ?? LoadLimits.defaults);
   }
@@ -1750,7 +1761,10 @@ export class Document {
   FillFormRecords(records: Iterable<FormRecord>, options?: FillFormOptions & { output?: 'separate' }): IterableIterator<Document>;
   /** Collect all filled copies and merge in input order. Conflicting
    *  field names follow Document.Merge. Each retained field needs a
-   *  page widget. An empty input produces a document with no pages. */
+   *  page widget. Custom field scripts retain literal names and the merge
+   *  omits document helpers. For calculated invoices, recalculate and
+   *  flatten separate copies before merging them. An empty input produces
+   *  a document with no pages. */
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions & { output: 'combined' }): Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions): IterableIterator<Document> | Document;
   FillFormRecords(records: Iterable<FormRecord>, options: FillFormOptions = {}): IterableIterator<Document> | Document {
@@ -1826,7 +1840,9 @@ export class Document {
   /** Export AcroForm values and options as JSON. Checkbox values are
    *  booleans, radio groups use export values and multi-select choices
    *  use arrays. Set respectNoExport to omit flagged fields and their
-   *  options. Use XFDF for annotations. */
+   *  options. Use includeEmpty to keep unchecked boxes and empty lists.
+   *  Export reads stored values. Call Form.RefreshBarcodes first to
+   *  include recalculated paper barcodes. Use XFDF for annotations. */
   ExportJson(opts: ExportJsonOptions = {}): string {
     if ((opts as { annotations?: unknown }).annotations)
       throw new UnsupportedFeatureError('ExportJson does not carry annotations; use ExportXfdf');
@@ -1836,7 +1852,8 @@ export class Document {
     return writeFormJson(collectFormData(this, { includeEmpty, respectNoExport, file }, true), indent);
   }
 
-  /** Import field values from JSON, as `ExportJson` writes it. A malformed file
+  /** Import a JSON string or UTF-8 bytes. The destination supplies the
+   *  field options. An empty array clears a multi-select list. A malformed file
    *  is refused whole with `PdfParseError`; a field with no match, a value
    *  the field rejects and an entry whose stated type differs from the field's
    *  are reported in `skipped` rather than thrown. */
@@ -1849,7 +1866,8 @@ export class Document {
    *  For native XFA answers use GetXfaDatasetFields. A radio group writes
    *  its export, a checkbox its on-state name or `Off`, a multi-select list
    *  one element per value. A name segment XML cannot spell as an element is
-   *  written with `_` in its place and the real name in `xfdf:original`. */
+   *  written with a safe name and the real name in `xfdf:original`.
+   *  Characters forbidden in XML 1.0 are removed from values. */
   ExportXml(opts: ExportXmlOptions = {}): Uint8Array {
     const o = opts as { annotations?: unknown; file?: unknown };
     if (o.annotations) throw new UnsupportedFeatureError('ExportXml does not carry annotations; use ExportXfdf');
@@ -1858,9 +1876,10 @@ export class Document {
     return writeFormXml(collectFormData(this, { includeEmpty, respectNoExport }, true));
   }
 
-  /** Import field values from XML, as `ExportXml` writes it. Text that is not
-   *  XML throws `PdfParseError`; a field with no match and a value the field
-   *  rejects are reported in `skipped`. */
+  /** Import UTF-8 AcroForm XML. Sibling leaves for the same field supply
+   *  successive values. An empty leaf can be rejected as an unknown choice
+   *  (mqha). Check skipped and use JSON [] to clear a multi-select list.
+   *  Unparseable XML throws PdfParseError. */
   ImportXml(bytes: Uint8Array): ImportReport {
     return applyFormData(this, readFormXml(bytes, this.loadLimits));
   }
@@ -1880,7 +1899,8 @@ export class Document {
     return isStream(md) ? inflateStream(md, { resolve: value => this.resolve(value) }) : undefined;
   }
 
-  /** A copy of the decoded catalog XMP packet, including any BOM and padding. */
+  /** A copy of the decoded catalog XMP packet, including any BOM and padding.
+   *  An absent packet returns undefined. An empty stream returns zero bytes. */
   GetXmpRaw(): Uint8Array | undefined {
     const bytes = this.xmpPacketBytes();
     return bytes === undefined ? undefined : new Uint8Array(bytes);
@@ -1959,7 +1979,9 @@ export class Document {
 
   /** Reconstruct all pages as one GFM string without page separators.
    *  Detected vector plots become PNG crops with their labels. Captions
-   *  and surrounding prose outside the crops remain editable.
+   *  and surrounding prose outside successful crops remain editable.
+   *  For figures without a crop, put caption text in a sibling paragraph
+   *  to keep it in the export.
    *  Images use data URIs. For external files use {@link ToMarkdownAssets}.
    *  Damage can leave the result partial or empty. Resource limits,
    *  cancellation and caller errors propagate. */
@@ -1988,7 +2010,9 @@ export class Document {
     return renderDocumentToMarkdownAssetsAsync(this, options);
   }
 
-  /** Export selected pages with shared assets. Use one-based page numbers.
+  /** Export PDF pages with shared assets. Omit pages or pass [] for all.
+   *  Distinct one-based numbers keep first request order. Preserve relative
+   *  paths in files, including assets outside entryPoints.
    *  Each entry point is a complete HTML document. With `split: true` each
    *  page has its own entry point and any HTML form is local to that file.
    *  In semantic mode a figure spanning pages contributes only the crop
@@ -1997,7 +2021,9 @@ export class Document {
     return htmlBundle(this, options);
   }
 
-  /** Export one SVG per selected page. Types 2 and 3 use native gradients.
+  /** Export one SVG per selected PDF page in first request order, keeping
+   *  the original page numbers. Omit pages or pass [] for all pages.
+   *  Types 2 and 3 use native gradients.
    *  Function and mesh shadings use PNG patches at patchDpi (default 144).
    *  Keep the relative asset paths when writing the returned files. */
   ToSvgBundle(options: SvgBundleOptions = {}): ExportBundle {
@@ -2021,7 +2047,9 @@ export class Document {
    *  Path grouping runs only on unstructured pages. An inferred plot
    *  selects page-by-page processing. A tagged figure can also use
    *  its marked images and describes the first exportable part. If none
-   *  can be encoded, an img with alt alone can remain. A tagged table can
+   *  can be encoded, an img with alt alone can remain. Check nested captions
+   *  on bitmap or text-only figures. A separate paragraph keeps them in
+   *  reading order when there is no crop. A tagged table can
    *  identify its page through its cells. If only a paragraph or span
    *  inside a cell identifies the page, the table can be omitted.
    *  A border alone supplies no table structure on an untagged page.
@@ -2044,8 +2072,9 @@ export class Document {
    *  structure tree when there is one and from font-size heuristics when there
    *  is not — the same model `ToHtml` and `ToMarkdown` read — and reflows it,
    *  with pages concatenated and no page break between them. Detected plots
-   *  travel as PNGs at their physical size, with labels inside the image
-   *  and surrounding text available for editing. Emphasis is
+   *  travel as PNGs at the displayed size after page rotation. Labels
+   *  inside the image become pixels. Surrounding text stays editable.
+   *  Emphasis is
    *  *inferred* from the producing font rather than declared by the PDF.
    *
    *  `mode: 'textbox'` reproduces each page's own geometry instead: every run
@@ -2146,17 +2175,24 @@ export class Document {
     return renderContactSheet(this, options, Document.New);
   }
 
-  /** Export versioned mixed-content records and their source locations. */
+  /** Export mixed content in tag order or infer blocks from page layout.
+   *  Lists and table cells can contain nested content. With includeAssets
+   *  enabled, resolve figure assetIds against the returned assets array.
+   *  For offsets into physical page text use {@link ExportTextRecords}. */
   ExportReadingOrder(options: ReadingOrderOptions = {}): ReadingOrderExport {
     return exportReadingOrder(this, options);
   }
 
-  /** Export page text and positioned word or match records as JSON-ready data. */
+  /** Export selected pages once in ascending order, including pages without
+   *  matches. Omit find for words. Slice the returned page text using the
+   *  record's UTF-16 offsets. Context lengths count Unicode code points. */
   ExportTextRecords(options: TextRecordOptions = {}): TextRecordsExport {
     return exportTextRecords(this, options);
   }
 
-  /** Serialize positioned word or match records as CSV. */
+  /** Serialize the records from {@link ExportTextRecords} as CSV with a
+   *  header and CRLF endings. Quoted fields can contain line breaks.
+   *  Parse quads as JSON after decoding the CSV field. */
   ExportTextRecordsCsv(options: TextRecordOptions = {}): string {
     return exportTextRecordsCsv(this, options);
   }
@@ -2194,7 +2230,9 @@ export class Document {
 
   /** Return recognized text, pixel boxes and PDF-space corners without editing
    *  the PDF. Accepts documents with signature fields. Pages with extractable
-   *  text are skipped unless `force` is set. */
+   *  text are skipped unless `force` is set. Reports and onPage callbacks
+   *  follow PDF page order. Check status even for empty text. An engine
+   *  can succeed with zero spans. */
   RecognizeText(engine: OcrEngine, opts?: RecognizeTextOptions): Promise<RecognizeTextReport> {
     return recognizeText(this, engine, opts);
   }
@@ -2386,7 +2424,9 @@ export class Document {
     return runOperationAsync('ValidatePdfX', options, (context) => validatePdfXSteps(this, this.catalog(), level, context));
   }
 
-  /** Rasterize complete selected pages that use transparency, optionally retaining searchable text. */
+  /** Rasterize eligible selected pages in place, retaining searchable text by default.
+   *  A signature field anywhere skips the whole selection. Cancellation can
+   *  leave earlier pages rasterized. Inspect affected and skipped before saving. */
   FlattenTransparency(options: FlattenTransparencyOptions = {}): FlattenTransparencyReport {
     // Authored fonts can still occupy placeholder slots until the first Save.
     // Finalize once, after the first selected page passes the skip checks.
@@ -2637,6 +2677,8 @@ export class Document {
   /** Merge `update` into the catalog /ViewerPreferences: `undefined` leaves an
    *  entry alone, `null` deletes it, a value sets it.
    *
+   *  Set printPageRange against the final one-based output pages. Preferences
+   *  are viewer hints. Printing requires a host application.
    *  Only the keys `update` states are touched, so an entry this library does
    *  not model survives a read-modify-write. The dictionary is created on the
    *  first write and removed when its last entry goes. Throws `TypeError` for a
@@ -2822,7 +2864,9 @@ export class Document {
    *  preserving named destinations. Pages are one-based and default
    *  to a Fit view. Supply boolean Open flags and finite view parameters.
    *  Invalid page numbers are rejected before replacing the old tree.
-   *  Reuse read items or shallow copies to preserve unchanged actions. */
+   *  Reuse read items or shallow copies to preserve unchanged actions.
+   *  After resizing pages, fetch fresh outlines before editing titles
+   *  so direct destinations use the transformed coordinates. */
   SetOutlines(items: OutlineItem[]): void {
     const targets = prepareOutlineTargets(this, items, p => this.pageRefForNumber(p), a => encodeAction(this, a));
     const catalog = this.catalog();
@@ -2948,7 +2992,8 @@ export class Document {
 
   /** Insert or replace a named document script independently of the opening
    *  entry. An empty name or script throws TypeError. Opening a document in
-   *  this library never runs its scripts. */
+   *  this library never runs its scripts. Removing this entry leaves
+   *  the opening action and event bindings in place. */
   SetJavaScript(name: string, script: string): void {
     setDocumentJavaScript(this, name, script);
   }
@@ -2964,17 +3009,24 @@ export class Document {
     return readAttachments(this);
   }
 
-  /** Embedded files associated through catalog /AF, in array order. */
+  /** Embedded files in catalog /AF order, once per file specification.
+   *  Includes catalog-only files. See {@link GetAttachments} for the name tree. */
   GetAssociatedFiles(): Attachment[] {
     return readAssociatedFiles(this);
   }
 
-  /** Write document-level embedded files and their metadata to a versioned ZIP. */
+  /** Archive the embedded files registered in the name tree or catalog /AF.
+   *  Aliases share a payload. Page-only attachments and portfolio /CI
+   *  values are outside the version 1 manifest. */
   ExportAttachmentArchive(): Uint8Array {
     return writeAttachmentArchive(this);
   }
 
-  /** Restore document-level embedded files after validating the archive and destination changes. */
+  /** Validate all members before publishing document-level attachments.
+   *  A key or display-name conflict fails the batch by default. Choose
+   *  skip or replace per file specification, including its aliases.
+   *  Replacement removes destination name-tree and catalog registrations
+   *  and leaves existing page annotation references alone. */
   ImportAttachmentArchive(bytes: Uint8Array, options: AttachmentArchiveImportOptions = {}): AttachmentArchiveImportResult {
     if (!(bytes instanceof Uint8Array)) throw new TypeError('attachment archive bytes must be a Uint8Array');
     let next = this.maxObjNum();
@@ -3004,13 +3056,18 @@ export class Document {
     return result;
   }
 
-  /** Read a Factur-X or ZUGFeRD envelope, or undefined when none is identified. */
+  /** Read a Factur-X or ZUGFeRD envelope, or undefined when none is identified.
+   *  A shared file in /AF and the name tree counts once. Ambiguous candidates
+   *  and conflicting metadata raise PdfParseError. The caller owns the XML bytes. */
   ReadHybridInvoice(): HybridInvoice | undefined {
     return readHybridInvoice(this);
   }
 
   /** Package caller-supplied invoice XML on a copy of an unencrypted document.
-   *  Return the exported bytes and their PDF/A-3 validation report (default level 3b). */
+   *  Prepare the visual PDF with {@link ConvertToPdfA} first if needed.
+   *  The declared PDF/A-3a or 3u level selects the validation target, otherwise
+   *  it defaults to 3b. Check validation.Passed before using the returned bytes.
+   *  XML schema and business rule checks are separate. */
   BuildHybridInvoice(xml: Uint8Array, options: HybridInvoiceOptions = {}): {
     bytes: Uint8Array; level: '3a' | '3b' | '3u'; validation: ValidationReport;
   } {
@@ -3182,7 +3239,8 @@ export class Document {
   /** Convert the document's colour to `opts.to` in place — `'gray'`, `'rgb'`
    *  or `'cmyk'` — across page content, form XObjects, tiling patterns, Type 3
    *  glyph procedures, image XObjects, inline images, shadings and
-   *  annotations. Inspect `skipped` for constructs left unchanged. To keep
+   *  annotations. Inspect `skipped` and check saved operands when source
+   *  colours depend on earlier operators or other page streams. To keep
    *  named spot plates, set `preserveSpotColors` and check `spotSpaces`.
    *  Default RGB to CMYK conversion uses maximum black without a profile.
    *  Supply a CmykTransform for the RGB-to-CMYK step, for example the
@@ -3272,20 +3330,16 @@ export class Document {
       serializeDocumentSteps(full, trailer, {}, undefined, context, this.headerVersion()));
   }
 
-  /** Remove what this document carries beyond what it shows, in place, and
-   *  report what was removed: metadata (/Info and every XMP packet), every
-   *  action and script, attachments, annotations, the interactive form
-   *  (flattened), optional content (flattened) and private application data.
-   *  Every category is on by default; pass `false` for one to keep it. The
-   *  exception is `pagesToImages`, which replaces every page with its
-   *  rendering: it is lossy and must be asked for. A section of the report is
-   *  `undefined` when its toggle was off.
+  /** Edit in place and report the changes for each enabled category.
+   *  See {@link SanitizeOptions} for coverage. Apply approved redactions
+   *  first. The default annotation pass removes pending marks without
+   *  redacting their contents. Removing XMP drops PDF/A and PDF/UA identification.
    *
-   *  One-way: what is removed is gone from the next {@link Save}. Removing XMP
-   *  also removes any PDF/A or PDF/UA identification, so a conforming document
-   *  stops claiming conformance.
+   *  Save a standalone copy and inspect it for retained data. Hidden widgets
+   *  and files associated through page /AF can survive even with the optional
+   *  `pagesToImages` pass. Inspect `layers.unresolved` for retained content.
    *
-   *  Throws TypeError for an unknown option or a non-boolean value, and
+   *  Throws TypeError for unknown keys or invalid toggle types, and
    *  {@link UnsupportedFeatureError} for any signature field, even an empty
    *  one, before changes. After success, ordinary saves discard prior
    *  revisions and an explicit incremental save throws. */
@@ -3307,7 +3361,9 @@ export class Document {
    *  Returns an empty array without /NeedsRendering, with existing AcroForm
    *  fields or when the body cannot replace the placeholder. Local prototypes
    *  and linear barcodes participate in layout. Events stay disabled.
-   *  The source pages and packets are unchanged. Call again after editing
+   *  The source pages and packets are unchanged. Document OCR and bundle
+   *  exports still use Pages. Use a projected sheet's ToPixels or ToImage
+   *  for a preview, or convert a copy for export. Call again after editing
    *  the dataset. Previously returned sheets keep their original contents.
    *  Document load limits still apply. */
   GetXfaPages(): readonly XfaProjectedPage[] {
@@ -4688,7 +4744,8 @@ export class Document {
    *  a valid historical signature while coversWholeFile becomes false.
    *  Reports include structural findings and later revisions. Supply
    *  `trustAnchors` or `hostTrust` for path validation. A trusted path
-   *  identifies the anchor source in `trustSource`. Neither option enables
+   *  identifies the anchor source in `trustSource`. Configured anchors
+   *  take precedence over host roots. Neither option enables
    *  network discovery. `revocation` describes the signer even
    *  when `revocationChecks` includes intermediates. Use `revocationPolicy`
    *  for a separate coverage verdict and `mergeRevocationEvidence` to
@@ -5624,8 +5681,9 @@ export class Document {
    *  for page geometry and tagging, and `HtmlFlowOptions` for fonts, images
    *  and interactive controls. Returns the new pages, `skipped` rendering
    *  reports including placement decisions and `unsupported` CSS declarations.
-   *  Even with empty reports, check line breaks and link rectangles on
-   *  the saved pages when matching a particular print layout.
+   *  Keep fragment links and their targets in one import. Even with empty
+   *  reports, check line breaks, link rectangles and destination coordinates
+   *  on the saved pages when matching a particular print layout.
    *
    *  An explicit title takes precedence over the HTML `<title>`. When a
    *  title is available, set PDF /Info /Title, XMP dc:title and the viewer's
@@ -5687,6 +5745,8 @@ export class Document {
    *  input is unsupported. The last section supplies page size and margins.
    *  Explicit geometry and title override file values. Check skipped for
    *  dropped content, substitutions and compromises during placement.
+   *  A chart exported as a PNG remains a picture. The page size and
+   *  available margins can cause it to be scaled during import.
    *  Use Flow.AddDocx for an existing flow or Page.AddDocx for one box. */
   AddDocx(bytes: Uint8Array, options: DocxFlowOptions & FlowOptions & { title?: string } = {}): { pages: Page[]; skipped: DocxSkipped[] } {
     return runOperation('AddDocx', options, (context) => this.addDocxSteps(bytes, options, context));
@@ -6130,7 +6190,9 @@ export class Document {
 
   /** Mark changes on an independent copy of the destination by default.
    *  Set `side: 'source'` to mark the original layout. Pass the same
-   *  `compare` filters as {@link CompareText} to align marks and reports. */
+   *  `compare` filters as {@link CompareText} to align marks and reports.
+   *  The returned comparison includes edits without an unchanged span
+   *  for a caret. Pass it to comparisonToPdf for the complete report. */
   CompareMarkup(other: Document, options: ComparisonMarkupOptions = {}): ComparisonMarkupResult {
     const side = options.side === undefined ? 'destination' : options.side;
     if (side !== 'source' && side !== 'destination')
@@ -6318,6 +6380,8 @@ export class Document {
    *  Set MediaBox and CropBox, retaining page rotation and print boxes.
    *  Annotations follow the owning page. Local destinations follow the
    *  target even from unselected pages. One-based duplicates count once.
+   *  XYZ keeps its zoom. FitR transforms all four corners of the view.
+   *  Named links keep the name while the local destination moves.
    *  Validate the selection and geometry before applying changes. */
   ResizePages(pages: readonly number[], box: readonly [number, number, number, number]): void {
     resizePages(this, pages, box);
@@ -6399,38 +6463,36 @@ export class Document {
    *  Check `program` to distinguish Type 1 /FontFile and Type1C /FontFile3.
    *  Type 3 glyph procedures count as embedded even without a /BaseFont name.
    *  Fonts used only by annotation appearances or the AcroForm /DR are not
-   *  listed. Recomputed on each access, and reading changes nothing. */
+   *  listed. Each access returns a fresh inventory. Distinct dictionaries
+   *  can share a name. Save and reopen newly authored embedded text to
+   *  inspect the final subset, then use an entry from that same document
+   *  with {@link ReplaceFont}. */
   get Fonts(): DocumentFont[] {
     return documentFonts(this);
   }
 
-  /** Embed the simple fonts (`/Type1`, `/MMType1`, `/TrueType`) the
-   *  document names and does not embed, from a face in a folder registered
-   *  with {@link RegisterFontFolder} or {@link RegisterSystemFonts}. The face
-   *  is found by NAME -- its PostScript name, else its family in the font's
-   *  own style -- never by coverage. Each font becomes a non-symbolic
-   *  `/TrueType` carrying the face, and is kept only when every code the
-   *  document shows in it has a glyph and a `/Widths` entry within 1/1000 em
-   *  of the face's advance; otherwise it is put back exactly as it was and
-   *  reported in `skipped` with the reason. Faces with CFF outlines and
-   *  composite fonts are reported, not embedded. A run that embeds nothing
-   *  leaves the document unmodified. */
+  /** Supply missing programs in place using {@link RegisterFontFolder}
+   *  or {@link RegisterSystemFonts}. Match PostScript name first, then family
+   *  and style. Simple fonts can use TrueType, name-keyed CFF or Type 1
+   *  programs. Identity-H composites require TrueType outlines.
+   *  The scan includes appearance and form resources outside {@link Fonts}.
+   *  Check `embedded` and `skipped` for each candidate. Shown codes must
+   *  map to glyphs with compatible advances. Subsetting defaults to true.
+   *  Enable `bundledStandard14` for the bundled Latin substitutes. */
   EmbedFonts(opts: EmbedFontsOptions = {}): EmbedFontsReport {
     return embedFonts(this, opts);
   }
 
-  /** Draw every glyph shown in `from` in `to` instead: each `Tf` selecting
-   *  `from` on the way to one of its glyphs selects `to`, and each show string
-   *  is re-encoded from its Unicode text. `from` is a font name (`/BaseFont`
-   *  with or without its subset tag) or an entry of {@link Fonts}; `to` is a
-   *  Standard-14 face or a font from {@link AddFont}/{@link LoadFontByName}.
-   *  Glyphs keep their positions (a kern makes up each width difference)
-   *  unless `positions: 'natural'`. A glyph `to` cannot draw stays in `from`
-   *  and is reported in `undrawable`, so no character is lost; `from` leaves
-   *  a page's resources once nothing there names it. A page that cannot be
-   *  renamed consistently (vertical text, a font set by an ExtGState, a form
-   *  drawn under two fonts) is left untouched and reported in `refused`.
-   *  Annotation appearances and form fields' `/DA` are not changed. */
+  /** Rewrite shown text selected by /BaseFont name or by one dictionary
+   *  from this document's {@link Fonts}. A bare name can match several subsets.
+   *  Use a Latin Standard-14 face or a font from {@link AddFont} or
+   *  {@link LoadFontByName}. Vertical text needs an embedded target.
+   *  Glyph origins stay fixed unless `positions: 'natural'`. Uncovered
+   *  glyphs try `fallbackFonts` in order, then stay in the original font
+   *  and appear in `undrawable`. Check `refused` for skipped targets.
+   *  Rewrites can include forms, annotation appearances, tiling patterns
+   *  and Type 3 glyph procedures. Field /DA follows a Standard-14 target
+   *  only. Save and reopen to check text, search and appearance geometry. */
   ReplaceFont(from: string | DocumentFont, to: AuthoringFont, opts: ReplaceFontOptions = {}): ReplaceFontReport {
     return replaceFont(this, from, to, opts);
   }
@@ -6637,7 +6699,9 @@ export class Document {
    *  reading order. A Form tag becomes a Figure with the same alternate text.
    *  Drops the entire /AcroForm, including /XFA. Convert any required XFA
    *  content with {@link ConvertXfaToAcroForm} before flattening.
-   *  Returns the number of widgets baked. `{ format: true }` bakes each
+   *  Returns the number of widgets baked. A converted field on the bare
+   *  route has no widget, so its value is lost unless saved separately.
+   *  `{ format: true }` bakes each
    *  field's `FormattedValue` where it has one. Pass valign here to align
    *  single-line appearances during regeneration. */
   FlattenForm(opts: FieldAppearanceOptions = {}): number {

@@ -17,7 +17,10 @@ import { isAnnotVisible } from './annotappearance.js';
 
 /** Relative paths and file contents, with entry points in requested page order. */
 export interface ExportBundle {
+  /** UTF-8 entry points and binary assets keyed by relative output path.
+   * Keep the assets directory alongside the entry files. */
   files: Map<string, Uint8Array>;
+  /** index.html, or one page-N.html or page-N.svg per selected page. */
   entryPoints: string[];
 }
 

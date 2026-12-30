@@ -709,7 +709,9 @@ export class LineAnnotation extends MeasuredAnnotation {
     this.refreshDrawing();
   }
 
-  /** Signed distance in points between the measured endpoints and the line. */
+  /** Signed perpendicular distance in points between the measured endpoints
+   *  and the line. Reversing the sign changes sides. Use distinct endpoints
+   *  before a nonuniform ResizePages transform. */
   get LeaderLineLength(): number { return leaderLength(this.doc, this.Dict); }
   set LeaderLineLength(v: number) {
     if (!Number.isFinite(v)) throw new TypeError('LeaderLineLength must be finite');
@@ -1832,8 +1834,8 @@ export interface FileAttachmentOptions extends AttachmentOptions {
   bytes: Uint8Array;
   /** Icon key. Default 'PushPin'. */
   icon?: 'PushPin' | 'Paperclip' | 'Graph' | 'Tag';
-  /** Also register the file in /Names /EmbeddedFiles so it shows in the
-   *  attachments panel (shares one filespec object). Default false. */
+  /** Register the icon's file in /Names /EmbeddedFiles and catalog /AF.
+   *  Default false. Supplying only a relationship adds just the /AF association. */
   addToCatalog?: boolean;
   /** Optional /Contents note text. */
   contents?: string;
@@ -2287,7 +2289,8 @@ export function addInk(doc: Document, page: Page, opts: InkOptions): InkAnnotati
 export interface FreeTextOptions {
   /** A Latin Standard-14 font or an embedded font from the same document. */
   font?: AuthoringFont;
-  /** Inner text box in page coordinates. */
+  /** Inner text box in page coordinates. Supply its corners inside rect.
+   *  ResizePages maps the box along with the annotation. */
   innerRect?: FreeTextRect;
   borderEffect?: 'none' | 'cloudy';
   /** Cloud intensity in 0..2. */

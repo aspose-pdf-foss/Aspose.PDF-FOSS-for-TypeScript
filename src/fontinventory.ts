@@ -55,7 +55,8 @@ export interface DocumentFont {
    *  it -- a subset of `declaredOn` in a well-formed document. A font declared
    *  and never drawn has `usedOn: []`. */
   usedOn: number[];
-  /** The live font dictionary. */
+  /** The live font dictionary. A replacement by inventory entry uses
+   *  this identity. Read a fresh entry after reopening the file. */
   dict: PdfDict;
 }
 

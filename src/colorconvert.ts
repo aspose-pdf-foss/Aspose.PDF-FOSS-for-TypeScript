@@ -156,13 +156,16 @@ export interface ColorSkipped {
 export interface ColorConvertReport {
   /** Content streams rewritten. */
   streams: number;
-  /** Colour operators changed across all of them. */
+  /** Changed operators in rewritten streams, including converted inline images. */
   operators: number;
   images: ColorImageResult[];
   shadings: number;
+  /** Annotations edited directly, counted once even for several keys.
+   *  Changes inside appearance streams count under streams instead. */
   annotations: number;
   /** What could not be converted, and why. The first place to look when a
-   *  converted document still shows colour. */
+   *  converted document still shows colour. Also verify the saved colour
+   *  state across stream boundaries and after direct device operators. */
   skipped: ColorSkipped[];
   /** True if a JPEG was encoded from converted samples. Keeping only the
    *  quantized luma (`jpeg-exact`) discards colour without setting this flag. */

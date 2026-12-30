@@ -22,7 +22,9 @@ import { UnsupportedFeatureError } from './errors.js';
 /** Options for {@link Document.AutoTag}. */
 export interface AutoTagOptions {
   /** Allow another pass on a tagged PDF. Reuse its tree and skip text and
-   *  images that already have marked-content IDs. Default false. */
+   *  images that already have marked-content IDs. Existing annotation
+   *  owners are reused. Start from the original PDF to compare different
+   *  heading or list strategies. Default false. */
   force?: boolean;
   /** Set the document default language (/Lang). */
   lang?: string;
@@ -41,15 +43,21 @@ export interface AutoTagOptions {
    *  A repeated header stays visible as an artifact unless an annotation
    *  overlaps it. Defaults to true when table detection is enabled. */
   stitch?: boolean;
-  /** Heading source. Defaults to document-wide font size ranking. */
+  /** Heading source for blocks of up to two lines. Defaults to document-wide
+   *  font size ranking. Outline mode matches unique titles on their target
+   *  pages and uses bookmark depth, capped at H6. */
   headingStrategy?: 'fontSize' | 'outline' | 'thresholds';
-  /** One to six strictly descending minimum sizes in points for H1 through H6. */
+  /** Required only for 'thresholds'. Supply one to six strictly descending
+   *  positive sizes in points. Each cutoff includes equality. */
   headingThresholds?: readonly number[];
   /** Recognize corroborated list items. Default true. */
   lists?: boolean;
-  /** Mark recurring marginal headers and footers as pagination artifacts. */
+  /** Mark recurring headers and footers in the outer tenths of the displayed
+   *  crop as pagination artifacts. Off by default. */
   furniture?: boolean;
-  /** Confirm a recurring text candidate as a watermark, including in the page body. */
+  /** Confirm recurring text as a watermark, independently of furniture.
+   *  Candidates need consistent placement on at least two pages and at
+   *  least half the document. */
   watermark?: (text: string) => boolean;
 }
 
@@ -70,7 +78,8 @@ export interface AutoTagReport {
   notes: number;
   /** Display formulas. Inspect the Formula element's ActualText for its transcription. */
   formulas: number;
-  /** Annotations newly attached to the structure tree. */
+  /** Annotations newly attached to the structure tree. Pages containing
+   *  only skipped annotations can still receive structure-based tab order. */
   annotations: number;
 }
 

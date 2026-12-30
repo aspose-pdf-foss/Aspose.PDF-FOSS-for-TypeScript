@@ -44,6 +44,42 @@ the following checks.
 npm test -- test/autotag-annotations.test.ts test/autotag-heading.test.ts test/autotag-list.test.ts test/autotag-list-table.test.ts test/autotag-furniture.test.ts test/autotag-mcid.test.ts test/autotag-reading-order.test.ts
 ```
 
+## Compare the order book
+
+Run the [linked list example](../../../README.md#tag-a-linked-list-using-bookmark-headings)
+from fresh input for each row below. Keep `headingStrategy: 'outline'`
+and `tables: false`. Use the predicate `text => text === 'DRAFT'` when
+the watermark column says yes.
+
+| Furniture | Watermark | Lists enabled | Paragraphs | Lists | Artifacts |
+|---|---|---|---|---|---|
+| No | No | Yes | 6 | 2 | 0 |
+| No | No | No | 8 | 0 | 0 |
+| Yes | No | Yes | 2 | 2 | 4 |
+| No | Yes | Yes | 4 | 2 | 2 |
+| Yes | Yes | Yes | 0 | 2 | 6 |
+
+All five runs found two headings and attached one annotation. On each
+page, compare the pre-tag `GetText()` and `ToImage()` with the reopened
+results. Text and PNG bytes matched in every run. Only page one has an
+annotation, so only that page acquired `/Tabs /S`.
+
+With both detectors enabled, read the first list's second `LI`. Its
+children are `Lbl` and `LBody`. The latter contains the `Link`. With
+lists disabled the link belongs to a paragraph. A forced pass over
+each saved result reported zero new annotations and zero new headings.
+Use the original bytes to try different settings.
+
+[Heading inference](../../../src/autotagheading.ts) normalizes complete
+titles with NFKC, whitespace folding and lowercase conversion. One title
+and one block must match on that page. Depth beyond six maps to `H6`.
+[Recurring text](../../../src/autotagfurniture.ts) uses the displayed
+crop's outer tenths for marginal candidates, with two points of tolerance
+for placement. Try moving a header into the page body or varying the
+stated page count. A changing physical folio is recognized separately
+from arbitrary changing digits. Compare [table headers](2026-12-18-accessible-structure.md)
+before classifying repeated lines as decoration.
+
 ## Original corpus results
 
 The automated AutoTag tests construct PDFs with explicit expected role trees. They exercise outline and threshold headings, ambiguous titles, split marker/body text, nested and wrapped lists, table boundaries, annotated items, interleaved drawing streams, pagination artifacts and caller-confirmed watermarks. The combined document checks logical order after reopening, along with extracted text and rendered pixels.

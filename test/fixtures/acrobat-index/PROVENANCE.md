@@ -67,6 +67,9 @@ extracted text on its second page.
 
 ## Regression coverage
 
+The [sanitization checks](../../../docs/superpowers/notes/2026-12-30-hidden-data.md#private-data-and-the-acrobat-search-index)
+pair the index payloads with the report on the reopened file.
+
 `test/sanitize-search-index-real.test.ts` checks the actual index dictionary and
 payloads before sanitization, reports `searchIndex: true`, removes PieceInfo,
 and verifies that Save drops all three original compressed index payloads.

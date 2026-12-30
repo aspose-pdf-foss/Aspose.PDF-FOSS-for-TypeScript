@@ -128,13 +128,43 @@ The password example preserved `GCM page` and `GCM title` after re-encryption.
 Per-value checks do not establish a document-wide MAC or authenticate
 plaintext XMP.
 
+### Reopen a plaintext web copy
+
+Run [`plaintextWebCopy`](../../../README.md#make-a-plaintext-web-copy) with
+the two unsigned inputs in `test/fixtures/itext-aesv4/`. Repeat with
+`compressed: false`, keeping `linearized: true`, `incremental: false` and
+`encrypt: false`. On 30 December 2026, Node.js 24.16.0 produced these
+sizes in bytes.
+
+| Input | User password | Input `emptyUserPassword` | Classic tables | Packed sections |
+|---|---|---|---:|---:|
+| `encrypted-xmp.pdf` | `reader` | `false` | 4,988 | 5,060 |
+| `clear-xmp.pdf` | Empty string | `true` | 5,029 | 5,101 |
+
+Both inputs reported `Authentication.role === 'user'`. All four outputs
+passed `verifyLinearization` and both qpdf 12.3.2 checks above. Each opened
+without credentials as PDF 2.0 with role `none`, text `GCM page` and title
+`GCM title`. The inputs differ in layout as well as XMP handling.
+Compare sizes within a row to isolate the effect of packing.
+
+As a separate check, pass the original bytes and user password to
+[`changePassword`](../../../README.md#rewrite-an-aesv4-input) with a new,
+nonempty password. Both results opened as `user` with that password,
+retained the same text and title and rejected the old user credential.
+
 ## H3 Trust and discovery
 
 The [host tests](../../../test/host-trust.test.ts) use the same
 [OpenSSL-signed PDF](../../../test/fixtures/legacy-adobe-signatures/PROVENANCE.md)
 at a fixed evaluation time. The [four historical fixtures](2026-12-19-historical-adobe-signatures.md)
 cover the two Adobe subfilters and separate the PDF digest from the CMS
-signer digest. Compare the results for a resolved signer.
+signer digest. Read `cms-attributes.pdf` and `root.der` from
+`test/fixtures/legacy-adobe-signatures/`. Set `at` to
+`new Date('2027-01-01T00:00:00Z')`. Start with
+`doc.VerifySignatures({ at })` and use the README's
+[`checkTrust`](../../../README.md#use-host-trust) for the other three rows.
+Pass the DER bytes as a single array element. On 30 December, all three
+provider calls reproduced the table with `revocation: 'unchecked'`.
 
 | Roots supplied | `chain` | `trustSource` |
 | --- | --- | --- |

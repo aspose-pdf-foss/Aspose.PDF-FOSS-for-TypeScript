@@ -11,7 +11,9 @@ export type FormRecord = Readonly<Record<string, string | number | boolean | rea
 
 export interface FillFormOptions {
   /** Yield one document per row (default), or collect all filled copies
-   *  before merging in row order. Neither mode runs calculation actions. */
+   *  before merging in row order. Neither mode runs calculation actions.
+   *  Custom field references can still name the first row after a merge.
+   *  Calculate each separate copy first if totals depend on row values. */
   output?: 'separate' | 'combined';
   /** Full terminal names to retain. All other fields are flattened.
    * A flattened appearance can retain text outside its visible clip.

@@ -1,5 +1,12 @@
 # Table Multi-page Overflow / Auto-pagination Implementation Plan
 
+> [Check a cropped, rotated anchor](../notes/2026-12-30-table-authoring.md#change-the-starting-page).
+> Automatic pages append at the document end and inherit the MediaBox.
+> Validate margins before drawing (`zf58`). For manual continuation,
+> [compare auto-fit with fixed widths](../notes/2026-12-30-table-authoring.md#keep-the-price-column-aligned).
+> For `4nw7.1`, [vary the header minimum](../notes/2026-12-30-table-authoring.md#check-row-height-and-selected-edges).
+> Compare the remainder and final y together. A taller heading can displace an entire row.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `page.AddTable` continue a too-tall table onto following pages — returning the undrawn rows as a re-drawable remainder (manual mode) or auto-appending pages until the table is exhausted (`autoPaginate: true`).

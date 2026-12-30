@@ -1,5 +1,8 @@
 # Document-scoped read-only OCR implementation plan
 
+> [Current checks for `1t5g.5`](../notes/2026-12-30-inspection-and-output.md#locate-recognized-text)
+> Compare the rotated box, callback order and incremental bytes after recognition.
+
 Implement the [approved design](../specs/2026-11-26-read-only-ocr-design.md) for Beads `1t5g.5` in this session. Use TypeScript, Node.js 22+, ESM and Vitest with zero runtime dependencies. Track progress in Beads.
 
 ## Share recognition and positioning

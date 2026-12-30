@@ -24,6 +24,10 @@ unchanged. The separate pdf.js comparisons below check layout geometry.
 
 ## Conversion counts
 
+The [export and OCR comparison](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#export-the-previewed-form)
+uses the original OPM file. Count PDF pages separately from preview
+sheets when checking HTML and SVG entry points.
+
 The [saved conversion checks](../../../docs/superpowers/notes/2026-12-19-interactive-forms-and-xfa.md#dynamic-layout-and-conversion)
 use the public converter, which can measure text. Compare the 61, 61 and
 85 positioned fields in the three OPM variants with the 42, 42 and 52

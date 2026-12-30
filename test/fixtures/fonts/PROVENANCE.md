@@ -395,6 +395,10 @@ exercise the same font after glyph selection.
 
 ## NimbusSans-Regular.t1 + NimbusSans-Regular.afm
 
+The [optimizer comparison](../../../docs/superpowers/notes/2026-12-19-cff-subsetting.md#compare-type-1-and-opentype-cff)
+uses this Type 1 program and its OpenType counterpart. It checks the
+outlines for A, V and an unused B alongside the rendered word `AVA`.
+
 A **Type 1** font program and its metrics, here to validate `src/type1.ts` and
 `src/type1charstring.ts` against bytes this repo did not produce. Tests in
 `test/type1-real.test.ts`. See

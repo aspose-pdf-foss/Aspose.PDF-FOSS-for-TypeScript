@@ -2,6 +2,8 @@
 
 > `6q7v.1` reached main at `74e5775a`. See [region detection](../notes/2026-12-19-reflow-figures.md#region-detection)
 > for tagged bounds and bounded path inference.
+> [Compare declared and measured bounds](../notes/2026-12-19-reflow-figures.md#compare-declared-and-measured-bounds)
+> before checking PNG dimensions. A candidate box alone does not establish painted ink.
 > [Change the gap between two bars](../notes/2026-12-19-reflow-figures.md#vary-the-gap-between-two-bars)
 > to test when two fills stop forming a plot.
 

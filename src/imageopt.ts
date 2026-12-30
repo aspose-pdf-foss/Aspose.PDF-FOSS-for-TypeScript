@@ -23,7 +23,9 @@ export interface OptimizeImageOptions {
    *  NaN can produce a JPEG with zero quantization entries (9bv0). */
   quality?: number;
   /** Use spectral-selection progressive JPEG (SOF2). Default false
-   *  writes baseline JPEG. Both formats use the same quality setting. */
+   *  writes baseline JPEG. Both formats use the same quality setting.
+   *  The pass compares the selected encoding with the original payload.
+   *  It does not choose between baseline and progressive by size. */
   progressive?: boolean;
 }
 

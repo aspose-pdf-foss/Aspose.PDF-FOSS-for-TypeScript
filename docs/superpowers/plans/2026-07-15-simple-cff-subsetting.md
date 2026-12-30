@@ -1,6 +1,7 @@
 # Simple CFF Subsetting Implementation Plan (`4by`, remaining half)
 
 > **Historical plan.** Both parts of `4by` shipped. [Check the optimizer results](../notes/2026-12-19-cff-subsetting.md#simple-fonts-in-existing-pdfs) for simple TrueType, name-keyed CFF and an unmappable font.
+> For CFF in an OpenType wrapper (`29z6.2`), [verify glyph indices and outlines](../notes/2026-12-19-cff-subsetting.md#compare-type-1-and-opentype-cff).
 
 > `fdcy.7` preserves predefined charset selectors when shrinking fonts.
 > See the [verification guide](../notes/2026-12-17-scanned-images-and-embedded-fonts.md).

@@ -224,6 +224,44 @@ The appearance search reads the annotation's own drawing. The
 `UntaggedContent` check below examines the page drawing, including
 the replacement fill. It cannot establish that the comment disappeared.
 
+## Draw and reopen four shapes
+
+For `abhw.1` and `abhw.2`, run [`drawShapes`](../../../README.md#draw-shapes-and-control-sharp-corners)
+with limits 2 and 10. Reopen each PDF and compare `GetPaths()` in paint
+order with the operators in `page.Contents`. On 30 December 2026 both
+files had four paths with the following bounds in user space.
+
+| Shape | `bbox` | Operator check |
+|---|---|---|
+| Open chevron | `[30, 20, 70, 80]` | `0 j`, then `2 M` or `10 M`, then `m l l S` |
+| Triangle | `[90, 20, 130, 80]` | `m l l h B` closes the third edge and paints fill and stroke |
+| Rounded rectangle | `[150, 60, 220, 84]` | Starts at (162, 60), then four lines and four cubics before `h f` |
+| Upper semicircle | `[160, 15, 210, 40]` | `m l c c h S` connects to the start, draws two quarters and closes the diameter |
+
+The chevron's bounds describe the path geometry. To check the ink above
+the vertex, call `ToPixels()` and read four bytes at
+`12 * stride + 50 * 4`. The top-left pixel is (0, 0). At limit 2 the probe
+was white. At limit 10 it was `[0, 51, 128, 255]`. Both `ToSvg()` strings
+were identical. The [SVG writer](../../../src/svgrender.ts) omits
+`stroke-miterlimit` (`xp9c`).
+
+The [builder tests](../../../test/graphics.test.ts) cover ordinary invalid
+coordinates and minimum point counts. To check state after a failed call,
+use a new builder for each case. Catch the error, then call
+`g.arc(60, 60, 10, 0, Math.PI / 2).stroke().apply()`. A clean builder
+starts the arc with `70 60 m`.
+
+- With `g.moveTo(NaN, 10)` or `g.lineTo(NaN, 10)`, the arc started with
+  `70 60 l` despite the missing current point (`56g3`).
+- In JavaScript pass `[[5, 5], [10, 10], [, 20]]` to `polyline` or
+  `polygon`. The [point validator](../../../src/graphics.ts) skips the
+  hole. Both calls threw after buffering `5 5 m 10 10 l`, which the arc
+  then extended and painted (`fs2l`).
+
+```sh
+npm test -- test/graphics.test.ts test/graphics-box-primitives.test.ts test/graphics-identity.test.ts test/raster-stroke.test.ts test/svgrender.test.ts
+```
+
 ## Painted paths and PDF/UA
 
 For `hdsx`, start with the [tagged drawing example](../../../README.md#tag-drawings-and-mark-decoration).
@@ -275,6 +313,10 @@ path, but both validators reported the page. A [pagination artifact](2026-12-19-
 can instead remain visible without contributing a warning.
 
 ### Barcode symbols and labels
+
+For PDF417 and Data Matrix, [check row height and margin](2026-12-30-form-data-and-barcodes.md#measure-the-printed-matrix)
+before sampling the saved page. An editable [paper barcode field](../../../README.md#add-a-paper-forms-barcode)
+uses opposite corners for its rectangle.
 
 For `66f`, run the [two-symbol example](../../../README.md#generate-barcodes-and-qr-codes).
 The vector EAN-13 computes `5901234123457`. The QR payload `01234567`
@@ -400,6 +442,13 @@ npm test -- test/ap-font-key.test.ts test/annot-freetext-style.test.ts test/free
 
 For a fill and a meaningful replacement on the same page, see the
 [redaction overlay checks](2026-12-16-redaction-coverage.md#marker-and-overlay-tagging).
+
+## Table layout and pagination
+
+For `49l`, [measure the grid and reopen the printed pages](2026-12-30-table-authoring.md).
+Check the heading position after dropping the widest row from a manual
+remainder. For a table with figures, compare the image bounds and the
+number of printed copies with the logical rows below.
 
 ## Tagged table authoring
 
@@ -794,7 +843,8 @@ deletes WS while retaining DS and WP. The [fixture](../../../test/helpers/build-
 uses a stream for WC and shares the indirect dictionary with another
 catalog entry. Inspect that entry after a change. Check `Sanitize()`
 on an independent copy. Five event bindings contribute one dictionary
-to `actions.additionalActions`.
+to `actions.additionalActions`. [Repeat with two page links](2026-12-30-hidden-data.md#compare-the-category-switches)
+to see which actions survive long enough for the action pass to count.
 
 For each conversion below, start with a fresh one-page document. Call
 `SetOpenAction({ type: 'javascript', script: 'var x = 1;' })` and

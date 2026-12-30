@@ -1,7 +1,9 @@
 # Embedded Files / Attachments — Design
 
 **Date:** 2026-06-26
-**Status:** Approved, ready for implementation plan
+**Status:** Implemented. The later [attachment archive API](../../../README.md#transfer-attachments-between-pdfs)
+copies name-tree entries and catalog associations. An annotation can
+still reference a [replaced file specification](../notes/2026-12-30-content-exchange.md#check-attachment-conflicts).
 
 ## Goal
 

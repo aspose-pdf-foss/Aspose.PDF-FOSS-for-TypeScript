@@ -1,5 +1,8 @@
 # Knockout transparency groups (`/K true`) — raster backend
 
+> [Test separate fill and stroke flags](../notes/2026-12-18-page-rendering.md#compare-fill-and-stroke-overprint)
+> outside a group to isolate the combined text paint discrepancy (`7zvk`).
+
 > `076` added per-element knockout for isolated and non-isolated raster groups.
 > See the [overlap checks](../notes/2026-12-18-page-rendering.md#knockout-groups).
 

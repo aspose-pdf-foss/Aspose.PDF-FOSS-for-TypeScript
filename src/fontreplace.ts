@@ -1,6 +1,7 @@
 // `doc.ReplaceFont(from, to)` (g0ky.3, g0ky.5): every glyph a document draws
 // in one font, written in another -- in page content, Form XObjects,
-// annotation appearances, and the form's default appearances.
+// annotation appearances, tiling patterns and Type 3 glyph procedures.
+// Default appearances can follow a Standard-14 target.
 //
 // **Invariant: a font replacement is a RENAMING.** Every `Tf` that selects
 // `from` (in a scope on the way to one of its glyphs) is rewritten to select
@@ -37,10 +38,9 @@
 // Type0 encoding gains or loses it. `positions: 'natural'` keeps only the `Tw`
 // correction and lets the new advances stand.
 //
-// **Invariant: plan fully, then apply, per target.** Everything is decided by
-// a read-only walk; a target that cannot be renamed consistently (vertical
-// text with a Standard-14 `to`, a form drawn under `from` and under another
-// font) is refused whole and reported, and nothing in it changes.
+// Plan per target. A shared form that needs different rewrites at different
+// call sites can be split and planned again. Report shared-form if the
+// conflict remains after MAX_SPLIT_ROUNDS.
 //
 // **Invariant (g0ky.8):** vertical text is written in the VERTICAL TWIN of an
 // embedded `to` or fallback -- the same descendant under `/Identity-V`
@@ -48,8 +48,8 @@
 // and never in a Standard-14 face, which has no vertical form. Every `Tf`,
 // ExtGState and run switch decides which twin from the writing mode of the
 // `from` it replaces, so one font name used both ways becomes two dicts over
-// one descendant. The twin states `/DW2 [880 -1000]`, so each new glyph
-// advances 1 em down and the kept-position kern makes up the old advance.
+// one descendant. Vertical forms use vrt2 before vert. The face's vertical
+// metrics supply /W2 when available, otherwise /DW2 supplies the default.
 
 import type { Document } from './document.js';
 import type { Page } from './page.js';
@@ -109,7 +109,8 @@ export interface ReplaceFontUndrawable {
 
 /** What {@link Document.ReplaceFont} did. */
 export interface ReplaceFontReport {
-  /** How many font dictionaries `from` named. 0 means nothing matched. */
+  /** Number of selected font dictionaries. An inventory entry selects
+   *  one by identity. Check pages and glyphs separately for actual edits. */
   fonts: number;
   /** 1-based pages rewritten: their content or an annotation appearance. */
   pages: number[];

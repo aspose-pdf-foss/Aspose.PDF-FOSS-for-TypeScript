@@ -1,5 +1,8 @@
 # Barcode Generation Implementation Plan
 
+> For `2srz.3`, [measure PDF417 and Data Matrix](../notes/2026-12-30-form-data-and-barcodes.md#measure-the-printed-matrix)
+> with their own quiet margins and row heights. Check both placement modes.
+
 > **Generation (`66f`, `81g`).** Code 128 accepts all ASCII characters,
 > including controls. A placement's `layer` covers only the bars or matrix.
 > [Compare the vector and raster results](../notes/2026-12-18-authoring.md#barcode-symbols-and-labels).

@@ -96,7 +96,9 @@ function resolveBackground(background: RasterBackground = 'white'): Rgba {
 /** Page geometry, paint and operation controls shared by raw and encoded output. */
 export interface PixelOptions extends OperationControlOptions {
   /** Trusted synchronous renderer for this operation. Receives the entire
-   *  unencrypted PDF, including unsaved edits. Defaults to built-in rendering. */
+   *  unencrypted PDF, including unsaved edits. Explicit dimensions must be
+   *  positive safe integers and still count against `maxCanvasPixels`.
+   *  Defaults to built-in rendering. */
   backend?: RasterBackend;
   /** Multiplier on the 72-DPI point size. Default 1. Ignored if width/height set. */
   scale?: number;
@@ -128,7 +130,7 @@ export interface RasterRequest {
   /** Private unencrypted snapshot of the entire current document, including
    *  unsaved edits. Each callback in a batch receives its own byte copy. */
   readonly pdf: Uint8Array;
-  /** One-based position in the snapshot. */
+  /** One-based position in the snapshot, even for a subset of pages. */
   readonly pageNumber: number;
   readonly width: number;
   readonly height: number;
@@ -186,12 +188,13 @@ export interface ImageOptions extends PixelOptions {
   compression?: NonNullable<TiffEncodeOptions['compression']>;
   /** Replace the default per-page quantizer for indexed TIFF output. */
   paletteMapper?: TiffPaletteMapper;
-  /** Output colour mode. Default 'rgb', so an unset mode takes exactly the path
-   *  it always has.
+  /** Encoded output colour mode. Default 'rgb'. ToPixels always returns
+   *  RGBA samples. Changing this option leaves the PDF content unchanged.
    *
    *  'gray' is Rec. 601 luminance — `colorrule.ts`'s `luma`, the one owner of
    *  that rule, computed off the FLOAT canvas rather than its 8-bit reduction.
-   *  'bilevel' compares luminance with `threshold` by default. PNG and TIFF
+   *  'bilevel' compares luminance with `threshold` by default. At the
+   *  global threshold a tie produces white. PNG and TIFF
    *  support error diffusion with `dither`. TIFF also supports `bradley`
    *  for local thresholds.
    *  'indexed4' and 'indexed8' require opaque TIFF output. Each page

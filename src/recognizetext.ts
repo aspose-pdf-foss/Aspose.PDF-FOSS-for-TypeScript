@@ -8,13 +8,15 @@ import { resolvePages } from './pagerange.js';
 import { rethrowLimit } from './errors.js';
 
 export interface OcrOptions<PageRecord> {
-  /** 1-based selection. Defaults to all pages. */
+  /** One-based numbers or a range such as '1,3-5'. Each page is visited
+   * once in ascending order. Omit for all pages. An empty list selects none. */
   pages?: number[] | string;
   /** Recognize pages that already have extractable text. Default false. */
   force?: boolean;
   /** Resolution of the engine input. Default 200, maximum 1200. */
   dpi?: number;
   signal?: AbortSignal;
+  /** Called for every completed record, including skipped and failed pages. */
   onPage?: (record: PageRecord) => void;
 }
 

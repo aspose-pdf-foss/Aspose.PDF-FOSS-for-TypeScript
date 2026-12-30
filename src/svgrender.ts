@@ -27,7 +27,8 @@ export interface SvgAssets {
   patchDpi: number;
 }
 
-/** Standalone SVG uses native axial and radial gradients. To include
+/** Both SVG routes use native axial and radial gradients. Check /BBox,
+ *  /Extend and nonstroking opacity against the raster output. To include
  *  function and mesh shading patches use Document.ToSvgBundle.
  *  Both SVG routes omit per-element knockout. Use Page.ToImage for
  *  overlaps that require the group's initial backdrop. */

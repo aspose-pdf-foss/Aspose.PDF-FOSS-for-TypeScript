@@ -325,6 +325,8 @@ export function collect(root: HtmlDocument, limits?: LoadLimits): Collected {
   // pre-pass. Parse each sheet separately so its media attribute and syntax
   // recovery are scoped to that sheet. Selector rules retain their existing
   // cascade while the sheet's media attribute controls font-face registration.
+  // A screen-only sheet can therefore hide printed text (ilo0). Compare
+  // with an @media screen block, where compileRules skips both kinds of rule.
   for (const sheet of sheets) {
     const media = sheet.attrs.get('media')?.trim() ?? '';
     const match = media === '' ? { ok: true, feature: false } :

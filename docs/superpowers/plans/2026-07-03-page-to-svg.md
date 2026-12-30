@@ -1,5 +1,12 @@
 # Page → SVG Conversion Implementation Plan
 
+> For [text outlines](../notes/2026-12-18-page-rendering.md#compare-text-strokes-and-clips)
+> inspect stroke opacity and zero-width strokes separately (`uky9`, `svkr`).
+
+> For `3sh.1`, [check the rotated viewport](../../../README.md#match-svg-and-png-page-bounds)
+> and [compare native gradient edges](../notes/2026-12-18-page-rendering.md#compare-native-gradients)
+> with the built-in rasterizer. Include both SVG outputs.
+
 > **Shading output (4gtd.3–5).** [Standalone SVG](../../../README.md#choose-an-output-for-shaded-artwork)
 > uses native axial and radial gradients. Bundles add PNG patches for
 > function and mesh shadings. Pixels outside the [transformed shading box](../notes/2026-12-18-page-rendering.md#mesh-pattern-coverage)

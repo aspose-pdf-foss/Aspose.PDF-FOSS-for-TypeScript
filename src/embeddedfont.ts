@@ -166,6 +166,8 @@ export class EmbeddedFont {
     // A gid's source substring spans [cluster, nextUsedCluster) over the whole
     // text; clusters are global logical code indices, so the last one extends to
     // codes.length (restores a trailing ligature's full source, e.g. fi → "fi").
+    // This interval can also include an unmapped visible character after
+    // a surviving glyph (g8sp). Extraction alone cannot verify coverage.
     const clusters = new Set<number>();
     for (const r of runs) for (const g of r.glyphs) clusters.add(g.cluster);
     const sorted = [...clusters].sort((a, b) => a - b);

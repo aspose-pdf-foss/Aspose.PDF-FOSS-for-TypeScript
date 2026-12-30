@@ -99,3 +99,5 @@ for the Nimbus Sans fixture. A separate
 [embedding pass](../../../test/embed-fonts-type1.test.ts) can supply an
 existing PDF font with a Type 1 program in `/FontFile`.
 [Composite font widths](2026-12-17-cjk-text.md) follow CID metrics.
+For text drawn inside a Type 3 glyph procedure, check the font's own
+resources and the [replacement report](2026-12-30-font-management.md#replacement-checks).

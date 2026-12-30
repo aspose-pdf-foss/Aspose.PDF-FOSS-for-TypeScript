@@ -2,6 +2,7 @@
 
 > **Current behaviour (85l8.7, m3gs).** The three-input destination table now uses tetrahedral interpolation. Both the affine and curved profiles have Windows Color System reference data.
 > See the [public API](../../../README.md#use-an-icc-destination-profile-for-cmyk) and [profile checks](../notes/2026-12-18-document-colour-conversion.md#destination-icc-profiles).
+> [Compare the saved ink values](../notes/2026-12-18-document-colour-conversion.md#compare-the-saved-ink-values) for both profiles and the default transform.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

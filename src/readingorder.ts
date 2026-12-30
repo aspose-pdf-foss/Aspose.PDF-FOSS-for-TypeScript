@@ -11,7 +11,9 @@ import type { Rect } from './text.js';
 import type { PdfStream } from './types.js';
 
 export interface ReadingOrderOptions {
-  /** Include encoded figure files. Default false. */
+  /** Include base64 figure files. With no encodable image, a figure with
+   * known bounds can use a PNG crop. Default false leaves assets and
+   * each figure's assetIds empty. */
   includeAssets?: boolean;
 }
 
@@ -31,6 +33,7 @@ export interface ReadingOrderAsset {
 }
 
 interface BlockSource {
+  /** Tagged blocks follow the structure tree, which can differ from page order. */
   source: 'tagged' | 'inferred';
   /** A separate location for each contributing page. */
   locations: ReadingOrderLocation[];
