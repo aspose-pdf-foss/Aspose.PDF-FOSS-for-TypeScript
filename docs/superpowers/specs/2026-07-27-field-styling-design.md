@@ -1,5 +1,9 @@
 # Form field styling — border, background and text
 
+> Implemented (`dbpr.6`). See the [current example](../../../README.md#field-styling)
+> and check [partial border changes](../notes/2026-12-30-field-creation.md#compare-border-updates).
+> Repeat the width and style when changing the border colour (`wvx8`).
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.6`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Builds on: `dbpr.1`–`dbpr.5` (through commit `94e7e14`)

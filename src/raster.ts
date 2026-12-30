@@ -184,7 +184,8 @@ export interface ImageOptions extends PixelOptions {
   quality?: number;
   /** TIFF compression. Use 'deflate' (default), 'none', 'lzw' or 'packbits'
    *  in any colour mode. Select `mode: 'bilevel'` explicitly for 'g3'
-   *  (one-dimensional T.4) or 'g4' (T.6). */
+   *  (one-dimensional T.4) or 'g4' (T.6). When exporting a page or
+   *  document in RGB or gray, rendering can precede the fax mode error. */
   compression?: NonNullable<TiffEncodeOptions['compression']>;
   /** Replace the default per-page quantizer for indexed TIFF output. */
   paletteMapper?: TiffPaletteMapper;
@@ -2162,7 +2163,9 @@ function* renderPageSteps(
 }
 
 /** Render the selected pages as one TIFF. The same mode and compression
- *  apply to every frame, even when their pixel dimensions differ. */
+ *  apply to every frame, even when their pixel dimensions differ.
+ *  Set mode to 'bilevel' for either fax compression. Use 'lzw' or
+ *  'packbits' with any supported mode. */
 export interface TiffExportOptions
   extends Omit<ImageOptions, 'format' | 'quality' | 'webpExecutable'> {
   /** One-based page numbers or a range such as "1-5,8,12-". Omit to use

@@ -1,8 +1,11 @@
 # Flow inline images — design (db7v.5)
 
+> Implemented (`db7v.5`). [Check image sizing after a break](../notes/2026-12-30-flow-layout.md#move-a-picture-intact).
+> `AddImage` creates a block. BMP and TIFF are supported too. Oversized pictures scale to fit an empty column.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.5 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.1 (Flow container: geometry, columns, auto-pagination) — shipped
 
 ## Goal

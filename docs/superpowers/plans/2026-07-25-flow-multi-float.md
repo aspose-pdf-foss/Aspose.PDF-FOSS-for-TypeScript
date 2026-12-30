@@ -1,5 +1,12 @@
 # Flow multi-float layout Implementation Plan
 
+> Implemented (`db7v.9`). [Compare active bands and clearance](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> Check the remaining inset after clearing just one side.
+
+> **Current placement (`blw2.1`).** The stacking rules below apply to side
+> floats. [An in-flow box](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> keeps its width beside active floats. Check [overlap with a right float](../notes/2026-12-30-flow-boxes.md#check-clearance-and-overflow).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a flow column hold a left and a right float concurrently, with text in the middle channel, plus multiple floats stacked vertically per side.

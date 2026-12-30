@@ -1,8 +1,11 @@
 # Flow layout container — design (db7v.1)
 
+> Implemented (`db7v.1`). [Compare column geometry and breaks](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> An empty flow adds a blank page. Rendering appends pages once.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.1 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-23
-**Status:** approved, ready to plan
+**Status:** Implemented
 
 ## Goal
 

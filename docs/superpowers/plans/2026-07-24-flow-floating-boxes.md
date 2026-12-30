@@ -1,5 +1,13 @@
 # Flow Floating Boxes (wrap-around) Implementation Plan
 
+> Implemented (`db7v.4`). [Check deferred placement](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> Following text can pass a waiting sidebar in reading order.
+
+> **Current API (`blw2`).** [Build one box](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> and place it with `AddFloatBox` for wrapping or `AddFloatingBox` for a block.
+> Side floats can now stack or share a column. [Changing border edges](../notes/2026-12-30-flow-boxes.md#change-only-the-border)
+> preserves the padding and content dimensions.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.NewFloatingBox(options)` (a padded/bordered/filled box of paragraphs and/or an image) that `flow.AddFloatBox(box, side)` floats left or right of a column, with surrounding flow text wrapping in the narrowed channel beside it and resuming full width below.

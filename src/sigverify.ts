@@ -29,7 +29,8 @@ export type RevocationFetcher =
 
 /** Options for {@link Document.VerifySignatures}. */
 export interface VerifyOptions {
-  /** Compare each verified signed revision's appearance with the current file. */
+  /** Opt in to sampled appearance comparisons for verified signatures with
+   *  identifiable signed revisions. Pages pair by position in reading order. */
   shadowAnalysis?: boolean;
   /** Supply a DER OCSP response for the signer and any opted-in intermediates. */
   getOCSP?: RevocationFetcher;
@@ -112,12 +113,14 @@ export interface SignatureReport {
   coversWholeFile: boolean;
   /** Objects added/modified in revisions appended after this signature. */
   modifications: Change[];
-  /** Structural findings for this signature and its claimed coverage. */
+  /** Dictionary, byte-range, revision and trailing-data checks. Review these
+   *  even when both `integrity` and `signature` are valid. */
   structureFindings: SignatureStructureFinding[];
-  /** Content attribution for the latest signature with a usable signed range,
-   *  when its byte-range integrity and signature both verify. */
+  /** Object changes attributed to current content. If the latest usable
+   *  signed range fails either check, earlier reports get no summary either. */
   unsignedContent?: UnsignedContentSummary;
-  /** Appearance comparison when requested and the signed revision is available. */
+  /** Absent when disabled or unavailable. A verified signature on the
+   *  current revision yields two empty arrays without rendering the pages. */
   shadowAnalysis?: ShadowAnalysis;
   /** Certificate-chain trust against configured anchors or opt-in host roots. */
   chain: 'trusted' | 'untrusted' | 'unchecked';

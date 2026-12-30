@@ -10,15 +10,19 @@ import type { PdfRevision } from './xref.js';
 export interface ShadowFinding {
   /** 1-based position in the signed document. */
   page: number;
+  /** Missing signed position or erased marks, changed marks with new paint,
+   *  or an overlay that explains both the loss and the new paint. */
   kind: 'hide' | 'replace' | 'hide-and-replace';
   /** Some changed signed marks reappear when a layer is omitted. */
   overlay: boolean;
 }
 
-/** Results of comparing a signed revision with the current document. */
+/** Compare signed and current positions at a common scale per page pair.
+ *  Additional pages and paint confined to white space produce no finding. */
 export interface ShadowAnalysis {
   findings: ShadowFinding[];
-  /** Signed pages whose geometry or rendering prevented comparison. */
+  /** One-based signed positions whose geometry or rendering prevented
+   *  comparison. A position missing from the current file yields `hide`. */
   skippedPages: number[];
 }
 

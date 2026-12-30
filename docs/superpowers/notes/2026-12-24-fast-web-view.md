@@ -4,6 +4,8 @@ Epic `cu8` introduced classic linearization. The writer now also supports
 [compressed sections](2026-12-17-secure-input-trust-and-output.md#h1--compressed-fast-web-view).
 Run the [classic example](../../../README.md#save-and-check-a-fast-web-view-pdf)
 and repeat with `compressed: true`. Use the same input for each save.
+Write each result to `report-web.pdf` before running both qpdf commands.
+Look for confirmation of linearization in the output as well as status 0.
 
 ```sh
 npm test -- test/linearize test/control-save.test.ts test/readme-api.test.ts
@@ -46,6 +48,42 @@ For independent failure cases, run the [offset and hint mutations](../../../test
 and the [compressed reference check](../../../test/linearize-compressed.test.ts).
 The latter suite also reads the first page using the prefix through `/E`.
 Check [tag ownership and accessibility](2026-12-24-tagged-pdf.md) separately.
+
+## Check the version and page count
+
+Use the two-page Overview and Details file in each layout. Start each
+check with fresh bytes. Change one digit in the first dictionary so
+the file length, object offsets and page tree all stay intact.
+
+| Change | Built-in checks | qpdf 12.3.2 `--check-linearization` |
+|---|---|---|
+| None | Header true, no errors | No linearization errors, status 0 |
+| `/Linearized 1` to `/Linearized 0` | Header true, no errors | Reports the file is not linearized, status 0 (`vt0t`) |
+| `/N 2` to `/N 1` | Header true, no errors | Warns that `/N` disagrees with the page count, status 3 (`x9z7`) |
+
+[`IsLinearized`](../../../src/xref.ts) and [`verifyLinearization`](../../../src/linearize.ts)
+both search for text in a 1,024-byte window. Even an ordinary catalog
+containing the literal string `(/Linearized)` can set both flags. The
+verifier reports missing fields in that case. In the page-count case
+it reads the declared number of hint rows. Compare `/N` with
+`Document.Open(bytes).Pages.length` separately.
+
+## Check a paginated flow
+
+Save the [dispatch example](../../../README.md#build-multi-column-flow-layouts)
+in both layouts. The heading moves within page one and the explicit
+column break creates page two. [Check both pages](2026-12-30-flow-layout.md#follow-the-column-breaks)
+after reopening, including the nested list. Both layouts passed the
+built-in checks and both qpdf commands on 30 December 2026.
+
+| Object packing | Bytes (`/L`) | First page (`/O`) | End (`/E`) | Hint offset and span (`/H`) |
+|---|---:|---:|---:|---|
+| Off | 6,578 | 3 | 1,758 | 456, 132 |
+| On | 4,893 | 47 | 1,694 | 381, 132 |
+
+The hint span stayed at 132 bytes while the file shrank by 1,685 bytes.
+Compare with the short untagged file above before choosing a layout on
+size grounds.
 
 ## Check the first shared object offset
 

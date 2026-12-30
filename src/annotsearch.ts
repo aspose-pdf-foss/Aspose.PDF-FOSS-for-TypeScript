@@ -30,7 +30,8 @@ export interface AnnotationMatch {
   annot: Annotation;
   /** The matched substring of that annotation's assembled appearance text. */
   text: string;
-  /** Page-space boxes [x0,y0,x1,y1], one per line the match spans. */
+  /** Page-space boxes [x0,y0,x1,y1], one per line with matched glyphs.
+   *  Empty for a zero-width match or a match of inferred separators alone. */
   quads: Rect[];
 }
 
@@ -42,9 +43,10 @@ const inRect = (r: Rect, x: number, y: number): boolean =>
  *  A string is matched literally; a RegExp is always applied globally. Results
  *  come back in /Annots order, reading order within each annotation.
  *
- *  Only annotations a static render would draw are searched (`isAnnotVisible`:
- *  not Hidden, not NoView, not a /Popup), so this agrees with `ToImage`,
- *  `ToSvg` and `FlattenAnnotations` about exactly which annotations count.
+ *  Hidden, NoView, popup and switched-off annotations remain excluded
+ *  with `includeHidden`. The page-space `region` selects glyph centres
+ *  before assembly. `wholeWord` and `ignoreCase` apply to the resulting
+ *  text. Use {@link searchAnnotationText} for stored entries.
  *
  *  **Invariant:** ONE `layoutLines` assembly per annotation, never one shared
  *  across annotations or with page content. `layoutLines` groups runs by

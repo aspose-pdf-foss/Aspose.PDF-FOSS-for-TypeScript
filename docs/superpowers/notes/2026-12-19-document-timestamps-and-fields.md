@@ -52,6 +52,9 @@ npm test -- test/asn1.test.ts test/cades.test.ts test/sign-cades.test.ts
 
 Start with [a certification and an approval](2026-12-23-signing-and-verification.md#compare-the-two-write-paths).
 Check both reports before appending validation data or a document timestamp.
+Use the [structural finding table](../../../README.md#interpret-structural-findings)
+for both report types. [Content summaries and page comparisons](2026-12-30-signature-forensics.md)
+belong to approval and certification reports.
 
 1. Start with a saved PDF. For an existing signature, append validation
    material before timestamping the revision that should cover it.

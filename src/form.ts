@@ -107,9 +107,9 @@ export class Form {
 
   /** Terminal fields in tree order. A group with multiple widgets has one
    *  entry. Read Fields again after adding, renaming, splitting or removing
-   *  fields with Form methods. Get a fresh doc.Form after redaction,
-   *  flattening or flag edits through another handle. A held Form can
-   *  still list removed fields or report old flags. */
+   *  fields with Form methods. Get a fresh doc.Form after creating fields
+   *  through Page methods (c77e), redaction, flattening or flag edits through
+   *  another handle. A held Form can miss additions or retain old entries. */
   get Fields(): Field[] {
     if (this.revision !== (treeRevision.get(this.doc) ?? 0)) this.build(false);
     return this.fields;
@@ -172,11 +172,15 @@ export class Form {
     return { field: this.Get(fullName)!, opaqueScripts };
   }
 
-  /** Create a single-line text field on `init.page` and return its handle.
+  /** Create a text field on `init.page` and return its handle. Single-line
+   *  by default. Use `multiline` for wrapping or `comb` with positive `maxLen`
+   *  for a row of cells.
    *  Creates /AcroForm, its /DR font resource and any intermediate field nodes
    *  named by a dotted `init.name` as needed. Throws without mutating the
    *  document on a malformed argument, an out-of-range page, a duplicate name,
-   *  or a name routed through an existing terminal field. */
+   *  or a name routed through an existing terminal field. Keep the path
+   *  within maxNestingDepth. Rebuilding the field list can hit this limit
+   *  after the field was added (6900). */
   AddTextField(init: TextFieldInit): TextField {
     const field = addTextField(this.doc, init);
     this.build();

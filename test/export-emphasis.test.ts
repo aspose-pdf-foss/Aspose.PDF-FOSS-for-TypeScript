@@ -85,8 +85,7 @@ describe('HTML export carries emphasis', () => {
 
 describe('Markdown export carries emphasis', () => {
   it('round-trips bold and italic through our own stack', () => {
-    // Today this loses both: the model carries them and the serializer ignores
-    // them.
+    // Both styles must survive the tagged read and Markdown serialization.
     const md = via('plain **bold** and *slanted* text').ToMarkdown();
     expect(md).toContain('**bold**');
     expect(md).toContain('*slanted*');

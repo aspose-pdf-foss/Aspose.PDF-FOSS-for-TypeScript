@@ -2,6 +2,7 @@
 
 > `dxfk.3` · Partial streams report identifiable losses even when the cross-reference structure is intact.
 > See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+> [Check surviving text](../../../README.md#check-what-survived-recovery) as well as the member counts on the damaged qpdf file.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

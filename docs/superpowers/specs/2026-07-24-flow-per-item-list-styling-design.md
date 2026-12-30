@@ -1,5 +1,8 @@
 # Flow per-item list styling — Design (db7v.8)
 
+> Implemented (`db7v.8`). [Compare item styles at two depths](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> An item indent changes its own body position independently of the depth calculation.
+
 ## Summary
 
 Extend `flow.AddList` so individual list items can override the list-level

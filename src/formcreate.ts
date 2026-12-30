@@ -215,16 +215,18 @@ export function resolvePath(
 
 export { buildWidgetDict } from './formwidgets.js';
 
-/** Options common to every field-creation entry point. The styling half —
- *  `font`, `fontSize`, `textColor` plus the border and background keys — comes
- *  from FieldStyle. Defaults: Helvetica, size 0 (auto-size to the box), black
- *  text, and no border or background. */
+/** Options for creating a field with one widget. Page methods supply `page`.
+ *  Text defaults to Helvetica at size 0 (auto), in black. Push buttons and
+ *  signature fields have their own border defaults. {@link RadioGroupInit}
+ *  carries the page and rectangle on each option instead. */
 export interface FieldInit extends FieldStyle {
   /** 1-based page number carrying the widget. */
   page: number;
   /** Widget rectangle [llx, lly, urx, ury] in default user space. */
   rect: [number, number, number, number];
-  /** Fully-qualified field name; '.' separates hierarchy levels. */
+  /** Fully qualified field name. Each dot starts another level. Keep the
+   *  resulting field depth within maxNestingDepth. A depth error can occur
+   *  after insertion (6900). */
   name: string;
   /** /Ff ReadOnly (bit 1). */
   readOnly?: boolean;
@@ -550,7 +552,8 @@ export interface RadioGroupInit extends WidgetStyle {
   name: string;
   /** At least one option. */
   options: RadioOption[];
-  /** Initially selected export value. Default: nothing selected. */
+  /** Initially selected export value. Omit for an unselected group whose
+   *  Value reads 'Off'. */
   selected?: string;
   /** The dot's colour, written to the group's /DA. Default black. */
   textColor?: [number, number, number];
@@ -662,7 +665,8 @@ export interface ChoiceInit extends FieldInit {
   /** The option list. May be empty — an editable combo with no predefined
    *  options is a legitimate free-text dropdown. */
   options: ChoiceOption[];
-  /** Initially selected export value(s). An array requires multiSelect. */
+  /** Initially selected exports. An array requires multiSelect. Creation
+   *  stores one selection as a string even when supplied in an array. */
   value?: string | string[];
 }
 
@@ -744,7 +748,7 @@ export interface PushButtonInit extends FieldInit {
   /** /MK /AC — the caption while pressed. Defaults to `caption`.
    *  An explicit empty string has the same restyle limitation as /RC. */
   downCaption?: string;
-  /** JPEG or PNG bytes. The three appearance states share one icon form
+  /** JPEG, PNG, BMP or TIFF bytes (first frame). All three states share one icon form
    *  published in /MK /I. Its aspect ratio is preserved in the allotted area. */
   icon?: Uint8Array;
   /** Layout in the button's local coordinates, before widget rotation.

@@ -23,10 +23,9 @@ import { budgetFor } from './decodebudget.js';
  *  objects inside carry none and are invisible to any byte scan. Without this,
  *  /Root is unreachable in every file Save({ compressed: true }) produced.
  *
- *  An existing `offset` entry always wins: it was found literally in the file,
- *  whereas the container's header is only a claim about what it holds. A
- *  container that yields nothing at all is skipped, not fatal; one that yields
- *  something registers what it yielded, however damaged. */
+ *  Existing entries win, including compressed entries and free numbers.
+ *  Skip unreadable containers during discovery. A later lookup can still
+ *  fail if the catalog or another required object depended on one. */
 export function expandObjectStreams(
   entries: Map<number, XrefEntry>,
   load: (num: number) => PdfObject,

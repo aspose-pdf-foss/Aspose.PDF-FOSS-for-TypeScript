@@ -99,6 +99,9 @@ when merging is enabled.
 
 ## Compare a preview with saved bytes
 
+Check the [original and resulting files](2026-12-30-signature-forensics.md)
+separately. A signature can retain its original digest across a visible edit.
+
 Use the [signed save checks](2026-12-16-signed-saves-and-file-output.md)
 and [protected input fixtures](2026-12-16-protected-document-interoperability.md)
 when investigating a difference.

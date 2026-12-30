@@ -1,5 +1,9 @@
 # AcroForm Field Creation Infrastructure Implementation Plan
 
+> Implemented (`dbpr.1`). See the [current example](../../../README.md#build-a-two-page-order-form)
+> and check [creation through Form and Page](../notes/2026-12-30-field-creation.md#compare-creation-paths).
+> Refresh a held form after page-level creation. A depth error can occur after insertion.
+
 > `jp31` · [Trace signature and timestamp widget updates](../notes/2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).
 > [Vary the form dictionary and both arrays independently](../notes/2026-12-19-document-timestamps-and-fields.md#compare-direct-and-indirect-form-objects).
 > A direct form can lose incremental changes (`d2ez`). Test preservation

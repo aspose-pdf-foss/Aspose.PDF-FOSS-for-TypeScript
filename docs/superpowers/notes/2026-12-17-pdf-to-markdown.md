@@ -51,6 +51,10 @@ the result. The image streams are distinct objects.
 
 Use the [multi-stream formula](2026-12-18-extraction-fidelity.md#styles-and-content-streams)
 to check script detection before examining the Markdown tags.
+[Change the drawing order](2026-12-18-extraction-fidelity.md#change-the-drawing-order-of-a-formula)
+and compare the structured line with both exports. For adjacent words,
+[test an inferred space](2026-12-18-extraction-fidelity.md#compare-word-gaps-across-streams)
+before and after tagging.
 
 - `reflowModelSteps` shares figure detection with semantic HTML and flow
   DOCX. For an inferred crop without an owning tag it can use geometry on

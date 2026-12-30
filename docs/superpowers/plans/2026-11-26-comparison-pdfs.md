@@ -2,6 +2,8 @@
 
 > [Current checks for `1t5g.2`](../notes/2026-12-30-inspection-and-output.md#reopen-both-comparison-outputs)
 > Check both marked copies and the paginated report. A missing page can leave an edit without a caret.
+> For `aq4a`, [reopen the paired sheets](../notes/2026-12-30-document-comparison.md#reopen-the-tagged-sheets)
+> and check the two source trees and highlight descriptions separately.
 
 **Goal.** Deliver the two outputs in the [approved design](../specs/2026-11-26-comparison-pdfs-design.md) for Beads `1t5g.2`. Use the existing TypeScript comparison, annotation and Flow APIs. Track implementation in Beads.
 

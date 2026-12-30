@@ -1,5 +1,9 @@
 # Ordered font fallback for authored text
 
+> See the [fallback example](../../../README.md#choose-fallback-fonts-by-cluster)
+> and [saved glyph checks](../notes/2026-12-30-multilingual-authoring.md#check-a-cluster-before-and-after-saving).
+> Keep each grapheme in one styled run. Issue `astt` tracks selection across run boundaries.
+
 Issue `hq72.1` covers text supplied to the page authoring API. A base letter and its combining marks must stay together. The font that supplies the glyphs also supplies their advances, positioning and Unicode mapping.
 
 ## Authoring contract

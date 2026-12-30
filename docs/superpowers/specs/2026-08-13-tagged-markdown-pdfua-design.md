@@ -2,6 +2,7 @@
 
 > `gl6o.4` · Validate the saved document after setting language and title and checking rendering diagnostics.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Check Unicode and tags](../../../README.md#check-unicode-in-tagged-markdown) together. Omitted labels can leave a valid structure tree.
 
 Design for `aspose-pdf-foss-for-ts-gl6o.4`, the last child of the `gl6o` epic
 (Markdown to PDF authoring). It follows `gl6o.3` (Render Markdown into Flow and

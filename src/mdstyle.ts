@@ -97,7 +97,8 @@ export function faceFor(family: ResolvedFamily, bold: boolean, italic: boolean):
  *  documented default, and derived defaults scale off `fontSize` so overriding
  *  the base size alone still yields a coherent document. */
 export interface MarkdownStyle {
-  /** Body face or family. Default 'Helvetica'. */
+  /** Body face or family. Default 'Helvetica'. Choose a face that also
+   *  covers table headers. Headings and code have independent defaults. */
   font?: MarkdownFontSpec;
   /** Body size (points). > 0. Default 11. */
   fontSize?: number;
@@ -110,7 +111,8 @@ export interface MarkdownStyle {
   /** Gap between consecutive blocks. >= 0. Default 0.55 * fontSize. */
   paragraphSpacing?: number;
   heading?: {
-    /** Heading face or family. Default 'Helvetica-Bold'. */
+    /** Heading face or family. Default 'Helvetica-Bold'. A heading uses
+     *  the regular slot of this family for text without emphasis. */
     font?: MarkdownFontSpec;
     /** Sizes for levels 1..6. Exactly six positive numbers.
      *  Default [24, 18, 14, 12, 10, 8] — Flow's own heading scale. */
@@ -120,7 +122,8 @@ export interface MarkdownStyle {
     /** Default 0.4 * fontSize. */ spaceAfter?: number;
   };
   code?: {
-    /** Default 'Courier'. */ font?: AuthoringFont;
+    /** Face for inline and block code. Default 'Courier'. */
+    font?: AuthoringFont;
     /** Size of a fenced/indented code BLOCK (points). > 0. Default 0.85 * fontSize. */
     fontSize?: number;
     /** Size of an INLINE code span, as a fraction of the block it sits in.

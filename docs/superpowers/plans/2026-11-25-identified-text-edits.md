@@ -1,6 +1,8 @@
 # Identified text edits implementation plan
 
 > `kprh.3` · [Verify occurrence identity and joined paragraph refusals](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+> [Change the spacing between two source strings](../notes/2026-12-23-positioned-text.md#vary-one-glyph-position)
+> and check when the first fragment becomes independently editable.
 
 [Approved design](../specs/2026-11-25-identified-text-edits-design.md)
 

@@ -81,9 +81,9 @@ export const BS_S: Record<FieldBorderStyle, string> = {
   solid: 'S', dashed: 'D', beveled: 'B', inset: 'I', underline: 'U',
 };
 
-/** /MK + /BS: what a widget's box looks like. Every key is optional and an
- *  absent one is left as it is, which is what makes the same type usable for
- *  creation and for restyling an existing field. */
+/** Widget colours, border and rotation at creation or restyling. Supplying
+ *  a border option rewrites /BS /W and /S with defaults for omitted values.
+ *  Include the width and style when changing just the colour (wvx8). */
 export interface WidgetStyle {
   /** /MK /BG fill, RGB 0..1. `null` paints nothing (an empty /BG array). */
   backgroundColor?: [number, number, number] | null;
@@ -190,8 +190,9 @@ export function checkFieldStyle(s: FieldStyle): NormalizedStyle {
   return checkWidgetStyle(s);
 }
 
-/** Write a validated style's /MK and /BS onto one widget. Absent keys are left
- *  alone; a null colour writes the empty array that paints nothing.
+/** Write a validated style's /MK and /BS onto one widget. Omitted /MK keys
+ *  stay unchanged. A null colour writes the empty array that paints nothing.
+ *  Any border update writes both width and style.
  *
  *  /BS is created only when a border key was given. A field with no border
  *  writes no /BS rather than one with /W 0 — mkOps already paints no border

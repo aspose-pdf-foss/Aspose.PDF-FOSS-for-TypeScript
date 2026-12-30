@@ -1,5 +1,9 @@
 # Feature Showcase example — design
 
+> `blw2` · The [flow example](../../../examples/feature-showcase/flowshowcase.ts)
+> floats portraits beside the text. Formula cards and left-rule quotes
+> use `AddFloatingBox`. See the [placement checks](../notes/2026-12-30-flow-boxes.md).
+
 > `ar2o`, `4p2w` · The current showcase draws [pending outlines](../../../examples/feature-showcase/redaction.ts)
 > and imports its [shared SVG wordmark](../../../examples/feature-showcase/furniture.ts) once on a template.
 > See [the review check](../notes/2026-12-16-redaction-coverage.md#pending-marks-and-flattening) and [SVG placement](../notes/2026-12-18-authoring.md#reusing-svg-artwork).

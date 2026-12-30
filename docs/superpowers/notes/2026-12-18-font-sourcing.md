@@ -24,6 +24,34 @@ registered face](2026-12-30-font-management.md#embedding-checks) with
 npm test -- test/font-byname.test.ts test/fontsource.test.ts test/fontnames.test.ts test/font-match.test.ts test/font-cff2-index.test.ts test/ttc.test.ts test/type1-header.test.ts test/type1-embed.test.ts test/type1-cff.test.ts test/dfont test/woff test/markdown-style.test.ts
 ```
 
+## Check CFF2 inputs
+
+For `dmin.3`, `dmin.5` and `dmin.6`, compare [three ways of supplying a font](../../../README.md#choose-a-font-for-variable-or-cff2-input).
+
+```sh
+npm test -- test/cff2-refusal.test.ts test/font-cff2-index.test.ts
+```
+
+- **Registration.** Pass `makeOttoWithCff('CFF2')` from the
+  [sfnt fixture builder](../../../test/helpers/build-sfnt.ts) to
+  `AddFont`. Expect `UnsupportedFeatureError` mentioning CFF2.
+  Changing the tag to `zzzz` leaves no recognised outlines and produces
+  a parse error instead.
+- **Embedded program.** In [the refusal tests](../../../test/cff2-refusal.test.ts),
+  both files extract “AB”. The fixture places the original text above
+  its 300 × 200 pt page. Redraw it at (20, 80) at 48 pt before comparing
+  images. On 30 December 2026 the CFF2 case had 752 pixels with red
+  below 128 and its PNG matched the no-program control byte for byte.
+  Checking ink first rules out two blank images.
+- **Folder lookup.** In [the index tests](../../../test/font-cff2-index.test.ts),
+  Gamma Sans Regular has only CFF2 outlines. The usable bold sibling
+  remains available for a regular request. Confirm both authoring and
+  render indexes omit the unusable face. Repeat with `glyf` or `CFF `
+  alongside `CFF2` to check the face remains eligible.
+
+These fixtures exercise table selection and fallback. They do not
+measure variation-axis interpolation. Use a static font for that weight.
+
 ## Load web fonts directly
 
 Run `npm test -- test/woff test/limits-inputs.test.ts`. The
@@ -241,6 +269,10 @@ For repeated labels, [verify the source before imposition](2026-12-19-proof-shee
 and [compare the two optimized PDFs](2026-12-19-image-optimization.md#compare-framed-proof-sheets).
 
 ## Check the selected and embedded faces
+
+For Markdown, [compare body, heading and code settings](2026-12-17-markdown-authoring.md#compare-font-settings)
+on one parsed tree. Use the [two-save check](2026-12-23-text-authoring-and-font-subsets.md#compare-two-saves-of-liberation-sans)
+to distinguish the selected source face from the subset in each PDF.
 
 After selecting a face, [check the saved subset](2026-12-23-text-authoring-and-font-subsets.md#save-and-reopen-the-document)
 using the same handle on two pages.

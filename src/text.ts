@@ -1214,8 +1214,10 @@ export interface TextFragment {
   /** Decoded text, including literal spaces and spaces inferred from gaps. */
   text: string;
   /** Page-space box [left, bottom, right, top]. For ordinary horizontal
-   *  runs it spans the advances and effective font size. Rotated runs
-   *  can have a zero-width box or reversed edges. */
+   *  runs it spans the advances and effective font size. A merged run
+   *  retains the first glyph's bottom edge even if a later glyph sits
+   *  lower. Rotated runs can have a zero-width box or reversed edges.
+   *  Check individual horizontal glyph boxes in TextMatch.hits. */
   quad: [number, number, number, number];
   /** Effective font size in page units. */
   fontSize: number;
@@ -1461,7 +1463,7 @@ export interface StyleSpan {
 export interface TextLine {
   /** Includes inferred spaces between fragments. Style offsets index this string. */
   text: string;
-  /** Page-space bounding box [x0,y0,x1,y1] of the line's fragments. */
+  /** Union of the reported fragment boxes in page space [x0,y0,x1,y1]. */
   quad: [number, number, number, number];
   fragments: TextFragment[];
   /** Emphasis and script ranges. Omitted when the line has no bold,
@@ -1475,7 +1477,7 @@ export interface TextLine {
 export interface TextBlock {
   /** The block's lines joined with '\n'. */
   text: string;
-  /** Page-space bounding box [x0,y0,x1,y1] of the block's lines. */
+  /** Union of the reported line boxes in page space [x0,y0,x1,y1]. */
   quad: [number, number, number, number];
   lines: TextLine[];
 }

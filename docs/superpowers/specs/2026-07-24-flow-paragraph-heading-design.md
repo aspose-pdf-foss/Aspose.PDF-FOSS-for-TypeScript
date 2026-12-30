@@ -1,8 +1,11 @@
 # Flow paragraph & heading elements — design (db7v.2)
 
+> Implemented (`db7v.2`). [Check text and heading baselines](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> Paragraphs and headings also accept styled runs and can emit structure tags.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.2 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.1 (Flow container: geometry, columns, auto-pagination) — shipped
 
 ## Goal

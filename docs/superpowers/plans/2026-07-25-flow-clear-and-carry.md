@@ -1,5 +1,13 @@
 # Flow float clearing and deferred-float carry Implementation Plan
 
+> Implemented (`db7v.10`). [Check the last deferred float](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> The next column takes pending floats even if no body text remains.
+
+> **Current placement (`blw2.1`).** [Clear a sidebar](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> with `flow.AddFloatingBox(box, { clear: 'both' })`. The block stays
+> together. Only the side float uses the deferred queue. Compare the
+> [two overflow cases](../notes/2026-12-30-flow-boxes.md#check-clearance-and-overflow).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Give flow elements a CSS-style `clear`, and stop a float that does not fit the remaining column height from dragging all following content into the next column.

@@ -1,5 +1,9 @@
 # Push Button Creation Implementation Plan
 
+> Implemented (`dbpr.5`). See the [current example](../../../README.md#position-a-push-button-icon)
+> and check [all three button states](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Buttons accept BMP and TIFF icons too. Check the activation action separately from field triggers.
+
 > `26w0` · [All seven button layouts, rotation and icon reuse](../../../README.md#position-a-push-button-icon)
 > · [Current verification checks](../notes/2026-12-18-form-template-editing.md#push-button-layouts).
 > Check the [caption space after rotation](../notes/2026-12-18-form-template-editing.md#compare-the-button-faces-after-rotation) for the three split layouts added later.

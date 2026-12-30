@@ -20,9 +20,12 @@ and tagged output have different tests. For the reverse direction see
 npm test -- test/commonmark-spec.test.ts test/gfm-spec.test.ts test/gfm-footnotes-spec.test.ts test/markdown-ast.test.ts test/gfm-ast.test.ts test/rich-runs.test.ts test/layout-runs.test.ts test/markdown-runs.test.ts test/markdown-flow.test.ts test/markdown-render.test.ts test/markdown-tables.test.ts test/markdown-links.test.ts test/markdown-pdfua.test.ts test/markdown-squeeze.test.ts test/markdown-footnotes.test.ts test/markdown-style.test.ts test/markdown-pathological.test.ts test/flow-note-links.test.ts
 ```
 
-On 17 December 2026, the recovery and Markdown commands together with
-`test/readme-api.test.ts` and `test/package-metadata.test.ts` passed
-1,118 tests in 32 files on Node.js 24.16.0.
+For the combined `gl6o` and `gnr` check, include these files in the same run.
+On 30 December 2026 the 27 files passed 1,054 tests on Node.js 24.16.0.
+
+```sh
+npm test -- test/sfnt.test.ts test/subset.test.ts test/fontembed.test.ts test/embedded-authoring.test.ts test/rich-run-features.test.ts test/cluster-font-fallback.test.ts test/text-undrawable-report.test.ts test/readme-api.test.ts test/package-metadata.test.ts
+```
 
 ## Verify the parser independently
 
@@ -41,6 +44,57 @@ allows comparison with upstream HTML. Inspect the tree separately for
   later. [Ten examples](../../../test/gfm-footnotes-spec.test.ts) cover
   the parser. [PDF tests](../../../test/markdown-footnotes.test.ts) check
   repeated citations, table cells, trailing notes and nested references.
+
+### Compare the same input in both modes
+
+Run the [parser example](../../../README.md#compare-commonmark-and-gfm-trees).
+With GFM off, expect a paragraph, a list and a paragraph. With GFM on,
+check that the first paragraph contains a strikethrough and a link to
+`http://www.example.com`, the item has `checked: true` and the table's
+first row has `header: true`. The flag belongs to the parse.
+
+For a second control, parse the [Greek stock sheet](../../../README.md#check-unicode-in-tagged-markdown)
+with defaults, then pass the tree to `doc.AddMarkdown` with `gfm: true`.
+The saved text still contains pipe delimiters and `[x]`. The renderer
+reports no skips because those are plain characters in the input tree.
+
+## Compare font settings
+
+Use the stock sheet with the [repository fonts](../../../fonts/SOURCES.md).
+Inspect `skipped` before the example's guard, then save each variant for
+comparison. Inspect the link annotation and extracted lines after reopening.
+
+| Faces supplied | Observed result |
+|---|---|
+| None | Only `Café  and`, `Qty` and `12` remain. The validator reports no errors. |
+| Liberation Sans Regular in `style.font` | The heading and inline π disappear. The body and table survive. Check `text` and `text:partial`. |
+| Same handle for body, heading and code | One TrueType program, one link annotation, five lines and no skips. |
+| `LoadFontFamily('Liberation Sans')` in body and heading, Liberation Mono Regular for code | Regular and bold Sans plus regular Mono. Unused italic faces contribute no programs. |
+
+With one handle the saved lines are `Αθήνα`, `Café Δοκιμή and π`,
+`Πόλη Qty`, `Αθήνα 12` and `Έτοιμο`. The [subset check](2026-12-23-text-authoring-and-font-subsets.md#compare-two-saves-of-liberation-sans)
+follows the same accented character through the font program.
+
+### Compare placement paths
+
+1. Use the same parsed tree and A4 page format. On fresh documents,
+   `AddMarkdown` and `AddMarkdownAsync` produced the same lines and one link.
+   Register a fresh handle per document (`o5mm`).
+2. For `NewFlow` use `tagged: true` and `lang: 'el'`. Add the tree with
+   the three font settings and call `Render()`. Set the title and
+   `DisplayDocTitle` on the document before saving.
+3. For `page.AddMarkdown` use a `Sect` with `Lang = 'el'`. The first
+   rectangle `[72, 700, 451, 40]` takes the heading, uses about 28.8 pt
+   and returns three elements. Pass those to `placeElements` with
+   `[72, 72, 451, 600]` and the same `structParent`. The remainder is
+   empty. Set the same title and display preference as in the flow case.
+
+All four paths gave the same five lines, one `Link`, one embedded program
+and no `ValidatePdfUa()` errors. Check heading and cell text independently.
+With only `style.heading.font` set to Liberation Sans Regular, a GFM table
+with heading `Πόλη` and body `qty` retained only `qty` (`0ee3`).
+[Header runs](../../../src/mdflow.ts) without a face override can take
+the table font. Cover the header characters in the body font as well.
 
 ## Verify the saved PDF
 

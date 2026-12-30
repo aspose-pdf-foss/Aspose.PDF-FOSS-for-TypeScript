@@ -1,5 +1,9 @@
 # Cluster font fallback implementation plan
 
+> See the [fallback example](../../../README.md#choose-fallback-fonts-by-cluster)
+> and [saved glyph checks](../notes/2026-12-30-multilingual-authoring.md#check-a-cluster-before-and-after-saving).
+> Keep each grapheme in one styled run. Issue `astt` tracks selection across run boundaries.
+
 Implement the [approved authoring contract](../specs/2026-11-30-cluster-font-fallback-design.md) for Beads issue `hq72.1`. Use the existing TypeScript shaping, layout and PDF-writing code, with zero runtime dependencies. Track progress in Beads.
 
 ## Font selection and measurement

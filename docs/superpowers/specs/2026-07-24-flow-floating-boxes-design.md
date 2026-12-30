@@ -1,8 +1,16 @@
 # Flow floating boxes (wrap-around) — design (db7v.4)
 
+> Implemented (`db7v.4`). [Check deferred placement](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> Following text can pass a waiting sidebar in reading order.
+
+> **Current API (`blw2`).** [Build one box](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> and place it with `AddFloatBox` for wrapping or `AddFloatingBox` for a block.
+> Side floats can now stack or share a column. [Changing border edges](../notes/2026-12-30-flow-boxes.md#change-only-the-border)
+> preserves the padding and content dimensions.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.4 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.2 (Paragraph & heading elements) — shipped; builds on db7v.3 (Lists)
 
 ## Goal

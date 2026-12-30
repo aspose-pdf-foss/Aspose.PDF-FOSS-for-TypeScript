@@ -41,7 +41,8 @@ export interface AutoTagOptions {
   tables?: boolean;
   /** Share one Table across likely continuations on adjacent upright pages.
    *  A repeated header stays visible as an artifact unless an annotation
-   *  overlaps it. Defaults to true when table detection is enabled. */
+   *  overlaps it. A continuation starting with data keeps its first row
+   *  as data. Defaults to true when table detection is enabled. */
   stitch?: boolean;
   /** Heading source for blocks of up to two lines. Defaults to document-wide
    *  font size ranking. Outline mode matches unique titles on their target
@@ -72,9 +73,10 @@ export interface AutoTagReport {
   tables: number;
   /** List containers, including nested lists. */
   lists: number;
-  /** Tables of contents, regardless of entry count. */
+  /** Tables of contents. Count the TOCI children of each TOC for entries. */
   tocs: number;
-  /** Footnotes, including PDF 2.0 FENote elements. */
+  /** Footnotes with distinct IDs. PDF 2.0 uses FENote with NoteType
+   *  Footnote. Earlier versions use Note. */
   notes: number;
   /** Display formulas. Inspect the Formula element's ActualText for its transcription. */
   formulas: number;

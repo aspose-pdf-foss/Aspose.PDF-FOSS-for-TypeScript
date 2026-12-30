@@ -3,6 +3,8 @@ import { UnsupportedFeatureError } from './errors.js';
 
 export interface SubsetResult {
   bytes: Uint8Array;
+  /** Original glyph ID to dense subset ID for this particular glyph set.
+   *  Drawing additional text can change the mapping on the next save. */
   gidMap: Map<number, number>;
 }
 

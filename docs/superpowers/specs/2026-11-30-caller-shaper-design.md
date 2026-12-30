@@ -1,5 +1,9 @@
 # Caller-supplied shaping for embedded fonts
 
+> See the [callback example](../../../README.md#supply-a-shaping-engine).
+> [Compare tab handling](../notes/2026-12-30-multilingual-authoring.md#compare-layout-controls)
+> with and without strict fallback. Issue `srnm` tracks the difference in single-line width.
+
 Beads issue `hq72.2` adds an optional synchronous shaper for horizontal page authoring. The first verified scripts are Devanagari and Khmer. The public package retains zero required runtime dependencies.
 
 ## Registration and dispatch

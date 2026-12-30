@@ -2,6 +2,7 @@
 
 > `gl6o.3.3` · Tables use content-based widths. Cells accept links, inline images and notes.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Check header coverage](../notes/2026-12-17-markdown-authoring.md#compare-placement-paths) when the body and heading faces differ (`0ee3`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -721,7 +722,7 @@ phrase points at the second:
 
 ```ts
 const stateKey = (s: InlineState): string =>
-  `${+s.bold}${+s.italic}${+s.code}${+s.strike} ${s.link ?? ''}`;
+  `${+s.bold}${+s.italic}${+s.code}${+s.strike}\u0000${s.link ?? ''}`;
 ```
 
 In `runProps`, replace the `if (s.link)` block:

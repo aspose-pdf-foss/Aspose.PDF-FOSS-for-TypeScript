@@ -1,9 +1,11 @@
 # Phase 7 — Font Embedding & Subsetting (design)
 
-> `gnr` · See [registering a font](../../../README.md#embedding-a-font-arbitrary-unicode)
+> `gnr.1` · See [registering a font](../../../README.md#embedding-a-font-arbitrary-unicode)
 > and [checking a TrueType subset](../notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset).
 > A custom encoding can map several character codes to one CID.
 > `/ToUnicode` uses those codes and `/W` uses the original CIDs.
+> [Compare two saves](../notes/2026-12-23-text-authoring-and-font-subsets.md#compare-two-saves-of-liberation-sans)
+> to see which IDs change. The non-goals below describe the original phase.
 
 > `y18` · The whole-font CFF path described here is now a fallback.
 > [CFF subsetting](../specs/2026-07-13-cff-subsetting-design.md) retains used glyphs and `.notdef`.
@@ -12,12 +14,11 @@
 Content-authoring roadmap **Phase 7**, the deferred font-embedding track called
 out in the Phase 6 "Non-goals"
 (`docs/superpowers/specs/2026-06-22-font-text-authoring-design.md`). This spec is
-the shared design for the Phase 7 epic (`aspose-pdf-foss-for-ts-gnr`) and blocks
-its implementation children.
+the shared design for the five completed items in `aspose-pdf-foss-for-ts-gnr`.
 
 Phase 7 lets callers **embed real font files** and author text with **arbitrary
 Unicode**, beyond the Standard-14 + WinAnsi ceiling of Phase 6. It introduces the
-codebase's first **sfnt parser** (none exists today), **glyph subsetting** for
+codebase's first **sfnt parser**, **glyph subsetting** for
 TrueType-flavored fonts, and **Type0/CIDFont (Identity-H) embedding**, then wires
 embedded fonts through the existing `AddText`/`AddTextBlock` authoring API. It
 adds **no new runtime dependencies** (only `node:zlib` for stream compression,
@@ -55,9 +56,11 @@ a (subset, where possible) font into the saved PDF:
 - **Opaque handle API.** `doc.AddFont(bytes)` returns an `EmbeddedFont` handle;
   callers pass it as `opts.font`. The authoring `font` option widens to
   `StdFont | EmbeddedFont`, avoiding any name collision with the 12 Standard-14
-  strings and keeping the type safe. `node.ts` adds `AddFontFile(path)`.
+  strings and keeping the type safe. `Document.AddFontFile` reads a local
+  file synchronously and delegates to `AddFont`.
 - **Identity-H, CID = original GID.** Text is mapped Unicode → cmap → glyph id
-  (GID) and the **original** GID is emitted as a 2-byte CID at draw time. Because
+  (GID). The original GID is the CID. The two-byte character code normally
+  equals this CID, with a custom encoding for aliases. Because
   show-strings are baked into page content during the draw — before subsetting
   renumbers glyphs at finalize — the CID must be the stable original GID. A subset
   `glyf` font therefore carries a `/CIDToGIDMap` **stream** (original GID → subset
@@ -123,16 +126,15 @@ function parseSfnt(bytes: Uint8Array): SfntFont;
 - Reads the table directory (sfnt version `0x00010000` or `OTTO`), then `head`,
   `maxp`, `hhea`+`hmtx`, `cmap`, `name`, `OS/2`, `post`. For `glyf` fonts also
   `loca`+`glyf`. Presence of a `CFF ` table ⇒ `outlines: 'cff'`.
-- **cmap**: support subtable **format 4** (BMP) and **format 12** (full Unicode);
-  prefer a `(3,10)` or `(3,1)` Windows Unicode subtable, falling back to
-  `(0,*)`. A `glyf` font with no usable Unicode cmap throws
-  `UnsupportedFeatureError`.
+- **cmap**. The [reader](../../../src/sfnt.ts) supports formats 0, 4, 6
+  and 12. It uses the first nonempty mapping in preference order
+  `(3,10)`, `(3,1)`, `(0,*)`, `(3,0)`. A saved subset can omit `cmap`
+  and still supply outlines and metrics by glyph ID.
 - **FontDescriptor metadata**: `/Flags`, `/FontBBox`, `/Ascent`, `/Descent`,
   `/CapHeight`, `/ItalicAngle`, `/StemV` are derived here (StemV approximated from
   the OS/2 weight class — exact stem extraction is a non-goal).
-- Throws `PdfParseError` on a truncated/malformed directory or a missing required
-  table; `UnsupportedFeatureError` for a non-sfnt container (WOFF/WOFF2, bare
-  CFF, Type1/PFB).
+- Current loaders also [unwrap web fonts, extract collection faces and convert Type 1](../../../README.md#embedding-a-font-arbitrary-unicode)
+  before parsing the resulting sfnt.
 
 ## Track S — glyph subsetting (`subset.ts`, new, internal)
 
@@ -159,10 +161,11 @@ Algorithm:
 3. **Rebuild `glyf`** — concatenate retained glyph data (rewriting composite
    component GIDs through `gidMap`); rebuild **`loca`** choosing short vs long
    format by the new table size and updating `head.indexToLocFormat`.
-4. **Reassemble** — emit a new table directory with the retained/rewritten tables
-   (`head`, `maxp` with new `numGlyphs`, `hhea`/`hmtx` trimmed to the subset,
-   `cmap` may be dropped — PDF uses Identity-H, not the font cmap, at view time),
-   recompute each table checksum and `head.checkSumAdjustment`.
+4. **Reassemble** the directory with updated `head`, `maxp` and `hhea`.
+   The writer preserves advances and sets left side bearings to zero in
+   the new `hmtx`. It omits `cmap` because the PDF supplies glyph mappings.
+   When `fpgm` exists it retains available in-bounds `fpgm`, `prep` and
+   `cvt ` tables. Recompute table checksums and `head.checkSumAdjustment`.
 
 > **CID = GID note.** Because the PDF maps text → original GID and we renumber
 > during subsetting, the embed step (Track E) maps **CID = original GID** and
@@ -182,22 +185,23 @@ function buildEmbeddedFont(
 ): PdfDict; // the Type0 font dict (allocated descendants/descriptor/streams)
 ```
 
-- **Type0** font: `/Subtype /Type0`, `/Encoding /Identity-H`, `/BaseFont` =
+- **Type0** font with horizontal `/Identity-H` or an encoding CMap for aliases, `/BaseFont` =
   `ABCDEF+<PostScriptName>` (a deterministic six-uppercase-letter subset tag),
   `/DescendantFonts [ <cidfont> ]`, `/ToUnicode <stream>`.
 - **Descendant CIDFont**:
   - `glyf`: `/Subtype /CIDFontType2`, `/CIDToGIDMap` = stream (orig GID → subset
     GID), `/FontDescriptor` with `/FontFile2` = the `subsetGlyf` bytes.
-  - `cff`: `/Subtype /CIDFontType0`, `/CIDToGIDMap /Identity`, `/FontDescriptor`
-    with `/FontFile3 /Subtype /OpenType` = the whole sfnt bytes.
+  - `cff` uses `/Subtype /CIDFontType0` and `/CIDToGIDMap /Identity`.
+    The descriptor's `/FontFile3` contains a `/CIDFontType0C` subset or
+    a whole `/OpenType` program on fallback.
   - `/CIDSystemInfo` `{ Registry (Adobe) Ordering (Identity) Supplement 0 }`,
     `/DW` (default width) and `/W` (per-CID widths from `hmtx`, scaled
     `1000/unitsPerEm`, keyed by original GID).
 - **FontDescriptor**: `/Flags`, `/FontBBox`, `/ItalicAngle`, `/Ascent`,
   `/Descent`, `/CapHeight`, `/StemV` from the parsed metadata, scaled to /1000 em.
-- **`/ToUnicode`**: a CMap stream built from `cmapReverse()` so extraction and
-  copy-paste recover the original text. `FontFile*` and `ToUnicode` streams are
-  `FlateDecode`-compressed; `FontFile2` carries `/Length1` (uncompressed length).
+- **`/ToUnicode`** maps character codes to recorded source text with
+  `cmapReverse()` as fallback. `FontFile*` and `ToUnicode` streams use
+  `FlateDecode`. `FontFile2` carries `/Length1` (uncompressed length).
 - Allocation uses `doc.allocObject`; nothing in the caller's existing objects is
   mutated, so a second `Save()` re-runs finalize cleanly.
 
@@ -210,16 +214,15 @@ function buildEmbeddedFont(
 class EmbeddedFont { /* opaque handle; identity only */ }
 
 class Document {
-  /** Parse and register a font program; returns a handle for AddText/AddTextBlock. */
-  AddFont(bytes: Uint8Array): EmbeddedFont;
-  // node.ts adds: AddFontFile(path: string): EmbeddedFont
+  AddFont(bytes: Uint8Array, opts?: AddFontOptions): EmbeddedFont;
+  AddFontFile(fileName: string, opts?: AddFontOptions): EmbeddedFont;
 }
 ```
 
-Internally each `EmbeddedFont` owns its `SfntFont`, a `usedGids: Set<number>`, a
-memoized `text → { bytes, width }` encoder, and — once finalized — the resource
-key / object refs it was assigned. The `Document` holds the set of registered
-fonts for the finalize pass.
+The [handle](../../../src/embeddedfont.ts) tracks the parsed face, used
+glyph IDs, character codes, source strings and reserved Type0 object numbers.
+Only the registering document finalizes it. [Register it again](../notes/2026-12-23-text-authoring-and-font-subsets.md#keep-the-handle-with-its-document)
+in each destination, including when reusing a Markdown tree.
 
 ### Threading through draws
 
@@ -243,19 +246,18 @@ fonts for the finalize pass.
   `FontDriver` instead of `(font, fontSize)`, and `LaidLine.bytes` is whatever the
   driver emitted. This refactor is the bulk of A1's surface area; the Standard-14
   behavior must be byte-for-byte unchanged (covered by existing Phase 6 tests).
-- **Emission**: the embedded path encodes text to **2-byte Identity-H** glyph
-  strings (each char → cmap GID → CID bytes), recording each GID in `usedGids`,
+- **Emission** uses two-byte codes and normally `/Identity-H` for horizontal
+  text. The encoder records each GID in `usedGids`
   and emits the same `BT … Tf … Tj … ET` shape via `serializeString`. `registerFont`
   gains an embedded branch that reserves a `/Font` resource key bound to the
   handle (the dict is filled at finalize).
 
 ### Finalize at Save
 
-`Document.Save` runs `finalizeEmbeddedFonts()` before `serializeDocument`:
-for every registered font that was actually used, call `buildEmbeddedFont` and
-write the resulting Type0 dict into the resource slot(s) reserved during drawing.
-Unused registered fonts emit nothing. Finalize is idempotent (safe across
-repeated saves).
+[Save preparation](../../../src/document.ts) runs `finalizeEmbeddedFontsSteps`.
+It calls `buildEmbeddedFont` for each handle with a reserved slot and
+installs the resulting Type0 dictionary. A reserved but unused resource
+gets glyph zero. Registration or measurement alone reserves no slot.
 
 ## Module / file layout
 
@@ -267,19 +269,20 @@ repeated saves).
 | `embeddedfont.ts` (new) | E/A | `EmbeddedFont` handle: sfnt + used-glyph set + encode/measure |
 | `layout.ts` (refactor) | A | take a `FontDriver` instead of `(StdFont, fontSize)`; Standard-14 behavior unchanged |
 | `stamp.ts` (extend) | A | `font: StdFont \| EmbeddedFont`; `FontDriver`s; embedded measure + Identity-H emission |
-| `document.ts` (extend) | A | `AddFont`; embedded-font registry; finalize hook in `Save` |
-| `node.ts` (extend) | A | `AddFontFile(path)` |
+| `document.ts` (extend) | A | `AddFont`, `AddFontFile`, embedded-font registry and finalization in `Save` |
 | `page.ts` / `index.ts` | A | thread handle; export `EmbeddedFont` and public types |
 
 ## Errors
 
-- `UnsupportedFeatureError` — non-sfnt container (WOFF/WOFF2, bare CFF, Type1/PFB),
-  or a `glyf` font with no usable Unicode cmap (formats 4/12).
+- `UnsupportedFeatureError` covers unsupported programs such as a
+  [CFF2-only face](../../../README.md#choose-a-font-for-variable-or-cff2-input).
 - `PdfParseError` — truncated/malformed sfnt directory or a missing required table.
 - `TypeError` — a `font` option that is neither a known `StdFont` string nor an
   `EmbeddedFont` handle (consistent with the rest of the authoring API).
-- Characters absent from the font's cmap are **dropped** (not an error), matching
-  the Phase 6 WinAnsi-unencodable behavior.
+- Unshaped stamps omit unmapped characters by default. `fallbackFonts: []`
+  requires coverage and can raise `UnsupportedFeatureError`. Check
+  [Markdown diagnostics](../../../README.md#interpret-markdown-rendering-reports)
+  separately for omitted or partially drawn text.
 
 ## Testing strategy
 
@@ -288,8 +291,8 @@ embedding is validated by round-tripping through this library's own read side.
 
 - **P (sfnt.ts)**: parse a small committed TTF fixture — assert `unitsPerEm`,
   `numGlyphs`, a known `cmapLookup`, an `advanceWidth`, and the derived descriptor
-  metadata; assert a CFF `.otf` reports `outlines: 'cff'`; assert WOFF / truncated
-  input throws the right error.
+  metadata. Check `outlines: 'cff'` for a CFF `.otf`, [web font reconstruction](../notes/2026-12-18-font-sourcing.md#load-web-fonts-directly)
+  and errors on truncated input separately.
 - **S (subset.ts)**: subset to a small GID set — assert the result re-parses via
   `parseSfnt`, contains exactly the glyph closure (composite components pulled in),
   preserves advance widths, and that `gidMap` is dense from 0.
@@ -300,7 +303,8 @@ embedding is validated by round-tripping through this library's own read side.
 - **A (authoring)**: `AddText`/`AddTextBlock` with an embedded font measure
   non-WinAnsi text (e.g. `café — 你好`), wrap correctly, record only the used
   glyphs (subset size scales with distinct glyphs), and round-trip; an
-  all-uncmapped string is a no-op; a second `Save()` produces identical output.
+  entirely unmapped unshaped stamp draws nothing. Repeat an unchanged save
+  and compare the bytes.
 
 Every operation that mutates a page asserts a `Save()`/`Open` round-trip.
 
@@ -309,14 +313,12 @@ Every operation that mutates a page asserts a `Save()`/`Open` round-trip.
 - **CFF subsetting** followed in [`y18`](2026-07-13-cff-subsetting-design.md).
   [Simple Type1C optimization](2026-07-15-simple-font-subsetting-design.md)
   keeps the program name-keyed.
-- **WOFF/WOFF2, bare CFF, Type1/PFB, bitmap (`EBDT`/`CBDT`) fonts** — sfnt
-  (`glyf`/`CFF `) containers only.
+- **Additional containers** came later. See [current loading options](../../../README.md#embedding-a-font-arbitrary-unicode)
+  for WOFF, WOFF2, Type 1 and collections.
 - **Hinting/`gasp` fidelity, exact StemV extraction** — StemV is approximated.
-- **Complex text** — RTL/bidi, combining-mark composition, OpenType shaping
-  (GSUB/GPOS), ligatures; one code point → one glyph via cmap only.
-- **Vertical writing modes** (Identity-V), and non-Identity CID orderings.
-- **Rich runs** — one block/stamp is still one font/size/color (unchanged from
-  Phase 6).
+- **Shaping and vertical text** were outside Phase 7. See [current shaping](../../../README.md#complex-text-shaping-embedded-opentype-fonts)
+  and the shared horizontal and vertical descendant in [document.ts](../../../src/document.ts).
+- **Rich runs** followed in [Markdown authoring](2026-08-12-rich-text-runs-design.md).
 
 ## Beads decomposition
 

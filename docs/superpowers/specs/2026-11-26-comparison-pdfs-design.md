@@ -2,6 +2,8 @@
 
 > [Current checks for `1t5g.2`](../notes/2026-12-30-inspection-and-output.md#reopen-both-comparison-outputs)
 > Check both marked copies and the paginated report. A missing page can leave an edit without a caret.
+> For `aq4a`, [reopen the paired sheets](../notes/2026-12-30-document-comparison.md#reopen-the-tagged-sheets)
+> and check the two source trees and highlight descriptions separately.
 
 Beads `1t5g.2` adds two ways to distribute a text comparison. A reviewer can inspect changes where they occurred on a copy of either input. A reader who only needs the differences can open a searchable report generated from an existing `TextComparison`.
 

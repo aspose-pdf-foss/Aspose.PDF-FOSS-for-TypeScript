@@ -1,7 +1,8 @@
 # AutoTag semantic inference
 
 > `blmd.1` classifies contents entries, notes and formulas before list inference.
-> See [current role and ownership checks](../notes/2026-12-18-accessible-structure.md).
+> [Compare formula text and XML](../notes/2026-12-18-accessible-structure.md#compare-the-transcription-with-the-xml)
+> and [check marked-content ownership](../notes/2026-12-18-accessible-structure.md#check-ownership-and-order) after reopening.
 
 Keep automatic font ranking as the default. Offer bookmark-title matching on the destination page, with bookmark depth determining heading level, and caller-defined descending font-size thresholds. Use existing list-marker and indentation rules to recognize lists in reading order and attach links to their item text. Keep ambiguous prose readable.
 

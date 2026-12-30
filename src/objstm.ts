@@ -14,7 +14,8 @@ export interface ObjStmDamage {
   /** Members that parsed. Altered compressed bytes may still decode to a
    *  syntactically valid value, so verify the resulting page content. */
   recovered: number[];
-  /** Objects the container declared that did not survive the damage. */
+  /** Numbers from readable header pairs whose bodies could not be parsed.
+   *  An incomplete header can leave other members unidentified. */
   lost: number[];
   detail: string;
 }
@@ -127,9 +128,8 @@ export function decodeObjStm(
   if (pairs.length === 0)
     throw new PdfParseError(`object stream ${container} has no readable header`);
 
-  // Every object offset is relative to /First, so a wrong one lands every parse
-  // in the middle of something else. The header's own end is a lower bound, and
-  // the pair loop already computed it.
+  // Offsets are relative to /First. headerEnd stops at the last parsed
+  // number. Extra padding can shift member reads on this fallback (bsh6).
   let first = headerEnd;
   if (typeof declaredFirst === 'number'
     && declaredFirst >= headerEnd && declaredFirst <= data.length) {

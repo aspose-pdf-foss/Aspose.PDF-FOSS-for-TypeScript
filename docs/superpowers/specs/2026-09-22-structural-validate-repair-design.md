@@ -1,47 +1,37 @@
 # Structural `Validate()` and `Repair()` — design
 
-Issue: `dmin.4`. Related: `1lr9` (filed while designing this; out of scope).
+> Implemented (`dmin.4`). See [current validation and repair](../../../README.md#check-the-live-page-tree)
+> and [reopened fixtures](../notes/2026-12-17-damaged-pdf-recovery.md#check-page-tree-repairs).
+> Opening accepts shared pages (`1lr9`). A null box can suppress repair (`67xj`).
 
 ## Problem
 
-Recovery runs inside `Open` and reports through `doc.recovery`, but nothing
-lets a caller ask a document — healthy or salvaged — whether its page tree is
-sound, and nothing reconciles a salvaged tree before it is written back.
+Recovery runs inside `Open` and reports through `doc.recovery`. This
+design added independent checks on the live page tree before writing.
 
-A probe before design found three things:
-
-1. **Our own page edits write a tree that fails the checks below.** Every page
-   edit (`RemovePage`, `InsertPage`, `Rearrange`, `Merge`, …) ends in
-   `syncPages`, which flattens every page into the root's `/Kids` — but leaves
-   each page's `/Parent` pointing at its old intermediate node. That node still
-   lists the pages with its old `/Count`, and survives `Save()` because the
-   pages reach it through `/Parent`. Inherited attributes still resolve through
-   the stale chain, so the pages render correctly; every one of them has a
-   `/Parent` that is not the node listing it. **Fixed here.**
-2. A page listed twice (`/Kids [3 0 R 3 0 R]`) makes `Open` throw
-   `cycle in page tree` with no recovery. Not a cycle — filed as `1lr9`, **not
-   fixed here**. Consequence: `PageTreeShared` below can only fire on a
-   document mutated after `Open`.
+1. Page edits once listed leaves under the root while leaving their
+   `/Parent` links pointing at old intermediate nodes. Inherited
+   attributes still resolved through the old chain, so correct rendering
+   could hide a broken tree. The edit path now calls `flattenToRoot`.
+2. A page listed twice (`/Kids [3 0 R 3 0 R]`) originally made `Open`
+   throw. Since `1lr9`, opening returns two handles over the same
+   dictionary and skips links to ancestors. `PageTreeShared` now
+   reports both cases directly on opened input.
 3. A salvaged `/Count 7` over one surviving page, with a `/Kids` entry naming a
    missing object, is written back by `Save()` exactly as read. This is what
    `Repair()` exists for.
 
 ## API
 
-On `Document`:
+On `Document`, `Validate(options?)` returns a `ValidationReport`.
+`ValidateAsync(options?)` returns a `Promise<ValidationReport>` and yields
+between nodes. Both walk the live graph from the catalog. Limits,
+cancellation and progress callback exceptions propagate.
 
-- `Validate(): ValidationReport` — reuses `validation.ts`'s type, shared with
-  `ValidatePdfA/UA/X`. It reads the RAW object graph from `/Root`, never
-  `doc.Pages`, so a mutation through a page's live `Dict` after `Open` is
-  visible. It never throws on a broken structure; the one throw is
-  `ResourceLimitError` from the existing `maxNestingDepth` bound on tree depth.
-- `Repair(): ValidationIssue[]` — returns the issues it FIXED, in `Validate()`'s
-  shape; afterwards `Validate().Passed` is true. When nothing needed fixing it
-  touches nothing and does NOT call `markModified()` — a no-op that marks the
-  document modified silently turns a following sign-on-save into a full
-  rewrite (`pagemode.ts` records the same trap). Otherwise it marks the
-  document modified and rebuilds `Pages` and `pageObjNums` through
-  `buildPages`.
+`Repair()` returns the `ValidationIssue[]` it fixed. When it changes
+the tree, it marks the document modified and rebuilds the page index.
+Read page handles again and repeat validation. A no-op keeps the
+modified flag unchanged so a later signature can still append.
 
 ## Rules
 
@@ -99,16 +89,15 @@ so a clean document is byte-identical and a balanced tree stays balanced:
   or its ancestors — the size `Page.MediaBox` already reports for it, so the
   written file agrees with what this library has been rendering.
 
-`CatalogInvalid` is not repairable and is not returned by `Repair()`; it cannot
-arise on a document `Open` produced, since recovery refuses a file with no
-walkable catalog.
+`CatalogInvalid` remains unresolved. A walkable tree with a missing
+catalog `/Type` can open and still trigger the rule. A `/MediaBox` key
+with an unusable value can pass the presence check (`67xj`).
 
 ## Module
 
-New **`pagecheck.ts`** beside `pagetree.ts`, holding one walk that both
-`Validate` and `Repair` use — two walks is how a checker and a fixer come to
-disagree about which nodes are pages. It imports `Document` as a TYPE only;
-`document.ts` wires the two public methods and supplies allocation for copies.
+[`pagecheck.ts`](../../../src/pagecheck.ts) owns the shared walk.
+Both validation methods call `checkPageTreeSteps` in read-only mode.
+Repair uses its synchronous wrapper with fixes enabled.
 
 ## `syncPages` fix
 

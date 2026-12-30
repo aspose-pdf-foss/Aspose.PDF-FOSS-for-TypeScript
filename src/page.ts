@@ -442,8 +442,8 @@ export class Page {
     return addLink(this.doc, this, opts);
   }
 
-  /** Create a single-line AcroForm text field whose widget lands on this page.
-   *  A thin forwarder to Form.AddTextField with `page` bound to this page. */
+  /** Create an AcroForm text field here. Set multiline for wrapped text.
+   *  After page-level field creation, get a fresh doc.Form for lookups (c77e). */
   AddTextField(init: Omit<TextFieldInit, 'page'>): TextField {
     return addTextField(this.doc, { ...init, page: this.Number });
   }
@@ -457,25 +457,25 @@ export class Page {
   }
 
   /** Create an AcroForm checkbox whose widget lands on this page.
-   *  A thin forwarder to Form.AddCheckbox with `page` bound to this page. */
+   *  Use checked for the initial value and exportValue for the marked state. */
   AddCheckbox(init: Omit<CheckboxInit, 'page'>): CheckboxField {
     return addCheckbox(this.doc, { ...init, page: this.Number });
   }
 
   /** Create an AcroForm combo box whose widget lands on this page.
-   *  A thin forwarder to Form.AddComboBox with `page` bound to this page. */
+   *  Use an export string for value, or enable editable for free text. */
   AddComboBox(init: Omit<ComboBoxInit, 'page'>): ChoiceField {
     return addComboBox(this.doc, { ...init, page: this.Number });
   }
 
   /** Create an AcroForm list box whose widget lands on this page.
-   *  A thin forwarder to Form.AddListBox with `page` bound to this page. */
+   *  Enable multiSelect to supply an array of export strings. */
   AddListBox(init: Omit<ListBoxInit, 'page'>): ChoiceField {
     return addListBox(this.doc, { ...init, page: this.Number });
   }
 
   /** Create an AcroForm push button whose widget lands on this page.
-   *  Uses Form.AddPushButton with `page` bound to this page. Specify
+   *  Use action for activation and actions for field triggers. Specify
    *  `iconPosition` when combining an icon with a nonempty caption.
    *  The position describes the icon before widget rotation. */
   AddPushButton(init: Omit<PushButtonInit, 'page'>): ButtonField {
@@ -679,7 +679,10 @@ export class Page {
 
   /** Return editable fragments in drawing order. Each carries a page-space
    *  box `quad` [left, bottom, right, top], font size and optional font name.
-   *  Read fresh handles after an edit. Use {@link GetStructuredText} for
+   *  A run can span multiple text strings. Editing requires one contiguous
+   *  range in a single string. Read fresh handles after an edit.
+   *  For a lowered glyph within a run, check {@link Search} hits because
+   *  the fragment box can omit the drop. Use {@link GetStructuredText} for
    *  geometric grouping. Vertical runs have `vertical: true`.
    *  Optional bold and italic flags come from the font. A smaller raised or
    *  lowered run can carry `script`. Inspect glyphs for fill colour because
@@ -693,10 +696,12 @@ export class Page {
     return editableFragments(this.doc, this, options);
   }
 
-  /** Group nearby baselines into lines and use vertical gaps and left edges
+  /** Group fragments by their lower edges and use vertical gaps and left edges
    *  to group lines into blocks. Lines run top to bottom and their plain
    *  fragments run left to right. Columns can share a line. Each line and
-   *  block has an enclosing page-space `quad`. Returns [] without text.
+   *  block combines the reported fragment boxes in its page-space `quad`.
+   *  Inferred spaces count toward style offsets in the line text.
+   *  Returns [] without text.
    *  Pass `{ includeHidden: true }` to include switched-off layers.
    *  Use {@link GetTextFragments} for editable runs in drawing order. */
   GetStructuredText(options?: ExtractOptions): TextBlock[] {
@@ -847,6 +852,8 @@ export class Page {
    *  default. Pass the same direction, script, language and feature overrides
    *  as {@link AddText} to include the same glyph advances. An ordered
    *  `fallbackFonts` list selects a covering face per cluster, as in AddText.
+   *  An empty list requires the primary face to cover every cluster.
+   *  Supply the same list when measuring, wrapping and painting.
    *  Use a positive finite size. Measurement alone can accept a font name
    *  or size that drawing rejects (cvut). */
   MeasureText(
@@ -1231,7 +1238,8 @@ export class Page {
    *  modes. For a multi-page TIFF use {@link Document.ToTiff}.
    *  Only RGB PNG, TIFF and WebP support a translucent backdrop.
    *  JPEG supports RGB and gray. Fax TIFF ('g3' or 'g4') requires
-   *  `mode: 'bilevel'`.
+   *  `mode: 'bilevel'`. With RGB or gray the backend can run before
+   *  the encoder rejects incompatible fax settings.
    *  The built-in renderer paints visible annotation and widget appearances
    *  over page content by default. Set `annotations: false` to omit them.
    *  It handles text paint and clipping modes, Type 3

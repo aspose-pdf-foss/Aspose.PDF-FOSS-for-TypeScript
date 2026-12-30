@@ -30,6 +30,10 @@ set to 1, expect a terminal `limit` at `input` with `allowed: 1` and
 
 ## Reopen both comparison outputs
 
+First [count edits with and without page breaks](2026-12-30-document-comparison.md#count-the-edits)
+on the same revisions. Compare the marked copy below with [paired sheets](2026-12-30-document-comparison.md#reopen-the-tagged-sheets)
+to check where each deletion appears.
+
 For `1t5g.2`, open the two [Word revisions](../../../test/fixtures/compare/PROVENANCE.md)
 in revision order. Run [CompareMarkup](../../../README.md#compare-documents)
 with `compare: { mode: 'pages' }` and each value of `side`. Save and reopen

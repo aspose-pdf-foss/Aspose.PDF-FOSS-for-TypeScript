@@ -1,5 +1,9 @@
 # Checkbox and radio-group creation
 
+> Implemented (`dbpr.3`). See the [current example](../../../README.md#create-checkboxes-and-radio-groups)
+> and check [the two-page radio group](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> An unselected new group returns `Off`. Checkbox answers are boolean.
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.3`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Builds on: `dbpr.1` (`2026-07-27-form-field-creation-design.md`),

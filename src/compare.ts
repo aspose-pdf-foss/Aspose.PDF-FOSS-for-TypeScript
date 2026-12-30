@@ -24,8 +24,9 @@ export interface CompareTextOptions {
    *  page 1, page 2 with page 2 and so on, reporting a page only one document
    *  has as wholly inserted or deleted. */
   mode?: 'document' | 'pages';
-  /** `'word'` (the default) compares whitespace-separated words;
-   *  `'character'` compares character by character. */
+  /** `'word'` (the default) compares whitespace-separated words.
+   *  `'character'` splits non-whitespace text into Unicode code points.
+   *  Each token is normalized to NFC for matching. */
   granularity?: 'word' | 'character';
   /** Character granularity only. `'collapse'` (the default) treats any run of
    *  whitespace — a line break, a page break — as one space, so reflowed text
@@ -63,21 +64,23 @@ export interface CompareTextOptions {
   /** `'semantic'` (the default) folds a short stretch two rewritten passages
    *  happen to share — a lone `of` between a deleted sentence and an inserted
    *  paragraph — into one change, so a rewrite reads as one deletion and one
-   *  insertion. `'none'` reports the smallest diff, which splits such a
-   *  rewrite around every word it has in common with its replacement. */
+   *  insertion. With `'none'`, a completed search retains the smallest
+   *  edit count and can split a rewrite around a shared word. */
   cleanup?: 'semantic' | 'none';
-  /** Search budget per comparison, in diagonal steps. Past it a stretch is
-   *  reported as one whole deletion plus one whole insertion and `minimal` is
-   *  false. Default 50,000,000. */
+  /** Search budget in diagonal steps, reset per pair in pages mode.
+   *  Beyond the budget, a stretch becomes a deletion and an insertion
+   *  and `minimal` is false. Default 50,000,000. */
   maxCost?: number;
 }
 
-/** Where a change lies in one document: the text it covers on one page and a
- *  page-space box per line, as `Search` would report the same text. */
+/** Where a run lies on one page. The layout text can contain line breaks
+ *  even when the comparison collapsed or ignored whitespace. */
 export interface TextSpan {
   /** 1-based page number. */
   page: number;
   text: string;
+  /** One page-space rectangle per matched line with glyphs. A layout
+   *  separator on its own can have an empty array. */
   quads: Rect[];
 }
 
@@ -117,8 +120,9 @@ export interface TextComparison {
   /** What a token was, which also says how runs join: words with a space,
    *  characters with nothing (whitespace there is its own token). */
   granularity: 'word' | 'character';
-  /** Every run in reading order, equal ones included. In `'pages'` mode the
-   *  pages' changes one after another. */
+  /** Every run in reading order, including equal runs. In pages mode
+   *  these are the concatenated page results. Count regions of adjacent
+   *  edits with `stats.changes`. */
   changes: TextChange[];
   stats: TextComparisonStats;
   /** False when the search budget cut a comparison short. True means the

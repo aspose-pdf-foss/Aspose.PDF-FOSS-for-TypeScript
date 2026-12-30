@@ -1,5 +1,9 @@
 # Linearization (Fast Web View) — design
 
+> For `cu8`, [check the version and page count](../notes/2026-12-24-fast-web-view.md#check-the-version-and-page-count)
+> independently. [The tagged flow example](../notes/2026-12-24-fast-web-view.md#check-a-paginated-flow)
+> compares both layouts after automatic pagination.
+
 > `9g8` added automatic compression of the primary hints. See [object packing
 > and hint streams](../notes/2026-12-17-secure-input-trust-and-output.md#object-packing-and-hint-streams)
 > for the distinction from `compressed: true` (`9vv`).
@@ -32,7 +36,7 @@ can load the first page before downloading the whole document.
 1. `Save({ linearized: true })` emits a conformant linearized PDF (classic xref,
    unencrypted) that `qpdf --check` reports as "File is linearized" with no
    warnings or errors.
-2. A `Document.IsLinearized` getter reports whether an opened file is linearized.
+2. The `Document.IsLinearized` getter detects a marker on the opened input.
 3. The exported `verifyLinearization(bytes)` checks header fields, offsets,
    references and the two primary hint tables. Use qpdf independently.
 
@@ -121,8 +125,12 @@ is independent of the `compressed` option.
 ## Public API
 
 `Document.Save`, `SaveAsync` and `WriteTo` accept `linearized: true`.
-Add `compressed: true` for object packing. `Document.IsLinearized` checks
-the opened input. Inspect the returned bytes separately.
+Add `compressed: true` for object packing. `Document.IsLinearized` and
+the verifier both search for `/Linearized` in the first object within
+1,024 bytes. A string can match and the numeric version goes unchecked
+(`vt0t`). Inspect the bytes from `Save` or `SaveAsync`, or collect the
+output of `WriteTo`. Compare `/N` with the reopened page count because
+the verifier uses the declared count to read hint rows (`x9z7`).
 
 ```ts
 interface LinearizationCheck { linearized: boolean; errors: string[]; }

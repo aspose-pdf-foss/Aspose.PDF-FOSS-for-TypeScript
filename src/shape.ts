@@ -6,6 +6,8 @@ import { markCallerError, rethrowLimit } from './errors.js';
 
 /** One horizontal glyph in visual order. Distances are in font design units. */
 export interface FontShapingGlyph {
+  /** Glyph index in the registered face. Zero marks an uncovered cluster
+   *  when strict font fallback is enabled. */
   readonly gid: number;
   /** Zero-based Unicode code-point offset in the request's logical substring. */
   readonly cluster: number;
@@ -16,16 +18,21 @@ export interface FontShapingGlyph {
 }
 /** A single logical script and bidi embedding-level run of the registered face. */
 export interface FontShapingRequest {
+  /** Logical substring. Index clusters relative to this string even if
+   *  the engine normalizes or reorders it internally. */
   readonly text: string;
   readonly dir: 'ltr' | 'rtl';
   readonly script: string;
+  /** OpenType language system tag. Defaults to `dflt`. */
   readonly language: string;
   readonly features: Readonly<Record<string, boolean>>;
   readonly unitsPerEm: number;
 }
 /** Return glyphs in visual order for one logical run, or undefined to
  *  delegate it to built-in shaping. Include cluster zero. Measurement and
- *  wrapping can call this function repeatedly. Results must be synchronous. */
+ *  wrapping can call this function repeatedly, including for candidate
+ *  faces that do not draw. Return a nonempty synchronous array with finite
+ *  positions in font design units. Keep the engine bound to this face. */
 export type FontShaper = (request: FontShapingRequest) => readonly FontShapingGlyph[] | undefined;
 
 export interface PositionedGlyph extends FontShapingGlyph {

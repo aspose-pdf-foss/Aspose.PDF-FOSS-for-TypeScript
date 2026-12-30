@@ -2,6 +2,7 @@
 
 > `gl6o.2` · The parser now supports footnotes as well. HTML tag filtering remains a separate operation.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Check the parse flag](../notes/2026-12-17-markdown-authoring.md#compare-the-same-input-in-both-modes) with the same source in both modes.
 
 Design for `aspose-pdf-foss-for-ts-gl6o.2`, the second child of the `gl6o` epic
 (Markdown to PDF authoring). It builds on `gl6o.1`, the CommonMark 0.31.2 parser

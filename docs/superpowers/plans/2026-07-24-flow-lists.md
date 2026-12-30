@@ -1,5 +1,8 @@
 # Flow Lists (bulleted / numbered) Implementation Plan
 
+> Implemented (`db7v.3`). [Check marker positions and spacing](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> Items can now contain text, blocks and child lists.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `flow.AddList(items, options)` — bullet and numbered lists with configurable marker, auto/explicit body indent, per-item and per-list spacing, automatic pagination, and opt-in `/L`/`/LI`/`/Lbl`/`/LBody` PDF/UA tagging.

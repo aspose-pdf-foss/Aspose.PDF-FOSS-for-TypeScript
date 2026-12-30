@@ -88,6 +88,9 @@ Expect one hit for the indicated search and zero for the other. The
 3.012-point gap crosses the word threshold but stays below the six-point
 [fragment tolerance](2026-12-23-positioned-text.md#follow-a-run-in-drawing-order).
 Compare the right edge of the fragment with a small rounding tolerance.
+[Vary the position of a second Courier glyph](2026-12-23-positioned-text.md#vary-one-glyph-position)
+to separate spaces inside a run from spaces between runs. Check the
+bottom edge as well when the second glyph sits lower (`6zu3`).
 
 ## Search boundaries
 
@@ -114,6 +117,21 @@ includes plain text from rich content (`k2k5`). Repeat the check with
 a line break between them. The button caption under `/MK/RC` is unrelated.
 A visible annotation can supply both a stored match and a painted one.
 
+### Cut a word at the region edge
+
+On the reopened page above, take `page.SearchAnnotations('Rev')[0].quads[0]`.
+For the 11 pt FreeText appearance the rectangle was
+`[203, 708.2, 222.558, 719.2]`. Use it as `region` for the appearance
+search. With `wholeWord: true` there is one match for `Rev` and none
+for `Review`. In the complete appearance only `Review` matches as a
+word. Compare the [page text example](../../../README.md#scope-a-search-to-a-rectangle)
+at 10 pt. The same prefix ends at x = 67.78 there.
+
+Repeat with `page.SearchAnnotations(/(?=Review)/)` and no region. The
+match has no quads. `page.SearchAnnotationText('Review')` still finds
+both stored bodies, with no region argument. Keep the visible FreeText
+and the hidden note separate when counting matches.
+
 ## Styles and content streams
 
 Run [the formula example](../../../README.md#read-emphasis-and-script-position).
@@ -132,6 +150,57 @@ reopening to check that the structure and content still agree.
 
 For a failure confined to one output, compare [semantic HTML](../../../src/htmlsemantic.ts),
 [Markdown escaping](../../../src/mdescape.ts) and the [structure checks](2026-12-18-accessible-structure.md#check-ownership-and-order).
+
+### Change the drawing order of a formula
+
+Keep the [formula coordinates](../../../README.md#read-emphasis-and-script-position)
+fixed. Save an untagged copy and examine the reopened page before
+calling `AutoTag()`. Save and reopen again for the last column.
+
+| Order of `AddText` calls | `GetText()` | First structured line | Untagged Markdown | Tagged Markdown |
+|---|---|---|---|---|
+| H, 2, O | `H2O` | `H2O` | `H<sub>2</sub>O` | `H<sub>2</sub>O` |
+| H, O, 2 | `H2O` | `H O2` | `H O<sub>2</sub>` | `H<sub>2</sub>O` |
+
+In the second case (`ibyr`), `GetTextFragments()` returns `H O` as
+one fragment, followed by `2`. The script flag is correct in both
+orders. The first fragment already spans the place where the marker
+belongs. Check fragment contents before changing the exporters.
+
+For flow DOCX, [unpack the archive](../../../test/helpers/unzip.ts)
+and read `word/document.xml`. In the first case, three `w:r` elements
+contain H, 2 and O. Only the middle run carries `w:vertAlign` with
+`subscript`. Move the marker to y = 203 and repeat for `superscript`.
+In the second case the untagged DOCX has two runs, `H O` and the lowered
+`2`. The saved tagged version again has three.
+
+[Script detection](../../../src/text.ts) counts text by font size
+[rounded to half points](../../../src/textrank.ts). The most frequent
+size by character count supplies the reference. Its baseline is the
+character-weighted mean of the lower edges in that group. A shift
+over 5 pt between a 10 pt body and a 6 pt marker can separate their
+lines before the size and shift tests run. Vertical fragments break
+the group.
+
+### Compare word gaps across streams
+
+Use [Red and Fox](../../../README.md#check-word-gaps-after-tagging)
+with one `AddText` call per word. At x = 72 the gap is 3.66 pt.
+The untagged line has a plain range `[0, 3)` and a bold range `[4, 7)`.
+The inferred space belongs to neither. After `AutoTag()` and a full
+save, semantic HTML and Markdown join the words (`3f2v`). Flow DOCX
+loses the trailing space in its first `w:t` while the second run keeps
+`w:b`. The page still reads `Red Fox`. [The tagged reader](../../../src/struct.ts)
+assembles style runs within each MCID.
+
+- Draw `'Red '` with a literal space. The plain range ends at 4 and
+  the tagged HTML contains `Red <b>Fox</b>`.
+- Keep `'Red'` and move `Fox` to x = 69. The 0.66 pt gap leaves both
+  versions joined. Adding a space at every MCID would change this case
+  and the formula.
+- For a same-face control, place 10 pt Helvetica `A` and `B` at x = 50
+  and 62 on the same baseline. The untagged page reads `A B`. The
+  tagged HTML contains `<p>AB</p>`.
 
 ## Vector path coordinates
 
@@ -292,11 +361,26 @@ rows establish two columns. The single heading fragment should span both.
 
 - `c3t7.3` confirmed the existing [whitespace detector](../../../src/tablestream.ts).
   Check aligned baselines and recurring gaps on a page without ruling lines.
-- `c3t7.5` uses rows with the most common column count to establish reference
-  boundaries. A fragment reaching far enough across a boundary can have
-  `colSpan: 2`. A short label should remain in one column. The detector
-  keeps `rowSpan: 1` and flattens subgrids. Compare the [whitespace cases](../../../test/tablestream.test.ts)
-  with [nested ruled tables](../../../test/table-nested.test.ts).
+- `c3t7.5` derives reference cuts from rows with the most common **fragment**
+  count, favouring the larger count in a tie. The full grid must have
+  the same number of columns. A row outside the reference group with
+  exactly one fragment can span a cut if it starts to the left and
+  extends past it by more than 20% of the next reference column's width.
+  The detector keeps `rowSpan: 1` and flattens subgrids. Compare the
+  [whitespace cases](../../../test/tablestream.test.ts) with
+  [nested ruled tables](../../../test/table-nested.test.ts).
+
+Save and reopen after changing only the heading. Keep the Q1 and Q2
+columns at x = 20 and 120 and use 10 pt Helvetica throughout.
+
+| Heading | Result with `structure: 'off'` |
+|---|---|
+| `Q` | One grid. HTML has a second, empty cell. The first Markdown row ends with an empty field. |
+| `Quarterly results` | One grid. HTML has one cell with `colspan="2"` and Markdown repeats the label across both columns. |
+| `Quarterly results for FY26` | No grid. The heading covers the gap used for detection. |
+
+The reference cuts can open a separator only after a grid passes
+detection. They cannot restore a gap lost in the all-row pass.
 
 ### Separate ruled grids
 

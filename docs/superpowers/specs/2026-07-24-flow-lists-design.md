@@ -1,8 +1,11 @@
 # Flow lists (bulleted / numbered) — design (db7v.3)
 
+> Implemented (`db7v.3`). [Check marker positions and spacing](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> Items can now contain text, blocks and child lists.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.3 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.2 (Paragraph & heading elements) — shipped
 
 ## Goal

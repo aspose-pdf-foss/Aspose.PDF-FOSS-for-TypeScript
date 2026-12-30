@@ -17,11 +17,14 @@ export interface UnsignedAnnotationChange {
   field?: string;
 }
 
-/** Post-signing changes attributed to content in the current revision. */
+/** Post-signing object changes attributed to surviving content. A metadata
+ *  edit or page reorder can leave every array empty. Check the report's
+ *  modifications and structureFindings separately. */
 export interface UnsignedContentSummary {
   /** Affected page numbers in current document order, starting at 1. */
   pages: number[];
-  /** Changed annotations other than form widgets. */
+  /** Changed annotations other than form widgets. Edits inside a direct
+   *  annotation dictionary can be reported only at page level. */
   annotations: UnsignedAnnotationChange[];
   /** Changed widget annotations, including their field names when known. */
   widgets: UnsignedAnnotationChange[];

@@ -6,8 +6,8 @@
 > `b96c` · The ruled detector now leaves a framed label out of the table
 > count. Check [the label and the grid](../notes/2026-12-19-semantic-figures-and-tables.md#ruled-cards-and-tables) before and after tagging.
 
-> `blmd.2` lets adjacent pages share a table. See the [continuation checks](../notes/2026-12-18-accessible-structure.md)
-> for repeated headers, linked cells and `stitch: false`.
+> `blmd.2` lets adjacent pages share a table. [Compare table owners](../notes/2026-12-18-accessible-structure.md#compare-table-owners)
+> after tagging with each `stitch` setting. An overlapping annotation keeps a repeated header in the tree.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

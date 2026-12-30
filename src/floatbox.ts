@@ -45,24 +45,24 @@ export interface FloatBoxOptions {
   width: number;
   /** Inside padding between border and content. Default 0. */
   padding?: number | { top: number; right: number; bottom: number; left: number };
-  /** Border stroke, optionally on a subset of the edges (`{ left: true }` is a
-   *  pull-quote rule). Default none, and default `'all'` edges. The `sides`
-   *  vocabulary is the one the table `BorderInfo` uses — both are "a rectangle
-   *  with a subset of its edges drawn". */
+  /** Omit for no border. A supplied border reserves its width on all four
+   *  sides, even with `sides: 'none'`. The default paints all edges.
+   *  Use `sides: { left: true }` to draw just a pull-quote rule. */
   border?: { width: number; color: [number, number, number]; sides?: BorderSides };
   /** Background fill colour (rgb 0..1), or a box-relative gradient
    *  (v9j3.4). Default none. */
   background?: [number, number, number] | BoxGradient;
   /** Rounded corners (v9j3.4), in points. Default square. */
   radius?: FloatBoxRadius;
-  /** A background image (v9j3.4). One layer: exclusive with a gradient
-   *  `background`. Default none. */
+  /** A background image (v9j3.4). Mutually exclusive with a gradient.
+   *  Uses default image limits even when {@link FloatingBox.AddImage}
+   *  uses a custom document policy (zy7y). Default none. */
   backgroundImage?: FloatBoxBackgroundImage;
-  /** Gap between consecutive box elements, the horizontal band the wrapped text
-   *  keeps from the box (`band = width + spacing`), and the vertical gap above/
-   *  below the box. One knob, three uses. Default 0. */
+  /** Gap between items inside the box. Also adds space above and below an
+   *  in-flow block. A side float reserves `width + spacing` horizontally
+   *  and adds the gap before placement away from a column top. Default 0. */
   spacing?: number;
-  /** Alt text for the box's `/Figure` when the flow is tagged. */
+  /** Alt text for each image's `/Figure` in a tagged flow. */
   alt?: string;
 }
 
@@ -98,8 +98,9 @@ function measuringDriver(font: AuthoringFont): FontDriver {
   return { measure: (t, fs) => real.measure(t, fs), probe: (t) => real.probe(t), encode: () => new Uint8Array(0) };
 }
 
-/** A padded/bordered/filled box of paragraphs and/or an image, floated into a
- *  {@link Flow} column by `flow.AddFloatBox`. Create via `doc.NewFloatingBox`. */
+/** A fixed-width group of paragraphs and images. Create with
+ *  `doc.NewFloatingBox`, then place as a block with `flow.AddFloatingBox`
+ *  or wrap text beside it with `flow.AddFloatBox`. Both keep the group whole. */
 export class FloatingBox {
   readonly width: number;
   readonly spacing: number;
@@ -158,7 +159,8 @@ export class FloatingBox {
     return this.width - this.padding.left - this.padding.right - 2 * this.borderWidth;
   }
 
-  /** Append a word-wrapped paragraph inside the box. Chainable. */
+  /** Append a wrapped paragraph. Box paragraphs use `font`, `fontSize`,
+   *  `leading`, `color` and `align`. Set gaps between items on the box. */
   AddParagraph(text: string, options: FlowParagraphOptions = {}): this {
     this.items.push({ kind: 'paragraph', text, opts: options });
     return this;

@@ -180,6 +180,10 @@ because the non-joiner can still appear in extracted text.
 
 ## Check logical text and coverage
 
+For fallback fonts, [check the selected glyphs](2026-12-30-multilingual-authoring.md#check-a-cluster-before-and-after-saving)
+as well as the extracted text. A split combining sequence can extract
+correctly even when the base and mark come from different faces.
+
 Use [`readRtlLabel`](../../../README.md#read-a-right-to-left-label-after-saving)
 with Liberation Sans. Repeat as a block at `[40, 400, 160, 15]` with
 15 pt leading, 12 pt size and right alignment. The two letters advance
@@ -228,6 +232,44 @@ and expect `UnsupportedFeatureError`.
 
 For other inputs see [font loading](2026-12-18-font-sourcing.md#check-the-selected-and-embedded-faces)
 and [CFF subset mapping](2026-12-19-cff-subsetting.md#check-the-mapping-and-the-fallback).
+
+## Compare two saves of Liberation Sans
+
+Use [labelPage and inspectLabels](../../../README.md#check-a-truetype-subset)
+with [Liberation Sans Regular](../../../fonts/SOURCES.md). For this check
+start with one page and measure `Δοκιμή` at 18 pt on that page before
+drawing either label. The width is 55.4150390625 pt. Saving at this point
+gives an empty font inventory. Draw `Café prices` and save. Now add the
+second page and draw the Greek label with the same handle. Save again.
+
+The [source parser](../../../src/sfnt.ts) found 2,620 glyphs, 2,048 units
+per em and glyph 171 for U+00E9. Its advance is 1,139 units. Read the
+two bytes at offset `2 * 171` of the decoded `/CIDToGIDMap` as an unsigned
+big-endian value. Look up that glyph in the decoded `/FontFile2`.
+
+| Label set | Decoded bytes | Glyphs | Subset ID of é | Component IDs |
+|---|---:|---:|---:|---|
+| Source font | — | 2,620 | 171 | 72, 118 |
+| First label | 5,792 | 13 | 12 | 5, 11 |
+| Both labels | 6,928 | 22 | 13 | 5, 12 |
+| [Tagged Markdown sheet](2026-12-17-markdown-authoring.md#compare-font-settings) with one face | 9,428 | 36 | 17 | 10, 16 |
+
+Every saved program retained the 1,139-unit advance. The PDF width
+was 556 in `/W` for CID 171. Repeating each label save without drawing
+again gave identical bytes. Check the [composite closure](../../../src/subset.ts)
+and [CID mapping](../../../src/fontembed.ts) when comparing another font.
+The number of text characters alone cannot predict the glyph count.
+
+### Keep the handle with its document
+
+An [EmbeddedFont](../../../src/embeddedfont.ts) records glyphs and resource
+numbers for its registering document. To reproduce `o5mm`, register the face
+in document A and pass it to document B for `AddText('Café', 72, 700, { font })`
+on a page or `AddMarkdown('Café', { style: { font } })`. Both calls can
+succeed while the reopened file lacks an embedded program and extracts
+incorrect text. Repeat with a handle obtained from B. Check the program
+and text separately. Keep the original font bytes for registration after
+reopening a file.
 
 ## Save and reopen the document
 

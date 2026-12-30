@@ -29,6 +29,35 @@ separately. The reported fragment can miss its endpoint (`t6rh`).
   single-occurrence edit is unsupported. Read the handles again after
   editing and check that the other occurrences stayed put.
 
+### Vary one glyph position
+
+Use the [saved Courier example](../../../README.md#check-the-bounds-of-a-merged-run)
+for both `cgs.1` and `cgs.2`. Start each case on a fresh page. At 10 pt
+the first letter advances six points, ending at x = 26. Hold the second
+baseline at y = 80 and change only the x coordinate of `B`.
+
+| x of B | Gap | Flat fragment texts | First line text |
+|---:|---:|---|---|
+| 28.5 | 2.5 | `["AB"]` | `AB` |
+| 29 | 3 | `["A B"]` | `A B` |
+| 31 | 5 | `["A B"]` | `A B` |
+| 32 | 6 | `["A", "B"]` | `A B` |
+
+At x = 31 the fragment builder supplies the space. At x = 32 the line
+builder supplies it. The two calls to `AddText` produce separate source
+strings. Calling `MoveBy(1, 0)` on the first handle raises
+`UnsupportedFeatureError` in the first three cases and moves only `A`
+in the last case. Read the handles again. Moving `A` to x = 21 reduces
+the gap to five points, so the two runs now form one `A B` fragment.
+
+Now fix x = 26. Compare `page.Search('B')[0].hits[0].quad` with the
+fragment, line and block boxes after reopening. At y = 84 the merged
+top rises to 94. At y = 76 the merged bottom stays at 80, missing the
+lower four points of `B` (`6zu3`). At y = 75 the letters still merge.
+At y = 74.9 they form two lines in one block with box
+`[20, 74.9, 32, 90]`. This case uses ordinary horizontal text throughout.
+For rotation see [the separate baseline checks](2026-12-19-proof-sheets-and-text.md#compare-a-rotated-label-with-its-advance).
+
 ## Reconstruct lines and blocks
 
 For `cgs.2`, inspect `blocksFromFragments`. It sorts by decreasing lower
@@ -37,10 +66,13 @@ first one in the current line using `max(2, 0.5 * fontSize)`. Within a
 line, sort by left edge. At the boundary between two fragments a gap
 over a quarter of the next font size can insert a missing space.
 
-In the first invoice line, `Total` occupies offsets [0, 5) and `19.50`
+The invoice's first line spans `[72, 700, 192, 712]`. Its block extends
+down to 686. In the first line, `Total` occupies offsets [0, 5) and `19.50`
 occupies [6, 11). The space between them belongs to neither style range.
 Slice `line.text` with these offsets. The nested fragments are plain
 records. A line with no emphasis or script has no `styles` property.
+For a lowered digit, [hold the coordinates fixed and change the drawing order](2026-12-18-extraction-fidelity.md#change-the-drawing-order-of-a-formula).
+Compare the fragment text, the digit's style range and the exported line.
 
 For two adjacent lines let `h` be the larger box height. The shared
 `groupLineBlocks` rule starts another block if the lower edge drops by

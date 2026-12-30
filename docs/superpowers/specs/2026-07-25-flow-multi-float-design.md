@@ -1,8 +1,15 @@
 # Simultaneous left+right floats and per-side float stacking — design (db7v.9)
 
+> Implemented (`db7v.9`). [Compare active bands and clearance](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> Check the remaining inset after clearing just one side.
+
+> **Current placement (`blw2.1`).** The stacking rules below apply to side
+> floats. [An in-flow box](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> keeps its width beside active floats. Check [overlap with a right float](../notes/2026-12-30-flow-boxes.md#check-clearance-and-overflow).
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.9 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-25
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.4 (Floating boxes) — shipped
 
 ## Goal

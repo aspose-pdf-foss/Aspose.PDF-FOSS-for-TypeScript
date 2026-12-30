@@ -19,10 +19,9 @@
  * space under its `/StructParents` — so the right page's MCIDs are renumbered
  * in its placed copy (inline `/MCID`s, named `/Properties` entries and every
  * nested form) past the left page's highest, and `preserveStructure` clones
- * its elements with the same offset. A form-level `/StructParents` would give
- * each placed page its own MCID space instead, which is valid PDF; it is NOT
- * used because nothing in this library resolves one — the validator, an
- * element's text and every export would read that content as untagged.
+ * its elements with the same offset. These placed pages use page-owned
+ * MCIDs. The structure reader also supports explicit Form references
+ * through /Stm for logical XML (blmd.3).
  */
 import type { Document } from './document.js';
 import type { Page } from './page.js';
@@ -54,11 +53,10 @@ export interface SideBySideOptions {
   deleteColor?: [number, number, number];
   /** RGB 0..1 for insertions. Default a light green. */
   insertColor?: [number, number, number];
-  /** Write a structure tree: both documents' structure (each clone resolving
-   *  to its own half of every sheet), every mark as an `/Annot` element whose
-   *  alternate text says what changed, in a `Changes` section after them, and
-   *  drawn marks as artifacts. A source that is not tagged contributes no
-   *  structure, and its half stays untagged. Default false. */
+  /** Preserve each source's existing structure on its half of the sheets.
+   *  Highlight annotations get `Annot` elements with alternate text in a
+   *  final `Changes` section. Drawn boxes become artifacts. An untagged
+   *  source contributes no structure. Default false. */
   tagged?: boolean;
 }
 

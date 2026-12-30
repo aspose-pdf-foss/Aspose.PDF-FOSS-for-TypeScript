@@ -1,5 +1,8 @@
 # Scoped rendering comparisons
 
+> For `aq4a.5` and `kcap.1`, [check the changed area](../notes/2026-12-30-document-comparison.md#compare-the-pixels)
+> at two resolutions. Compare the allowance for each page pair with the overall ratio.
+
 Proofreaders comparing revisions can supply ordered, one-based page pairs to
 `Document.CompareRendering` after pages have moved or been inserted. The
 default still pairs by position and compares trailing pages against white.

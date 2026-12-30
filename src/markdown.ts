@@ -14,7 +14,9 @@ export interface MarkdownOptions {
 /** Parse CommonMark 0.31.2 into an abstract syntax tree.
  *
  *  Unrecognized syntax stays literal. The result has no source positions
- *  and can be passed directly to any `AddMarkdown` method. */
+ *  and can be passed directly to any `AddMarkdown` method. Choose `gfm`
+ *  here when reusing the tree. Rendering a tree never reparses its text.
+ *  The tree is independent of page geometry and document font handles. */
 export function parseMarkdown(src: string, options?: MarkdownOptions): MdDocument {
   const gfm = options?.gfm === true;
   // Line endings normalize on entry and NUL becomes U+FFFD, as the spec requires.

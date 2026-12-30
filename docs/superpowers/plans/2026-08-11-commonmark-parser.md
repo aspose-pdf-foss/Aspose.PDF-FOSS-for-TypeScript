@@ -2,6 +2,7 @@
 
 > `gl6o.1` · CommonMark remains the default. The current parser also accepts an optional `gfm` flag.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Compare node types](../../../README.md#compare-commonmark-and-gfm-trees) before checking PDF layout.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

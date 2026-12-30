@@ -20,7 +20,8 @@ import { encodePng } from './pngencode.js';
 import { apply, invert, type Matrix, type Rect } from './text.js';
 
 export interface RenderingCompareOptions {
-  /** Ordered, 1-based pairs. By default compare all pages by position. */
+  /** Nonempty list of existing 1-based pairs in the requested order.
+   *  Omit to compare all pages by position and trailing pages against white. */
   pagePairs?: readonly { oldPage: number; newPage: number }[];
   /** Rectangles excluded from each pair, in the same page space as its result regions. */
   ignoreRegions?: readonly Rect[];
@@ -35,8 +36,8 @@ export interface RenderingCompareOptions {
   /** Changes about this many points apart are reported as one region. Default
    *  6; 0 reports every connected group of changed pixels on its own. */
   mergeDistance?: number;
-  /** Also return a difference image per page: the second document's page
-   *  faded, changed pixels in red, as PNG. Default false. */
+  /** Return a PNG per pair with changes in red over the faded second page
+   *  (first page for a trailing deletion). Default false. */
   image?: boolean;
   /** Render annotation and form-field appearances. Default true. */
   annotations?: boolean;
@@ -52,7 +53,7 @@ export interface PageRenderingComparison {
   changedPixels: number;
   /** Number of unmasked pixels compared. */
   totalPixels: number;
-  /** changedPixels / totalPixels. */
+  /** changedPixels / totalPixels, or zero when every pixel is excluded. */
   ratio: number;
   /** True when this pair's ratio is at or below the allowance. */
   withinAllowance: boolean;
@@ -67,6 +68,8 @@ export interface RenderingComparison {
   pages: PageRenderingComparison[];
   changedPixels: number;
   totalPixels: number;
+  /** Ratio across all unmasked pixels. A low overall ratio can coexist
+   *  with a failed pair. Zero when no pixels are compared. */
   ratio: number;
   /** The requested per-pair limit, including its default of zero. */
   allowedRatio: number;

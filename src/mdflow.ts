@@ -39,7 +39,8 @@ import { rethrowLimit } from './errors.js';
 /** Shared rendering options. `gfm` applies to source strings only.
  *  A supplied {@link MdDocument} is used as parsed. */
 export interface MarkdownFlowOptions extends MarkdownOptions, OperationControlOptions {
-  /** How it renders. Every field optional; see {@link MarkdownStyle}. */
+  /** Configure body, heading and code fonts in {@link MarkdownStyle}.
+   *  Register embedded faces on the destination document. */
   style?: MarkdownStyle;
   /** Supply the bytes for an image destination. `data:` URIs are decoded
    *  without it, since that needs no I/O and this library's core never touches
@@ -391,8 +392,8 @@ function mdTable(n: MdTable, c: Ctx): TableBuilder {
     hyphenate: c.opts.hyphenate || undefined,
   });
   const body = { family: c.st.family, fontSize: st.fontSize };
-  // A header cell selects from the heading family, so its bold face matches
-  // every other heading in the document rather than the body's.
+  // Resolve header emphasis against the heading family. A plain run omits
+  // the regular face and can inherit the table's body font instead (0ee3).
   const header = { family: c.st.heading.family, fontSize: st.fontSize };
   let hasHeader = false;
   for (const row of n.children) {

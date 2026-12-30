@@ -1,5 +1,9 @@
 # Checkbox and Radio-Group Creation Implementation Plan
 
+> Implemented (`dbpr.3`). See the [current example](../../../README.md#create-checkboxes-and-radio-groups)
+> and check [the two-page radio group](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> An unselected new group returns `Off`. Checkbox answers are boolean.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Form.AddCheckbox` / `Page.AddCheckbox` and `Form.AddRadioGroup`,

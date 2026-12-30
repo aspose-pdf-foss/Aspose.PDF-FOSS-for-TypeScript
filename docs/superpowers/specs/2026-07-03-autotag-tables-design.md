@@ -8,8 +8,8 @@
 > Review [the resulting first-row header](../notes/2026-12-19-semantic-figures-and-tables.md#compare-a-schedule-with-an-illustration)
 > when a two-row grid contains two peer values.
 
-> `blmd.2` lets adjacent pages share a table. See the [continuation checks](../notes/2026-12-18-accessible-structure.md)
-> for repeated headers, linked cells and `stitch: false`.
+> `blmd.2` lets adjacent pages share a table. [Compare table owners](../notes/2026-12-18-accessible-structure.md#compare-table-owners)
+> after tagging with each `stitch` setting. An overlapping annotation keeps a repeated header in the tree.
 
 **Issue:** aspose-pdf-foss-for-ts-pwi.3 (under the pwi umbrella; final sub-issue).
 **Date:** 2026-07-03

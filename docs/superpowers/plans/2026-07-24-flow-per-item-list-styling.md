@@ -1,5 +1,8 @@
 # Flow per-item list styling Implementation Plan
 
+> Implemented (`db7v.8`). [Compare item styles at two depths](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> An item indent changes its own body position independently of the depth calculation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let individual `flow.AddList` items override the list-level appearance (font, size, colour, alignment, leading, spacing, indent) by adding style fields to the existing `FlowListItem`.

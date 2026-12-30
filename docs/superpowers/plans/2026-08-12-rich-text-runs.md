@@ -2,6 +2,7 @@
 
 > `gl6o.3.1` · Flow now supports per-line leading, inline images and linked note marks.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Compare font settings](../notes/2026-12-17-markdown-authoring.md#compare-font-settings) for emphasis and inline code on the same line.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

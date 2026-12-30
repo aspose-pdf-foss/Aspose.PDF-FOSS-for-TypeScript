@@ -1,8 +1,16 @@
 # Float clearing controls and deferred-float carry — design (db7v.10)
 
+> Implemented (`db7v.10`). [Check the last deferred float](../notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats).
+> The next column takes pending floats even if no body text remains.
+
+> **Current placement (`blw2.1`).** [Clear a sidebar](../../../README.md#place-a-sidebar-and-a-pull-quote)
+> with `flow.AddFloatingBox(box, { clear: 'both' })`. The block stays
+> together. Only the side float uses the deferred queue. Compare the
+> [two overflow cases](../notes/2026-12-30-flow-boxes.md#check-clearance-and-overflow).
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.10 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-25
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.4 (Floating boxes), db7v.9 (multi-float layout) — both shipped
 
 ## Goal

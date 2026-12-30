@@ -1,5 +1,9 @@
 # Combo Box and List Box Creation Implementation Plan
 
+> Implemented (`dbpr.4`). See the [current example](../../../README.md#edit-combo-box-and-list-box-options)
+> and check [choice values and labels](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Creation stores one selection as a string. A later array assignment retains its shape.
+
 > `as76` · [Editing existing choice options](../../../README.md#edit-combo-box-and-list-box-options)
 > · [Current verification checks](../notes/2026-12-18-form-template-editing.md#editing-choice-options)
 > · [Check a reopened selection](../notes/2026-12-18-form-template-editing.md#remove-the-last-selection-after-reopening)

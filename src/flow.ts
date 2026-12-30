@@ -101,9 +101,10 @@ export interface FlowOptions {
    *  {@link Document.Lang}, so this satisfies PDF/UA's natural-language
    *  requirement for exactly the content this flow adds. */
   lang?: string;
-  /** Push a heading to the next column when the following element cannot place at
-   *  least one line beneath it in the current column. Default true. Overridable
-   *  per heading via {@link FlowHeadingOptions.keepWithNext}. */
+  /** Move a heading that fits when the next measurable block cannot start
+   *  below it. Skipped at a column start, beside a float and before a column
+   *  break or side float. Default true. Override one heading with
+   *  {@link FlowHeadingOptions.keepWithNext}. */
   keepHeadingsWithNext?: boolean;
   /** Hyphenate every paragraph, list and Markdown block of this flow (v9j3.2).
    *  An element's own `hyphenate` wins; `false` turns it off for that element.
@@ -674,7 +675,8 @@ export interface FlowListOptions {
   ordered?: boolean;
   /** First ordinal for an ordered list. Integer. Default 1. */
   start?: number;
-  /** Marker glyph for an unordered list. Default "•" (U+2022). */
+  /** Text marker for this unordered list. Omit for vector bullets cycling
+   *  through disc, ring and square by depth. */
   bullet?: string;
   /** Body + marker font. Default Helvetica. */
   font?: AuthoringFont;
@@ -1404,7 +1406,8 @@ export interface FlowImageOptions {
   width?: number;
   /** Drawn height. Omitted/0 → auto from aspect ratio at the drawn width. >= 0. */
   height?: number;
-  /** Force the decoder; default sniffs JPEG/PNG magic bytes. */
+  /** Override signature detection for JPEG, PNG, BMP or TIFF. Flow uses
+   *  the first TIFF frame. Use Page.AddImage to select another frame. */
   format?: 'jpeg' | 'png' | 'bmp' | 'tiff';
   /** Horizontal alignment within the column. Default 'left'. */
   align?: 'left' | 'center' | 'right';
@@ -1419,8 +1422,8 @@ export interface FlowImageOptions {
   clear?: FlowClear;
 }
 
-/** Options for {@link Flow.AddFloatingBox}: the block-level knobs every flow
- *  element shares. The box's own geometry comes from `Document.NewFloatingBox`. */
+/** Placement options for {@link Flow.AddFloatingBox}. The box's own
+ *  `spacing` adds to both gaps. Set geometry on `Document.NewFloatingBox`. */
 export interface FlowBoxOptions {
   /** Points inserted above the box (dropped at a column top). >= 0. Default 0. */
   spaceBefore?: number;
@@ -1431,7 +1434,7 @@ export interface FlowBoxOptions {
   clear?: FlowClear;
 }
 
-/** An atomic raster image flow block (JPEG/PNG). Sized lazily from the region
+/** An atomic raster image flow block. Sized lazily from the region
  *  width so `place` and `measure` agree; never splits across a column. @internal */
 export class ImageElement implements FlowElement {
   private readonly iw: number;
@@ -1565,8 +1568,8 @@ function buildImageElement(data: Uint8Array, o: FlowImageOptions): FlowElement {
     normalizeClear(o.clear));
 }
 
-/** Build a raster image element (JPEG/PNG). The builder behind
- *  {@link Flow.AddImage}. */
+/** Build a JPEG, PNG, BMP or TIFF block using default image limits.
+ *  The builder behind {@link Flow.AddImage}. */
 export function image(data: Uint8Array, options: FlowImageOptions = {}): FlowElement[] {
   return [buildImageElement(data, options)];
 }
@@ -1703,9 +1706,11 @@ export class Flow {
     return this;
   }
 
-  /** Append a raster image (JPEG/PNG) as its own flow block. Sized to the column
-   *  by default (aspect height); an over-column width is clamped. Atomic — it
-   *  never splits across a column. Chainable. */
+  /** Append JPEG, PNG, BMP or TIFF bytes as one block. By default the image
+   *  fills the available width at its natural aspect ratio. It moves whole
+   *  to a fresh column when necessary and scales down if still too tall.
+   *  Uses default image limits even on a document with custom limits (zy7y).
+   *  Returns this flow. */
   AddImage(data: Uint8Array, options: FlowImageOptions = {}): this {
     this.items.push(...image(data, options));
     return this;
@@ -1869,22 +1874,23 @@ export class Flow {
     return this;
   }
 
-  /** Float `box` to the `left` or `right` of the column; following flow text
-   *  wraps in the narrowed channel beside it and resumes full width below.
-   *  Chainable. */
+  /** Float `box` at a column edge. Following text wraps beside it, leaving
+   *  `box.spacing` points between the box and the text. A box that needs
+   *  more height waits for the next column while later text can pass it.
+   *  Tags follow drawing order. Render throws if even an
+   *  empty column is too short. See {@link AddFloatingBox} for a block. */
   AddFloatBox(box: FloatingBox, side: 'left' | 'right'): this {
     if (side !== 'left' && side !== 'right') throw new TypeError("side must be 'left' or 'right'");
     this.items.push({ kind: 'float', box, side });
     return this;
   }
 
-  /** Place `box` in the flow itself — a pull-quote, callout or formula card. It
-   *  consumes the vertical space it needs and excludes no band, so nothing wraps
-   *  beside it (that is {@link AddFloatBox}). The box keeps its own `width`; it
-   *  is not stretched or clamped to the column. Atomic: one that does not fit in
-   *  what is left of the column moves whole to the next. Its `spacing` applies
-   *  above and below, on top of the flow's `paragraphSpacing`, matching the side
-   *  float. Chainable. */
+  /** Place a fixed-width block. Following text starts below it. Use
+   *  `clear: 'both'` to start below earlier side floats too. Without clearance
+   *  a wide box can overlap a float or extend past the column edge.
+   *  The box moves whole to the next column when space runs out. A box
+   *  taller than an empty column can extend below the bottom margin.
+   *  Its `spacing` adds to the flow and block gaps between elements. */
   AddFloatingBox(box: FloatingBox, options: FlowBoxOptions = {}): this {
     if (!(box instanceof FloatingBox))
       throw new TypeError('box must be a FloatingBox (see Document.NewFloatingBox)');

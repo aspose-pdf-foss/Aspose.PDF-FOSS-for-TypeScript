@@ -68,7 +68,9 @@ function matches(buf: Uint8Array, at: number, kw: number[]): boolean {
   return true;
 }
 
-/** Scan the whole buffer for object headers and `trailer` keywords. O(n). */
+/** Scan the whole buffer for candidate headers and `trailer` keywords.
+ *  Stream data can resemble a header. The caller tries the recorded entry
+ *  first when available, then candidates in descending file offset order. */
 export function sweepObjects(buf: Uint8Array, limits: LoadLimits = LoadLimits.defaults): SweepResult {
   const candidates = new Map<number, ObjCandidate[]>();
   // Every header found counts, duplicates across revisions included: each is

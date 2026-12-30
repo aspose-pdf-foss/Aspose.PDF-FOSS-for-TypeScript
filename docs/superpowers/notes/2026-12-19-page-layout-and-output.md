@@ -122,6 +122,9 @@ For explicitly stored print boxes, [check the PDF/X samples](2026-12-18-standard
 
 ### Null page boundaries
 
+With no usable ancestor, [compare validation and repair](2026-12-17-damaged-pdf-recovery.md#check-page-tree-repairs)
+before relying on the dimensions reported by the getter.
+
 In the same two-page fixture, put `/MediaBox null /CropBox null` on
 the first page instead of assigning rectangles. Use the raw test
 dictionary for this input. The public setters require arrays.

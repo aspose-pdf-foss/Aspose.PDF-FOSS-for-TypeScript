@@ -595,7 +595,8 @@ export function regionOpSpans(doc: Document, page: Page, region: Rect): StreamSp
     else { s.min = Math.min(s.min, addr.opIndex); s.max = Math.max(s.max, addr.opIndex); s.count++; }
   };
   visitContent(doc, page, { glyph: (e) => hit(e.addr, e.quad), image: (e) => hit(e.addr, e.quad) });
-  // Stream order is reading order, and the caller appends one /K kid per span.
+  // Append one /K kid per span in stream order. The page can paint words
+  // in a different order from their visual positions.
   return [...per.values()].sort((a, b) => a.streamIndex - b.streamIndex);
 }
 
@@ -624,8 +625,8 @@ export function wrapRegionOps(
 }
 
 /** Wrap the top-level content of `region` in `/<element.Type> <</MCID n>> BDC …
- *  EMC` under `element` and return the allocated MCID; -1 when the region has no
- *  top-level content (nothing is allocated or written).
+ *  EMC` under `element` and return the first allocated MCID. Return -1
+ *  without writing when no top-level glyph or image intersects the region.
  *
  *  **Invariant:** a region covering several content streams gets one BALANCED
  *  sequence per stream, each with its own MCID, all appended as kids of the one

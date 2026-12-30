@@ -1,5 +1,9 @@
 # Combo box and list box creation
 
+> Implemented (`dbpr.4`). See the [current example](../../../README.md#edit-combo-box-and-list-box-options)
+> and check [choice values and labels](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Creation stores one selection as a string. A later array assignment retains its shape.
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.4`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Builds on: `dbpr.1` (`2026-07-27-form-field-creation-design.md`),

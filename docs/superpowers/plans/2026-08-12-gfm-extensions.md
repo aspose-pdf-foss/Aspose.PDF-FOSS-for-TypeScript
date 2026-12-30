@@ -2,6 +2,7 @@
 
 > `gl6o.2` · The parser now supports footnotes as well. HTML tag filtering remains a separate operation.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Check the parse flag](../notes/2026-12-17-markdown-authoring.md#compare-the-same-input-in-both-modes) with the same source in both modes.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

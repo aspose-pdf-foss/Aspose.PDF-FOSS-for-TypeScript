@@ -52,6 +52,11 @@ the repository sources.
 
 ## Check BMP and TIFF input
 
+For [flow image blocks](2026-12-30-flow-layout.md#move-a-picture-intact),
+check the frame, column and size after pagination. Compare [document
+limits and defaults](2026-12-30-flow-layout.md#compare-image-limits)
+when using the same input as a box background.
+
 On 2026-12-25 each of the seven [BMP files](../../../test/fixtures/bmp/PROVENANCE.md)
 and ten [TIFF files](../../../test/fixtures/tiff/PROVENANCE.md) was embedded,
 saved and reopened. Check `Width`, `Height`, `Bits`, `ColorSpace` and

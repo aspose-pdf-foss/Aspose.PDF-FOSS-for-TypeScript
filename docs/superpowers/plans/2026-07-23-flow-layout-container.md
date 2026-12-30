@@ -1,5 +1,8 @@
 # Flow Layout Container Implementation Plan
 
+> Implemented (`db7v.1`). [Compare column geometry and breaks](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> An empty flow adds a blank page. Rendering appends pages once.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.NewFlow(options)` — a multi-column, auto-paginating flow layout container that appends fresh pages at the end of the document and flows content elements into them, shipping with a minimal `AddParagraph` element.

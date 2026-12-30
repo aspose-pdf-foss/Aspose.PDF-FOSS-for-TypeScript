@@ -1,5 +1,8 @@
 # HarfBuzz shaping references
 
+Use the [saved page checks](../../../docs/superpowers/notes/2026-12-30-multilingual-authoring.md#compare-callback-output-with-the-saved-page)
+to compare these records with the measured widths, mark positions and logical text.
+
 Both TrueType files are byte-for-byte copies of the test subsets in HarfBuzz 10.4.0, commit `3ef8709829a5884517ad91a97b32b9435b2f20d1`. Both use face index 0. The test adapter uses the glyph IDs of these exact files, including the unencoded Khmer subscript glyph. [Pinned font directory](https://github.com/harfbuzz/harfbuzz/tree/3ef8709829a5884517ad91a97b32b9435b2f20d1/test/shape/data/in-house/fonts)
 
 | Font | Upstream filename | SHA-256 | Units per em |

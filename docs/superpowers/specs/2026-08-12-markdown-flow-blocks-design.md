@@ -2,6 +2,7 @@
 
 > `gl6o.3.2` · The three entry points now render tables, links and footnotes and report placement warnings.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Compare placement paths](../notes/2026-12-17-markdown-authoring.md#compare-placement-paths) with a tagged tree and two rectangles.
 
 Design for `aspose-pdf-foss-for-ts-gl6o.3.2`, the second of three pieces of
 `gl6o.3` (Render Markdown into Flow and directly onto a page), itself the third

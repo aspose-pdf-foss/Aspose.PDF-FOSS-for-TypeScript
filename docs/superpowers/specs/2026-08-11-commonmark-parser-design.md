@@ -2,6 +2,7 @@
 
 > `gl6o.1` · CommonMark remains the default. The current parser also accepts an optional `gfm` flag.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Compare node types](../../../README.md#compare-commonmark-and-gfm-trees) before checking PDF layout.
 
 Design for `aspose-pdf-foss-for-ts-gl6o.1`, the first child of the `gl6o` epic
 (Markdown to PDF authoring).

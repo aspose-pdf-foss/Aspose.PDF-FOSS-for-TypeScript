@@ -8,6 +8,13 @@ list below is wrong, whatever our own diff thinks.
 
 ## Distributable reports
 
+For `aq4a`, [count the edits](../../../docs/superpowers/notes/2026-12-30-document-comparison.md#count-the-edits)
+before applying exclusions. The five text edits give four regions and
+eight highlights with default cleanup. [Reopen the tagged sheets](../../../docs/superpowers/notes/2026-12-30-document-comparison.md#reopen-the-tagged-sheets)
+to compare both Word structure trees and the final Changes section.
+Read each highlight description from its element's `Alt`. The logical
+XML carries the marked text of both revisions.
+
 Use the same revisions in [both comparison outputs](../../../docs/superpowers/notes/2026-12-30-inspection-and-output.md#reopen-both-comparison-outputs)
 for `1t5g.2`. Page-by-page comparison treats text that moves across
 a page break as a deletion and insertion. Use the original document-wide

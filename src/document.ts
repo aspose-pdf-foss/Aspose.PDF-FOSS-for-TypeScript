@@ -352,9 +352,9 @@ export interface OpenOptions {
   /** Credential for a public-key (PubSec) document. An external provider
    *  may be called again when reading stored revisions. */
   recipient?: PubSecRecipient;
-  /** Bounds on what this document may cost to open (`ibzo`). Defaults to
-   *  {@link LoadLimits.defaults}; pass `LoadLimits.unlimited()` for input you
-   *  trust. Reads back as {@link Document.loadLimits}.
+  /** Bounds for opening and subsequent work, including stream decoding,
+   *  text extraction and rendering. Defaults to {@link LoadLimits.defaults}.
+   *  Read the policy back through {@link Document.loadLimits}.
    *
    *  A `LoadLimits` and never a bare patch: one shape at the boundary, so every
    *  value reaching a document has been through that class's own validation.
@@ -409,7 +409,9 @@ export type { TrailerChoice } from './rebuild.js';
 /** Recovery performed while opening a PDF. Check {@link Document.Validate}
  *  separately for page-tree issues. Neither check guarantees intact content. */
 export interface RecoveryReport {
-  /** First trigger. Partial object streams alone do not require a file scan. */
+  /** Trigger selected by the reader. A broken xref takes priority over
+   *  individual objects. With a readable xref the order is failed offsets,
+   *  catalog lookup, then partial object streams. Only the last skips a scan. */
   reason: 'startxref-unreadable' | 'xref-unparsable'
         | 'object-parse-failure' | 'root-not-catalog'
         | 'objstm-undecodable';
@@ -685,7 +687,9 @@ export class Document {
    *  can also satisfy this test. An unknown chain returns false. */
   get hasIncrementalUpdates(): boolean { return this.revisions.length > 1; }
   /** Repairs and known losses from opening this file, including partial
-   *  object streams. Undefined after a clean open. For incremental edits
+   *  object streams. Undefined if the reader used no recovery path. Use
+   *  {@link Document.Preflight} to check the original object headers and
+   *  offsets even when this property is absent. For incremental edits
    *  or signing, first save a full rewrite and reopen the new bytes. */
   recovery?: RecoveryReport;
 
@@ -700,8 +704,9 @@ export class Document {
    *  defaults whatever the caller asked for — a lower limit silently had no
    *  effect on the one graph `Open` itself walks.
    *
-   *  The parse boundary (`ibzo.2`) is enforced; the filter and codec boundary
-   *  (`ibzo.3`) and the content and render boundary (`ibzo.4`) are not yet. */
+   *  Stream decoding uses the budget established at opening. Reopen the
+   *  original bytes with a new policy to change all checks consistently.
+   *  Reassignment alone leaves registered streams on the old budget (v89q). */
   loadLimits: LoadLimits;
 
   /** @internal What this document's streams have cost to decode (`ibzo.3`),
@@ -987,6 +992,8 @@ export class Document {
   }
 
   /** Parse PDF bytes under the supplied load limits. Recovery is automatic.
+   *  Opening builds the object model and page index and retains the input.
+   *  For deferred stream reads from a large file use {@link Document.OpenFile}.
    *  For Standard encryption, pass a user or owner password (default empty).
    *  A rejected password raises InvalidPasswordError. Read decrypted content
    *  normally. Save preserves supported encryption unless explicitly changed.
@@ -1475,7 +1482,8 @@ export class Document {
   }
 
   /** Open a PDF synchronously. Regular files of at least 64 MiB use
-   *  positional reads with deferred stream payloads. The same file and
+   *  positional reads with deferred stream payloads. Object dictionaries
+   *  and the page index are still built during open. The same file and
    *  object limits apply as for Open. Keep the input unchanged and call
    *  Close in a finally block after the last operation that reads it.
    *  A whole-file recovery can instead load a snapshot and close the file. */
@@ -2033,7 +2041,10 @@ export class Document {
   /** Serialize the existing structure as XML rooted at `StructTreeRoot`.
    *  Keep authored roles, direct `/A` attributes and marked text from pages
    *  and Form XObjects in reading order. Link labels stay inline. Annotation
-   *  targets, `/Alt` and `/ActualText` are omitted.
+   *  targets, `/Alt` and `/ActualText` are omitted. For a Formula, read
+   *  the element's ActualText for the transcription with script markers.
+   *  An empty tree produces an empty root. The catalog flag alone does
+   *  not establish whether there is a tree.
    *  @throws UnsupportedFeatureError if {@link GetStructTree} returns null.
    *  @see {@link AutoTag} for inferring structure, {@link ExportXml} for form data. */
   ToXml(): string {
@@ -2139,7 +2150,10 @@ export class Document {
    *  One compression applies to every frame. Deflate is the default.
    *  `'none'`, `'lzw'` and `'packbits'` also support every colour mode.
    *  `'g3'` (one-dimensional T.4) and `'g4'` (T.6) require
-   *  `mode: 'bilevel'` or throw TypeError. Choose a global `threshold`
+   *  `mode: 'bilevel'` or throw TypeError. Check this pairing before
+   *  calling with a custom backend. For RGB and gray the backend can
+   *  receive every selected page before the encoder rejects the request.
+   *  Choose a global `threshold`
    *  with optional `dither`, or supply `bradley` for local thresholds.
    *  RGB mode supports a transparent background.
    *  Use `indexed4` or `indexed8` with an opaque background for up to 16 or 256
@@ -2305,7 +2319,9 @@ export class Document {
    *  resolves to a `/Type /Catalog` whose `/Pages` is a `/Type /Pages` node,
    *  every page-tree node is reached once, every intermediate node's `/Count`
    *  agrees with the pages under it, every kid's `/Parent` is the node listing
-   *  it, and every page has a `/MediaBox` on itself or above it.
+   *  it when the parent is indirect, and every page has a `/MediaBox` key
+   *  on itself or above it. A null or malformed entry can pass this last
+   *  check (67xj). Verify the intended page dimensions separately.
    *
    *  Reads the raw object graph, so damage made through a live `Dict` after
    *  Open is visible. Two things are deliberately NOT failures: a
@@ -2378,10 +2394,10 @@ export class Document {
    *  (`dmin.4`), keeping the file's tree shape: a shared node is copied, a
    *  `/Kids` cycle loses its back edge, a wrong `/Count` is recounted (and only
    *  there are `/Kids` entries naming nothing dropped), a stale `/Parent` is
-   *  repointed, and a page with no `/MediaBox` anywhere gets US Letter — the
-   *  size `Page.MediaBox` already reported for it. Returns the issues it
-   *  fixed; afterwards `Validate().Passed` is true unless the catalog itself is
-   *  invalid, which is not repairable.
+   *  repointed, and a page with no `/MediaBox` key anywhere gets US Letter.
+   *  Returns only the issues fixed. An invalid catalog can return an empty
+   *  array. Run {@link Validate} again and read {@link Pages} again for
+   *  current page handles after a repair.
    *
    *  On a sound document it returns `[]` and touches NOTHING, including the
    *  modified flag — a no-op that marked the document modified would turn a
@@ -2576,6 +2592,8 @@ export class Document {
    *  Pages with annotations use structure-based tab order. Inspect
    *  report.annotations for newly attached annotations on a forced pass.
    *  Likely table continuations share one Table unless `stitch` is false.
+   *  This decision persists when saved. {@link GetTables} can also
+   *  return individual page slices without changing those tags.
    *  Inspect the result with {@link GetStructTree} before saving.
    *  @throws UnsupportedFeatureError if {@link IsTagged} is true and
    *  `force` is off. A forced pass reuses the existing tree. */
@@ -2590,9 +2608,10 @@ export class Document {
     return isDict(mi) && this.resolve(mi.get('Marked')) === true;
   }
 
-  /** True when the opened input starts with a /Linearized parameter dictionary
-   *  within the first 1024 bytes. Saving leaves this flag unchanged. Use
-   *  `verifyLinearization(bytes)` to check offsets and hints in the output. */
+  /** Look for the /Linearized marker in the first object within 1,024 bytes
+   *  of the opened input. A string containing the marker can also match.
+   *  Saving leaves this flag unchanged. Check the returned bytes with
+   *  `verifyLinearization` and confirm the version and page count separately. */
   get IsLinearized(): boolean {
     return this.originalSource !== undefined && hasLinearizationHeader(this.originalSource);
   }
@@ -3665,13 +3684,17 @@ export class Document {
    *  coordinate deltas and repeated flags before subsetting.
    *  A configured bound can raise {@link ResourceLimitError}. PFA and PFB convert
    *  to OpenType-CFF without hints. Keep the bytes unchanged through saving.
-   *  Reuse the handle across pages of this document. Registration and
-   *  measurement alone do not embed a font. Saving subsets TrueType outlines
-   *  into FontFile2 with the drawn glyphs, .notdef and all their components.
+   *  Reuse the handle across pages of this document. Register a separate
+   *  handle for each destination, even when reusing a parsed Markdown tree.
+   *  Registration and measurement alone do not embed a font. Saving subsets
+   *  TrueType outlines into FontFile2 with the drawn glyphs, .notdef and
+   *  all their components.
    *  For transformed WOFF2 outlines the subset keeps the reconstructed
    *  coordinate and flag encodings and remaps composite glyph references.
    *  CFF outlines become a CIDFontType0C subset with the used glyphs and
    *  .notdef. If that fails, the writer can embed the whole OpenType face.
+   *  A face with only CFF2 outlines raises {@link UnsupportedFeatureError}.
+   *  Supply a static face for a specific variable-font instance.
    *  Throws {@link UnsupportedFeatureError}/{@link PdfParseError} for an
    *  unsupported container or malformed font. A truncated required table
    *  in a WOFF file can also surface a native RangeError (4p5q). */
@@ -3685,6 +3708,8 @@ export class Document {
   }
 
   /** Read a font file synchronously and register it with {@link AddFont}.
+   *  Check file size separately before calling. The PDF input byte limit
+   *  does not cap this file read. Bind a shaper to the selected face.
    *  Load single-face .woff and .woff2 files directly here. Folder scans
    *  skip web fonts. The file signature selects the decoder. Saving uses
    *  the reconstructed TrueType or CFF program. */
@@ -4007,6 +4032,8 @@ export class Document {
    * rank weights in CSS order. Equal matches use index order. For example,
    * asking for bold italic where only Regular, Bold and Italic exist selects
    * Italic. {@link FontMatch.exact} compares weight and slant only.
+   * CFF2-only faces are skipped during indexing. A variable TrueType face
+   * uses its default outlines. Named instances have no separate entries.
    */
   ResolveFontByName(
     family: string | string[], opts: LoadFontOptions = {},
@@ -4751,7 +4778,10 @@ export class Document {
    *  for a separate coverage verdict and `mergeRevocationEvidence` to
    *  evaluate CMS archives alongside DSS, offline and callback evidence.
    *  Endpoint discovery requires explicit opt-in and covers only signers.
-   *  Enable `shadowAnalysis` to compare signed and current page appearances. */
+   *  Each report includes structural checks. Only the greatest usable signed
+   *  extent can receive `unsignedContent`, and both signature and integrity
+   *  must verify. Enable `shadowAnalysis` for a separate appearance comparison
+   *  per eligible signature. Use VerifyDocumentTimestamps for standalone tokens. */
   async VerifySignatures(opts: VerifyOptions = {}): Promise<SignatureReport[]> {
     const stored = this.storedByteImage();
     if (!stored) return [];
@@ -5544,9 +5574,9 @@ export class Document {
     return this.InsertPage(this.Pages.length + 1, source);
   }
 
-  /** Create a {@link Flow} layout container bound to this document. Queue content
-   *  with `AddParagraph`/`AddColumnBreak`, then call `Render()` to append the
-   *  laid-out pages to the end of this document. */
+  /** Queue content for new pages in this document. Defaults to one A4 column
+   *  with 72-point margins. Call {@link Flow.Render} or {@link Flow.RenderAsync}
+   *  once to append and return the new pages. An empty flow adds a blank page. */
   NewFlow(options?: FlowOptions): Flow {
     return new Flow(this, options);
   }
@@ -5619,7 +5649,8 @@ export class Document {
    *  mapping and placement. For tagged output, `lang` sets the flow section's
    *  language. Only this entry point accepts `title`, which sets `/Info /Title`,
    *  XMP `dc:title` and `/ViewerPreferences /DisplayDocTitle` together.
-   *  Check the finished document with {@link ValidatePdfUa}. */
+   *  Check `skipped` and the saved text for missing characters as well as
+   *  checking the finished document with {@link ValidatePdfUa}. */
   AddMarkdown(src: string | MdDocument, options: MarkdownFlowOptions & FlowOptions & {
       /** Document title. Non-empty. Default: the document's title is untouched. */
       title?: string;
@@ -5806,9 +5837,9 @@ export class Document {
     return { pages, skipped: mergeSkipped(skipped, late.list()) };
   }
 
-  /** Create a {@link FloatingBox} bound to this document. Add content with
-   *  `AddParagraph`/`AddImage`, then float it into a flow with
-   *  `flow.AddFloatBox(box, side)`. */
+  /** Create a fixed-width {@link FloatingBox} for this document. Populate it
+   *  with `AddParagraph` and `AddImage`. Use `flow.AddFloatingBox(box, options)`
+   *  for a block or `flow.AddFloatBox(box, side)` for a sidebar with text wrap. */
   NewFloatingBox(options: FloatBoxOptions): FloatingBox {
     return new FloatingBox(this, options);
   }
@@ -6180,10 +6211,12 @@ export class Document {
     return restyleDocument(this, find, style, options);
   }
 
-  /** Compare this document's text with `other`'s: what was deleted, what was
-   *  inserted and what stayed, each placed on its pages the way `Search` places
-   *  a match. See `CompareTextOptions` for page-by-page mode, character
-   *  granularity, case, per-document regions and table exclusion. */
+  /** Compare words across page breaks by default. Each run includes its
+   *  original page spans. Use `mode: 'pages'` for independent comparisons
+   *  by page number. A replacement has two edit runs and counts as one
+   *  change region. For the shortest edit sequence, set `cleanup: 'none'`
+   *  and check that `minimal` is true.
+   *  @see {@link CompareRendering} for changes to colour, images and layout. */
   CompareText(other: Document, options?: CompareTextOptions): TextComparison {
     return compareText(this, other, options);
   }
@@ -6233,10 +6266,11 @@ export class Document {
     return copy;
   }
 
-  /** Compare how this document and `other` RENDER, page by page: which
-   *  pixels changed, where (in page space), and optionally a difference image.
-   *  Sees what `CompareText` cannot — colour, images, lines — but not what
-   *  changed. See `RenderingCompareOptions`. */
+  /** Compare rendered pages by position or by explicit 1-based pairs.
+   *  Regions and exclusions use the second page's coordinates, falling
+   *  back to the first for a trailing deletion. Set `image: true` for
+   *  PNG differences. Each pair must pass its own changed-area allowance.
+   *  @see {@link CompareText} for the words that changed. */
   CompareRendering(other: Document, options?: RenderingCompareOptions): RenderingComparison {
     return compareRendering(this, other, options);
   }
@@ -6348,9 +6382,10 @@ export class Document {
    *  left and `other`'s on the right, deletions marked on the left and
    *  insertions on the right. Pages align at their displayed tops at full
    *  size. Marks follow each page's crop, clockwise rotation and sheet
-   *  offset. Neither input is changed. See
-   *  `SideBySideOptions` for the comparison options, the gap, colours, and
-   *  annotation or drawn marks. */
+   *  offset. Neither input is changed. Set `tagged: true` to preserve
+   *  existing structure and label highlight annotations. Drawn boxes
+   *  become artifacts. Untagged source content stays untagged.
+   *  @see {@link CompareMarkup} to annotate a copy of one input. */
   CompareSideBySide(other: Document, options: SideBySideOptions = {}): SideBySideResult {
     const plan = planSideBySide(this, other, options); // validates and compares; allocates nothing
     const out = Document.createEmptyDocument();

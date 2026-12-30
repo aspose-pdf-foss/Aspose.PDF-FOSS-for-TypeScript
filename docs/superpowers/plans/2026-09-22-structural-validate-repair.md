@@ -1,5 +1,9 @@
 # Structural Validate() and Repair() Implementation Plan
 
+> Implemented (`dmin.4`). See [current validation and repair](../../../README.md#check-the-live-page-tree)
+> and [reopened fixtures](../notes/2026-12-17-damaged-pdf-recovery.md#check-page-tree-repairs).
+> Opening accepts shared pages (`1lr9`). A null box can suppress repair (`67xj`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.Validate()` (page-tree structural checks) and `doc.Repair()` (fix what it reports, in place), and stop our own page edits from writing a tree that fails those checks.

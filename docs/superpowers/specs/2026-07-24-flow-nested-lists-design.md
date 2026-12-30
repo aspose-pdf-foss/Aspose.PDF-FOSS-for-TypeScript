@@ -1,8 +1,11 @@
 # Flow nested lists — design (db7v.7)
 
+> Implemented (`db7v.7`). [Inspect the saved list hierarchy](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> Child lists restart numbering and inherit ordered or unordered mode.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.7 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.3 (Lists — bulleted / numbered) — shipped
 
 ## Goal

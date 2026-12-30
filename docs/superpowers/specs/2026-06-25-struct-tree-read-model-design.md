@@ -1,7 +1,8 @@
 # Structure-tree read model — design
 
 > `blmd.3` uses the reading model for [logical XML](../notes/2026-12-18-accessible-structure.md).
-> Check mixed text, inline links and marks inside Form XObjects.
+> [Check the Form link and revised attributes](../notes/2026-12-18-accessible-structure.md#check-attribute-values).
+> The Form and its page both use MCID 0. Only the Form supplies the link text.
 
 **Date:** 2026-06-25
 **Status:** Implemented (`pjx.1`). See the [README example](../../../README.md#read-the-structure-tree) and

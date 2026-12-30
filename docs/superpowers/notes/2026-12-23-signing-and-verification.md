@@ -42,6 +42,9 @@ fixtures and callbacks.
 
 ## Check validation data and permissions
 
+For later page edits or trailing data, [compare the saved revisions](2026-12-30-signature-forensics.md#compare-saved-edits).
+Read the structural findings even when both signature checks pass.
+
 - **Signature timestamp (`stw.11`).** Supply a local RFC 3161 provider.
   Inspect `report.timestamp.imprintMatches` and `tokenSignatureValid`.
   Without a provider or required timestamp the example omits this field.

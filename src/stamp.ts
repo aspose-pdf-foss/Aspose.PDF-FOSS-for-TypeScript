@@ -65,8 +65,10 @@ export interface StampOptions extends DecorationOptions {
   /** Standard-14 base font (one of the 12 Latin faces) or an embedded font
    *  handle from {@link Document.AddFont}. Default 'Helvetica'. */
   font?: AuthoringFont;
-  /** Ordered alternatives for a complete text cluster. Supplying this option
-   *  makes missing coverage an UnsupportedFeatureError, including for []. */
+  /** Try the primary face first, then these alternatives for a complete
+   *  cluster. An empty list requires primary coverage. Any list makes a
+   *  missing cluster an UnsupportedFeatureError, including in overflow text.
+   *  Keep a base and its marks together in the same styled run. */
   fallbackFonts?: readonly AuthoringFont[];
   /** Font size in points. Default 12. */
   fontSize?: number;

@@ -1,5 +1,8 @@
 # Flow nested lists Implementation Plan
 
+> Implemented (`db7v.7`). [Inspect the saved list hierarchy](../notes/2026-12-30-flow-layout.md#check-list-numbering-and-style).
+> Child lists restart numbering and inherit ordered or unordered mode.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Extend `flow.AddList` with nesting — sub-lists indent per depth, ordered numbering restarts per sub-list, unordered markers cycle `• ◦ ▪` (drawn as vector shapes), with correct nested PDF/UA `/L` structure.

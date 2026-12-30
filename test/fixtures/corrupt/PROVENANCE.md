@@ -4,6 +4,13 @@ The [recovery suite](../../corrupt-real.test.ts) uses these PDFs for `dxfk.4`.
 See the [verification guide](../../../docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md)
 for the three designs and saved-copy checks.
 
+Run [checkCopy](../../../README.md#check-what-survived-recovery) on
+`qpdf-objstm-source.pdf` and `qpdf-objstm-payload-damaged.pdf`. Both
+inputs retain one revision. First-page text falls from 93 characters to
+zero and remains empty after rewriting the damaged file. Compare the
+[two opening methods](../../../docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md#compare-the-two-opening-methods)
+before changing these fixtures or their expected results.
+
 For `1t5g.1`, [inspect the received bytes](../../../docs/superpowers/notes/2026-12-30-inspection-and-output.md#inspect-the-received-bytes)
 before recovery. Compare the location in the damaged object stream sample
 with the intact qpdf file. A missing cross-reference table can stop

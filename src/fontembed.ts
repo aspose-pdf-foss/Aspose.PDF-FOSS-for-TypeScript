@@ -178,8 +178,9 @@ export function buildEmbeddedFont(
   const baseFont = `${baseTag}+${psName}`;
   descriptor.set('FontName', name(baseFont));
 
-  // /ToUnicode from the shaped cluster map when present (ligatures/reordering),
-  // else the font's reverse cmap; restricted to the published CIDs.
+  // Map character codes to recorded source text, including aliases and
+  // shaped clusters. For a code without recorded text, look up its CID in
+  // the original reverse cmap before any TrueType subset renumbering.
   const rev = font.cmapReverse();
   const hasAliases = codeToGid !== undefined && [...codeToGid].some(([code, gid]) => code !== gid);
   const encoding = new Map(cids.map((cid) => [cid, cid]));

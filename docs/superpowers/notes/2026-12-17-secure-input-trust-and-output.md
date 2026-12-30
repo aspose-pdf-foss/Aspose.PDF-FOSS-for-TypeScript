@@ -109,6 +109,9 @@ Compressed linearization requires at least PDF 1.5 and rejects PDF/A-1. A
 linearized rewrite of an encrypted input requires `encrypt: false`.
 To keep password protection, omit `linearized` and choose a supported cipher.
 
+Check the [marker value and page count](2026-12-24-fast-web-view.md#check-the-version-and-page-count)
+independently in both layouts. Read qpdf's output even when it exits 0.
+
 ## H2 · Authenticated input
 
 The two [iText fixtures](../../../test/fixtures/itext-aesv4/PROVENANCE.md)

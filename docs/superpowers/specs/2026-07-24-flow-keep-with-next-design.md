@@ -1,8 +1,11 @@
 # Flow heading keep-with-next / orphan control — design (db7v.6)
 
+> Implemented (`db7v.6`). [Compare the heading positions](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> The check skips column starts and active float bands.
+
 **Issue:** aspose-pdf-foss-for-ts-db7v.6 (parent epic db7v — Flow layout engine)
 **Date:** 2026-07-24
-**Status:** approved, ready to plan
+**Status:** Implemented
 **Depends on:** db7v.2 (Paragraph & heading elements) — shipped
 
 ## Goal

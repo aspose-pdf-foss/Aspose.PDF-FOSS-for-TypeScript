@@ -2,6 +2,7 @@
 
 > `gl6o.3.2` · The three entry points now render tables, links and footnotes and report placement warnings.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Compare placement paths](../notes/2026-12-17-markdown-authoring.md#compare-placement-paths) with a tagged tree and two rectangles.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -3252,7 +3253,7 @@ describe('markdownElements: blocks', () => {
   });
 
   it('never throws on any input', () => {
-    for (const src of ['', '   ', '#', '```', '> > > >', ' ', '![](']) {
+    for (const src of ['', '   ', '#', '```', '> > > >', '\u0000', '![](']) {
       expect(() => markdownElements(src, { gfm: true })).not.toThrow();
     }
   });

@@ -1,5 +1,9 @@
 # Caller-supplied shaping implementation plan
 
+> See the [callback example](../../../README.md#supply-a-shaping-engine).
+> [Compare tab handling](../notes/2026-12-30-multilingual-authoring.md#compare-layout-controls)
+> with and without strict fallback. Issue `srnm` tracks the difference in single-line width.
+
 Implement the [approved shaping contract](../specs/2026-11-30-caller-shaper-design.md) for Beads issue `hq72.2`. All runtime code uses the existing TypeScript modules and Node built-ins.
 
 ## Register and dispatch the callback

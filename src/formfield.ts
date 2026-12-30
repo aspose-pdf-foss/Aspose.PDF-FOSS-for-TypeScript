@@ -379,12 +379,10 @@ export class Field {
     this.GenerateAppearance();
   }
 
-  /** Restyle this field: border, background and text. Absent keys are left as
-   *  they are, so `SetStyle({ borderColor: [1, 0, 0] })` recolours the border
-   *  and changes nothing else.
-   *
-   *  Validation runs before the first write, so a throw leaves the document
-   *  unmodified — the same invariant field creation holds. */
+  /** Apply the style to every widget and regenerate the appearances.
+   *  A text-only update preserves the border. A border update defaults
+   *  omitted width and style to 1 point and solid (wvx8). Repeat them to
+   *  preserve an existing border. Style validation runs before writing. */
   SetStyle(style: FieldStyle): void {
     const ws = checkFieldStyle(style);
 

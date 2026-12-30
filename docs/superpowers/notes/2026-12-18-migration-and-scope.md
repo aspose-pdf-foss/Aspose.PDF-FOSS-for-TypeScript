@@ -13,6 +13,53 @@ for the current TypeScript calls.
 | `6t2v.4` Word input | A WordprocessingML package reflows through the layout engine. Binary `.doc` is outside this reader. | [Word and LibreOffice inputs](../../../test/fixtures/docx/PROVENANCE.md), [placement](../../../test/docx-import.test.ts) |
 | `6t2v.5` Printing and media | The host owns the queue. Later work (`sxh9.6`) added passive media annotations. Playback remains with the viewer. | [Viewer preferences](../../../test/document-viewerprefs.test.ts), [media tests](../../../test/media.test.ts), [host decision](../specs/2026-12-16-host-print-adapter-design.md) |
 
+## Check the Python scope decisions
+
+The six `dmin` issues cover three API decisions, the page-tree checker
+and two paths for handling CFF2. Use the same input for comparisons.
+
+| Issue | What to verify |
+|---|---|
+| `dmin.1` | [Open large files](../../../README.md#read-and-write-large-pdfs) with the live object model. Compare a 64 MiB unread stream under [both opening methods](2026-12-08-seekable-input-memory.md). Confirm that [the file reader](../../../test/seekable-open.test.ts) enforces bounds even when payload reads are deferred. |
+| `dmin.2` | Use document and page operations directly. Compare their result types with the [file helpers](../../../src/node.ts) before porting code that expects a plugin result. |
+| `dmin.3` | Check the selected family, weight and slant. Variable TrueType uses default outlines. Supply a static instance if the design depends on a particular axis value. |
+| `dmin.4` | [Check and repair the live tree](2026-12-17-damaged-pdf-recovery.md#check-page-tree-repairs). Repeat after reopening. Keep the source recovery report separate. |
+| `dmin.5`, `dmin.6` | [Compare direct loading, embedded programs and folder lookup](2026-12-18-font-sourcing.md#check-cff2-inputs). A readable family name alone does not establish that the face can be drawn. |
+
+### Combine the four Python operations
+
+The [migration table](../../../README.md#map-facade-operations-to-document-and-page)
+maps Merger, Optimizer, TextExtractor and Splitter to this workflow.
+Use two unsigned one-page PDFs labelled “First” and “Second”.
+
+```ts
+import { Document } from '@asposefoss/pdf';
+
+export function preparePacket(a: Uint8Array, b: Uint8Array) {
+  const first = Document.Open(a);
+  const second = Document.Open(b);
+  const packet = Document.Merge(first, second);
+  try {
+    const report = packet.Optimize();
+    const text = packet.Pages.map(page => page.GetText());
+    const pages = packet.Split().map(part => part.Save());
+    return { report, text, pages, pdf: packet.Save() };
+  } finally {
+    packet.Close();
+    second.Close();
+    first.Close();
+  }
+}
+```
+
+The text array was `['First', 'Second']`. Reopening `pdf` gave two
+pages. Each of the two buffers in `pages` opened with the expected
+single label. Compare output page content separately from the counters
+in `report`. The [file merge](2026-12-19-whole-document-merge.md)
+writes one destination. `splitPdfFile` reads the input into memory and
+returns paths in order. A [partial split](../../../README.md#handle-partial-batches)
+can leave earlier outputs in place.
+
 ## Check the migrated result
 
 | Issue | TypeScript operation | Verify |
@@ -154,6 +201,7 @@ can occur even when the PNG bytes match exactly.
 npm test -- test/document-actions.test.ts test/actionscript.test.ts test/aform-noexec.test.ts test/textbytes.test.ts
 npm test -- test/compose-pages.test.ts test/save-version.test.ts test/resize-rules.test.ts test/page-slice-full-sheet.test.ts
 npm test -- test/readme-api.test.ts test/merge.test.ts test/split.test.ts test/node.test.ts
+npm test -- test/seekable-open.test.ts test/page-validate.test.ts test/page-repair.test.ts test/page-tree-shared.test.ts test/control-validation.test.ts test/cff2-refusal.test.ts test/font-cff2-index.test.ts
 npm test -- test/docaction.test.ts test/docjs.test.ts test/aform- test/xfaconvert.test.ts test/xfaconvert-events.test.ts test/xfa-real.test.ts test/xfa-dynamic-oracle.test.ts
 npm test -- test/docx-import test/docx-file.test.ts test/docx-notes.test.ts test/wml-tabs.test.ts test/tab-oracle.test.ts test/spacing-oracle.test.ts
 npm test -- test/document-viewerprefs.test.ts test/media.test.ts test/rich-media-preview.test.ts

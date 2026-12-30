@@ -1,5 +1,9 @@
 # Push button creation, appearance and actions
 
+> Implemented (`dbpr.5`). See the [current example](../../../README.md#position-a-push-button-icon)
+> and check [all three button states](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Buttons accept BMP and TIFF icons too. Check the activation action separately from field triggers.
+
 Issue: `aspose-pdf-foss-for-ts-dbpr.5`
 Epic: `aspose-pdf-foss-for-ts-dbpr` (interactive form-field creation)
 Builds on: `dbpr.1`–`dbpr.4` (through commit `74e7f63`)

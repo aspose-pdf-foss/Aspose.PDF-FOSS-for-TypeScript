@@ -1,5 +1,9 @@
 # Linearization (Fast Web View) Implementation Plan
 
+> For `cu8`, [check the version and page count](../notes/2026-12-24-fast-web-view.md#check-the-version-and-page-count)
+> independently. [The tagged flow example](../notes/2026-12-24-fast-web-view.md#check-a-paginated-flow)
+> compares both layouts after automatic pagination.
+
 > Implemented (`cu8`). See the [README example](../../../README.md#save-and-check-a-fast-web-view-pdf) and
 > [verification checks](../notes/2026-12-24-fast-web-view.md#check-the-input-and-the-saved-bytes).
 > Both cross-reference layouts support primary hints. The original compression refusal below is historical.

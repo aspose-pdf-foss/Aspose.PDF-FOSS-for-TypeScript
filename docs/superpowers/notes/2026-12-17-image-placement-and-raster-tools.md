@@ -161,6 +161,9 @@ For batch exports, check selected page order as well as geometry.
 [render archives](../../../test/page-archive.test.ts) share the snapshot
 contract. A callback returning a promise, a padded row or a mismatched
 size must fail. An opaque background requires every alpha byte to be 255.
+For TIFF, [count callbacks with incompatible fax settings](2026-12-18-raster-output.md#check-when-fax-options-are-rejected).
+RGB and gray document exports can render every selected page before
+reporting the mode error (`dbio`).
 
 ### Compare the preview with the saved pages
 

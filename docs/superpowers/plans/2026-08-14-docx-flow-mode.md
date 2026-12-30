@@ -1,5 +1,10 @@
 # DOCX Flow Mode Implementation Plan
 
+> `c3t7.4` and `c3t7.7` · Flow DOCX writes `w:vertAlign` for inferred
+> [subscripts and superscripts](../../../README.md#read-emphasis-and-script-position)
+> on both tagged and untagged pages. [Check the text in each run](../notes/2026-12-18-extraction-fidelity.md#change-the-drawing-order-of-a-formula)
+> alongside the formatting.
+
 > `btqp` · [FigureContent](../../../src/figurecontent.ts) now owns the shared
 > lookup by page and marked-content ID. See the [figure pairing checks](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources).
 

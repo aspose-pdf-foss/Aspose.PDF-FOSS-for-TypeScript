@@ -1,5 +1,8 @@
 # Scoped rendering comparison implementation plan
 
+> For `aq4a.5` and `kcap.1`, [check the changed area](../notes/2026-12-30-document-comparison.md#compare-the-pixels)
+> at two resolutions. Compare the allowance for each page pair with the overall ratio.
+
 [Design](../specs/2026-12-01-scoped-rendering-comparison-design.md) · Beads `kcap.1`
 
 1. Exercise `Document.CompareRendering` in `test/compare-rendering.test.ts`

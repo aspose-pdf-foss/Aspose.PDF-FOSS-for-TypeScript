@@ -1,11 +1,8 @@
-/** Bounds on what one document may cost to open (`ibzo`).
+/** Per-operation and cumulative bounds for PDF and related input (`ibzo`).
  *
- *  Every parse path in this library is otherwise unbounded — input size, object
- *  count, `/Prev` chain length, nesting depth, decoded stream size, filter
- *  expansion ratio, image pixels, content tokens — and this library's own
- *  invariants record what that costs: one stray byte in a still-encrypted
- *  content stream once grew `parseContentStream`'s op list until the heap died.
- *  The defence was per-site and ad hoc; this is the policy object.
+ *  Check input size at open and bound later work where it happens. A small
+ *  PDF can expand into large streams, images or lists of content operators.
+ *  The fields use different units and scopes. They do not cap process memory.
  *
  *  **Invariant:** a LEAF importing `errors.js` alone, so every rule is drivable
  *  from plain numbers with no PDF built. `errors.ts` imports `LimitField` from
@@ -42,7 +39,8 @@ export type LimitField = (typeof LIMIT_FIELDS)[number];
 /** The complete policy. Every field is a positive integer or `null`. */
 export interface LoadLimitValues {
   // ---- ibzo.2, the parse boundary ----
-  /** Input bytes accepted from a path, buffer or stream. */
+  /** PDF input bytes accepted from a path, buffer or stream. Other importers
+   *  can also check this field. Check separate font files before loading. */
   readonly maxFileBytes: number | null;
   /** Objects in one document, counted as they are PRODUCED: cross-reference
    *  rows across every section, object-stream header pairs, and the headers the
@@ -61,16 +59,18 @@ export interface LoadLimitValues {
   /** Nesting depth, in the COS grammar and in the recursive page, outline, form,
    *  annotation, resource and function graphs alike. */
   readonly maxNestingDepth: number | null;
-  /** Items in one parsed array or dictionary. */
+  /** Items in one parsed array or dictionary, or entries written while
+   *  expanding a character map. */
   readonly maxContainerItems: number | null;
 
   // ---- ibzo.3, the filter and codec boundary ----
-  /** Decoded bytes from one stream. */
+  /** Decoded bytes at each stage of one stream's filter chain. */
   readonly maxDecodedStreamBytes: number | null;
-  /** Decoded bytes across one document — a cumulative budget, so many small
-   *  streams cannot do what one large one may not. */
+  /** Cumulative decoded bytes. For PDF streams, charge each distinct filtered
+   *  stream once. Reading the same stream again retains its original charge. */
   readonly maxTotalDecodedBytes: number | null;
-  /** Decoded size as a multiple of encoded size, over a whole filter chain. */
+  /** Above 1 MiB of PDF filter output, compare each stage's decoded size
+   *  to the original encoded size. */
   readonly maxExpansionRatio: number | null;
   /** Filters in one chain. */
   readonly maxFilterChain: number | null;
@@ -84,7 +84,8 @@ export interface LoadLimitValues {
   readonly maxSalvageProbes: number | null;
 
   // ---- ibzo.4, the content and render boundary ----
-  /** Combined decoded page-content bytes, including a `/Contents` array. */
+  /** Combined page-content bytes, including unfiltered streams. Excludes
+   *  line feeds inserted between members of a `/Contents` array. */
   readonly maxContentBytes: number | null;
   /** Content tokens — operators and operands — one page walk may parse: the
    *  page and every form, pattern and appearance it draws. Document-wide

@@ -5,6 +5,8 @@
 > `cgs` · [Positioned fragments and blocks](../../../README.md#compare-positioned-fragments-and-text-blocks)
 > accept `includeHidden`. Reading modes belong to `GetText`. Compare
 > [drawing order and geometric grouping](../notes/2026-12-23-positioned-text.md) before interpreting columns.
+> [Check the lower edge of a merged run](../../../README.md#check-the-bounds-of-a-merged-run)
+> against individual glyphs before relying on its block bounds (`6zu3`).
 
 > `w7ma.3` added [byte encoding](../../../README.md#encode-extracted-text-as-bytes)
 > after extraction. Choose the reading mode on `GetText` and the file encoding on `encodeTextBytes`.

@@ -2,6 +2,7 @@
 
 > `gl6o.3.3` · Tables use content-based widths. Cells accept links, inline images and notes.
 > See the [current behavior and verification steps](../notes/2026-12-17-markdown-authoring.md).
+> [Check header coverage](../notes/2026-12-17-markdown-authoring.md#compare-placement-paths) when the body and heading faces differ (`0ee3`).
 
 Design for `aspose-pdf-foss-for-ts-gl6o.3.3`, the last of three pieces of
 `gl6o.3` (Render Markdown into Flow and directly onto a page), itself the third

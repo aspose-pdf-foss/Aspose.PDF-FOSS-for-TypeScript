@@ -57,6 +57,9 @@ wrapping and the case where two strings share an outline.
 
 ### Built-in shaping and cursive attachment
 
+For an embedded font with a caller-supplied shaper, [compare callback output](2026-12-30-multilingual-authoring.md#compare-callback-output-with-the-saved-page)
+first. Returning `undefined` delegates a run to the built-in path.
+
 Run the authoring and layout checks for `8u0` and `97x` together.
 
 ```sh

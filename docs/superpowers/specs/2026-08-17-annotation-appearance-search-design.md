@@ -1,7 +1,9 @@
 # Annotation appearance-text search (c3t7.6)
 
-> **Current behaviour (c3t7.6, c3t7.9).** Search visible appearances for quads. Search stored entries separately for bodies, authors, subjects and plain text from `/RC`.
-> [README](../../../README.md#search-text) · [Verification](../notes/2026-12-18-extraction-fidelity.md#search-boundaries)
+> **Current behaviour (`c3t7.2`, `c3t7.6`, `c3t7.9`).** A [region](../../../README.md#scope-a-search-to-a-rectangle)
+> selects glyphs before matching each appearance. [Check a clipped prefix](../notes/2026-12-18-extraction-fidelity.md#cut-a-word-at-the-region-edge)
+> with `wholeWord`. [Stored text](../../../README.md#search-stored-annotation-text)
+> includes bodies, authors, subjects and plain text from `/RC` on all annotations.
 
 Search the text an annotation *draws* — a `/FreeText`'s visible words, a filled
 form field's value — which `searchText` cannot see because `visitContent` walks

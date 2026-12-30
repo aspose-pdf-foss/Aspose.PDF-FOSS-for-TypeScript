@@ -51,7 +51,8 @@ export function revisionFooterEnd(revision: PdfRevision): number | undefined {
   return confirmedFooters.get(revision);
 }
 
-/** Linearization parameters occupy the first indirect object in the header window. */
+/** Textual marker check in the first 1,024 bytes. Like verifyLinearization,
+ *  this can match inside a string and accepts any marker value (vt0t). */
 export function hasLinearizationHeader(buf: ByteInput): boolean {
   const head = new TextDecoder('latin1').decode(buf.subarray(0, 1024));
   const m = /\bobj\b([\s\S]*?)\bendobj\b/.exec(head);

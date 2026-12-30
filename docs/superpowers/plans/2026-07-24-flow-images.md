@@ -1,5 +1,8 @@
 # Flow inline images Implementation Plan
 
+> Implemented (`db7v.5`). [Check image sizing after a break](../notes/2026-12-30-flow-layout.md#move-a-picture-intact).
+> `AddImage` creates a block. BMP and TIFF are supported too. Oversized pictures scale to fit an empty column.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `flow.AddImage(data, options)` places a JPEG/PNG image as its own flow block — column-fitted, aspect-preserving, alignable, atomically paginated, `/Figure`-tagged when the flow is tagged.

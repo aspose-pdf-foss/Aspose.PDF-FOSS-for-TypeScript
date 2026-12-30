@@ -2,6 +2,7 @@
 
 > `dxfk.1` · The reader keeps usable entries and retries failed offsets against scanned copies.
 > See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+> [Compare a wrong header with a failed parse](../notes/2026-12-17-damaged-pdf-recovery.md#check-offsets-and-member-boundaries) before trusting a readable entry.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

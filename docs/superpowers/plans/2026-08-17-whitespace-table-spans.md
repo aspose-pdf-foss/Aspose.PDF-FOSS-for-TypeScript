@@ -1,7 +1,9 @@
 # Whitespace Table Spans Implementation Plan
 
-> **Current behaviour (c3t7.3, c3t7.5).** A borderless heading can span columns. Row spans and nesting need other evidence.
-> [README](../../../README.md#detect-a-borderless-table) · [Verification](../notes/2026-12-18-extraction-fidelity.md#borderless-grids)
+> **Current behaviour (`c3t7.3`, `c3t7.5`).** A [borderless heading](../../../README.md#detect-a-borderless-table)
+> can span columns in an existing grid. A wider heading can prevent grid
+> detection. [Compare three heading widths](../notes/2026-12-18-extraction-fidelity.md#borderless-grids)
+> and check HTML and Markdown separately. Row spans and nesting need other evidence.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

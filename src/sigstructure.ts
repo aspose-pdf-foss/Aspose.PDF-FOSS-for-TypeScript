@@ -5,7 +5,9 @@ import { signatureRevisionEnd, type SignatureField } from './signature.js';
 import { isArray } from './types.js';
 import { revisionFooterEnd, type PdfRevision } from './xref.js';
 
-/** Structural evidence to review independently of the cryptographic verdict. */
+/** Evidence on both approvals and document timestamps. Multiple findings
+ *  can apply to one report. Unavailable source tokens and unconfirmed
+ *  revision boundaries limit the checks the reader can perform. */
 export type SignatureStructureFinding =
   | { kind: 'invalid-byte-range' }
   | { kind: 'signature-dictionary-unavailable' }
@@ -14,7 +16,8 @@ export type SignatureStructureFinding =
   | { kind: 'signed-revision-unverified' }
   | { kind: 'final-revision-unverified' }
   | { kind: 'signature-dictionary-unbound' }
-  /** The offset of the first unsigned non-whitespace byte after the last PDF revision. */
+  /** Zero-based offset of the first non-whitespace byte beyond both the
+   *  last confirmed footer and the claimed signed extent, when usable. */
   | { kind: 'appended-data'; offset: number };
 
 /** @internal Include malformed attempts while leaving empty fields out. */

@@ -20,8 +20,9 @@ export class UnsupportedFeatureError extends Error {
  *  `PdfParseError` to run the recovery ladder must NOT catch this, since a
  *  brute-force sweep over a hostile file is exactly the scan the bound refused.
  *
- *  `limit` names the field, so a caller raises a bound by name rather than by
- *  parsing a message. */
+ *  `limit` names the field. `reached` is the observed count at refusal.
+ *  A decoder can stop early, so this may be less than the full output size.
+ *  `detail` is optional diagnostic context. */
 export class ResourceLimitError extends Error {
   constructor(
     readonly limit: LimitField,

@@ -1,15 +1,11 @@
 /** What decoding one document's streams may cost (`ibzo.3`).
  *
- *  **Invariant, and it is the whole plumbing decision:** a stream finds its
- *  document's policy through a REGISTRY rather than an argument. About ninety
- *  call sites decode a stream, most of them pure modules that were handed an
- *  `inflate` callback and never see a `Document`; threading a policy through
- *  every one of those signatures is a diff where a missed site fails silently.
- *  `Document` registers every stream it holds — parsed, allocated or replaced —
- *  and `filters.ts` looks the stream up. A stream nobody registered (one this
- *  library built in passing, an inline image's synthetic stream) is decoded
- *  under {@link LoadLimits.defaults} with no running total, which is bounded
- *  and never refuses more than the defaults would.
+ *  `Document` registers parsed, allocated and replaced streams so `filters.ts`
+ *  can find their decode budget even when the caller has only a stream and
+ *  an `inflate` callback. Unregistered streams use {@link LoadLimits.defaults}
+ *  with no running total. Register imported and
+ *  synthetic inline image streams with the destination document. Save-plan
+ *  copies keep the original registration and accounting identity.
  *
  *  **Invariant:** the running total counts each DISTINCT stream once, the first
  *  time it decodes. A lifetime total would refuse a long-lived document that

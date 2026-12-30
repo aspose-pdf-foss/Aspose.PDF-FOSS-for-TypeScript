@@ -2,6 +2,7 @@
 
 > `dxfk.1` · The reader keeps usable entries and retries failed offsets against scanned copies.
 > See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+> [Compare a wrong header with a failed parse](../notes/2026-12-17-damaged-pdf-recovery.md#check-offsets-and-member-boundaries) before trusting a readable entry.
 
 Closes `dxfk.1`, the first child of epic `dxfk` (robust parsing of damaged
 files). Parity target: `Aspose-PDF-FOSS-for-Go` `xref_reconstruct.go`.

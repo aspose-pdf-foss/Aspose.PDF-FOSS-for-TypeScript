@@ -1,7 +1,9 @@
 # Export Emphasis Implementation Plan
 
-> **Current behaviour (c3t7.4, c3t7.7, c3t7.8, c3t7.10).** Semantic HTML, Markdown and flow DOCX retain script position. AutoTag now covers multiple content streams.
-> [README](../../../README.md#read-emphasis-and-script-position) · [Verification](../notes/2026-12-18-extraction-fidelity.md#styles-and-content-streams)
+> **Current behaviour (`c3t7.1`, `c3t7.4`, `c3t7.7`, `c3t7.8`, `c3t7.10`).**
+> Semantic HTML, Markdown and flow DOCX retain [emphasis and script position](../../../README.md#read-emphasis-and-script-position).
+> AutoTag marks multiple streams. Check [drawing order](../notes/2026-12-18-extraction-fidelity.md#change-the-drawing-order-of-a-formula)
+> and [word gaps](../notes/2026-12-18-extraction-fidelity.md#compare-word-gaps-across-streams) separately.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

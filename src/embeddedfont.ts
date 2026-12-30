@@ -7,8 +7,11 @@ import { UnsupportedFeatureError } from './errors.js';
 /**
  * An opaque handle to a font program registered with {@link Document.AddFont}.
  * Reuse it with `Page.MeasureText`, `Page.AddText` and `Page.AddTextBlock`
- * on pages of the registering document. Drawing records the glyphs to
- * subset at `Save`. A CFF face can fall back to whole-font embedding.
+ * on pages of the registering document. Markdown styles can share the same
+ * handle. Register the original bytes again for a different document,
+ * including a reopened copy. Resource numbers are local to the owner.
+ * Measurement alone reserves no font. Drawing records the glyphs to subset
+ * at `Save`. A CFF face can fall back to whole-font embedding.
  */
 export class EmbeddedFont {
   /** @internal parsed font program. */

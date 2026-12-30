@@ -107,11 +107,46 @@ With `'g3'` or `'g4'`, expect `TypeError` identifying frame 1. Repeat
 with a default RGB render and fax compression. The caller must select
 bilevel mode explicitly.
 
-On 2026-12-19 the [Java ImageIO reader](../../../test/helpers/VerifyTiffOutput.java)
+On 2026-12-30 the [Java ImageIO reader](../../../test/helpers/VerifyTiffOutput.java)
 verified both directories and every pixel for all three encodings.
 The LZW and PackBits inputs are 129 and 257 pixels wide by 200 high.
 The fax pages are 2689 and 2691 pixels wide by 199 high. Check the
 change in black and white runs near the strip boundary on both pages.
+At 337 bytes per packed row the first strip holds 194 rows. Row 193
+starts black and ends with seven white pixels. Row 194 starts the
+second strip with seven white pixels and ends black (zero-based rows).
+Use the [opt-in command](#run-the-checks) to repeat the independent check.
+
+### Check when fax options are rejected
+
+Use two pages, 120 × 100 and 100 × 120 points, and a
+[custom backend](../../../README.md#use-a-custom-raster-backend) that
+records `pageNumber`. Return an opaque white buffer filled with 255,
+with `stride = 4 * width` and `stride * height` bytes. Reset the call
+log before each export. Set `format: 'tiff'` for page and thumbnail
+output and `maxSize: 24` for thumbnails.
+
+| Export | Calls with RGB or gray and `g3` | Calls with `indexed4` and `g3` | Valid bilevel output |
+|---|---|---|---|
+| First page's `ToImage` | `[1]` | `[]` | One file, one frame |
+| `ToTiff` or `ToTiffAsync` | `[1, 2]` | `[]` | One file, two frames |
+| `ToThumbnails` | `[]` | `[]` | Two files, one frame each |
+
+The two middle columns both end in `TypeError` (`dbio`). Repeat with
+`g4` for the same results. With `lzw` and `packbits`, all four modes
+produce the file and frame counts in the last column. To reject a
+bad pairing before a callback receives the PDF, check the
+[`TiffExportOptions`](../../../README.md#choose-tiff-compression) first.
+
+```ts
+import type { TiffExportOptions } from '@asposefoss/pdf';
+
+function checkFaxMode({ compression, mode }: TiffExportOptions) {
+  if ((compression === 'g3' || compression === 'g4') && mode !== 'bilevel') {
+    throw new TypeError('Fax compression requires bilevel mode');
+  }
+}
+```
 
 ### Verify selected frame order
 
@@ -158,6 +193,25 @@ Each red sample is 0 for black (B) or 255 for white (W). Keep the
 placement at native size to avoid interpolating between pixels.
 This checks the library's own round trip. The Java ImageIO check
 above independently covers multiple pages and strips.
+
+### Check row padding
+
+Pass two copies of the nine-pixel frame to `encodeTiff`. Change only
+the low seven bits of each final byte in the second copy. Read each
+frame with [`decodeTiff(bytes, index)`](../../../src/tiff.ts). The
+writer takes one for black and the decoder returns zero for black.
+The following hex values cover **both** rows of each frame.
+
+| Frame | Input bytes | Decoded LZW or PackBits | Decoded Group 3 |
+|---|---|---|---|
+| 0 | `80 80 7f 00` | `7f 7f 80 ff` | `7f 7f 80 ff` |
+| 1 | `80 ff 7f 7f` | `7f 00 80 80` | `7f 7f 80 ff` |
+
+For these widths, mask bytes 1 and 3 of each decoded frame with
+`0x80`. All results then read `7f 00 80 80`. A difference only in the
+discarded bits has no effect on the nine displayed pixels per row.
+The [Group 3 bitstream test](../../../test/tiff-compression-output.test.ts)
+also checks nonzero padding on a three-pixel row.
 
 ## Verify indexed TIFF frames
 

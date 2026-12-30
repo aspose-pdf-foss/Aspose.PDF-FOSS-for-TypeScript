@@ -1,5 +1,8 @@
 # Signature structure implementation plan
 
+> [Read the eight findings](../../../README.md#interpret-structural-findings) on approvals and document timestamps.
+> [Compare saved edits](../notes/2026-12-30-signature-forensics.md#compare-saved-edits) with a raw tail and a normal incremental update.
+
 Implement the [signature structure design](../specs/2026-11-23-signature-structure-design.md) under `eent.3` using TypeScript with NodeNext `.js` imports, Vitest, and zero runtime dependencies. Track the work in Beads.
 
 1. Write verification tests for clean signatures, tail data, PDF whitespace, a normal incremental update, and malformed range data. Keep the fixtures benign and begin with a red run.

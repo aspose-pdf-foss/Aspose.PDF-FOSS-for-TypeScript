@@ -176,6 +176,13 @@ use the [10u9 verification guide](docs/superpowers/notes/2026-12-17-colour-and-r
 Check the image route and skipped objects, then reopen the saved PDF.
 Compare the masked pixels and every use of a shared image on other pages.
 
+For `dmin`, [compare the Python operations](docs/superpowers/notes/2026-12-18-migration-and-scope.md#check-the-python-scope-decisions).
+Check object parsing separately from deferred file ranges. Exercise
+[CFF2](docs/superpowers/notes/2026-12-18-font-sourcing.md#check-cff2-inputs)
+through direct registration, both folder indexes and a rendered page.
+For [page-tree repairs](docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md#check-page-tree-repairs),
+compare a missing key, a null value and a short rectangle.
+
 For damaged PDFs, compare [original structure](README.md#inspect-pdf-structure-before-recovery),
 [recovery diagnostics](README.md#read-the-recovery-report) and page content
 after a full rewrite. The [dxfk verification guide](docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md)
@@ -202,6 +209,14 @@ the viewer versions and the separate measurement procedure.
 For `cu8`, [check both Fast Web View layouts](docs/superpowers/notes/2026-12-24-fast-web-view.md).
 Compare the input flag with the saved bytes, then reopen. A byte
 appended after the last EOF leaves the header intact but breaks `/L`.
+Also [vary the version and page count](docs/superpowers/notes/2026-12-24-fast-web-view.md#check-the-version-and-page-count)
+without moving the xref. Read qpdf's message even on exit 0.
+
+For `db7v`, [follow a heading across columns](docs/superpowers/notes/2026-12-30-flow-layout.md)
+and a nested list onto the next page. Check positions and tagged order
+separately. Repeat [both saves](docs/superpowers/notes/2026-12-24-fast-web-view.md#check-a-paginated-flow)
+and compare image limits for a picture and a box background.
+
 For `9vv` and `9g8`, [compare ordinary and linearized saves](docs/superpowers/notes/2026-12-17-secure-input-trust-and-output.md#compare-the-four-full-saves).
 Check object packing in the xref rows and hint compression at `/H`.
 Either layout can contain other Flate streams.
@@ -610,6 +625,10 @@ Run the [fragment and block checks](docs/superpowers/notes/2026-12-23-positioned
 when changing glyph advances, grouping or edit handles. Use the same
 page for both reads. Compare drawing order, assembled text, style
 offsets and bounding boxes independently.
+[Move one Courier glyph](docs/superpowers/notes/2026-12-23-positioned-text.md#vary-one-glyph-position)
+to distinguish the word gap from the fragment boundary. At a four-point
+drop the merged box loses the lower edge (`6zu3`). Check the glyph in
+`Search` as well as the reported line and block boxes.
 
 ### Signing and verification (stw)
 
@@ -756,6 +775,9 @@ Use the [workflow table](README.md#choose-a-form-editing-workflow) to
 choose which representation to inspect. A hybrid can hold three distinct
 values in the dataset, the saved XFA instance and the AcroForm field.
 
+- For `dbpr`, [reopen the two-page order form](docs/superpowers/notes/2026-12-30-field-creation.md).
+  Count fields and widgets separately. Compare the stored exports with
+  the displayed labels, then change the border colour on a fresh copy.
 - Run the [template editing checks](docs/superpowers/notes/2026-12-18-form-template-editing.md)
   when changing field ownership, names, page coordinates or copying.
   Retain a handle across a structural edit, then reopen the output.
@@ -796,6 +818,15 @@ font dictionaries (`79lg`). Compare glyph origins and literal search
 after a change of advance widths (`akr3`). For rendering rules, compare
 the pixels and handler calls before and after clearing the rules.
 
+### Flow boxes (blw2)
+
+Run the [placement checks](docs/superpowers/notes/2026-12-30-flow-boxes.md)
+on the [sidebar and pull-quote](README.md#place-a-sidebar-and-a-pull-quote).
+Compare the column width with the remaining width beside the float.
+Check the text origins and the stroke paths separately. A change to
+`border.sides` must preserve both line breaks and measured height.
+Include a full-column overflow case for each placement method.
+
 ### Extraction and HTML import (c3t7, zch2)
 
 - [Extraction checks](docs/superpowers/notes/2026-12-18-extraction-fidelity.md)
@@ -805,6 +836,12 @@ the pixels and handler calls before and after clearing the rules.
   every affected stream's marked content with the same structure element.
   Classify scripts against the page's neighbouring glyphs before grouping
   them by MCID. A marker alone has no reference baseline.
+  [Draw the marker last](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#change-the-drawing-order-of-a-formula)
+  to distinguish a misplaced run from a missing script flag (`ibyr`).
+  Check [inferred and literal spaces](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#compare-word-gaps-across-streams)
+  in the saved exports (`3f2v`). For [regional searches](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#cut-a-word-at-the-region-edge),
+  test a whole word and a clipped prefix. For [borderless headers](docs/superpowers/notes/2026-12-18-extraction-fidelity.md#borderless-grids),
+  vary the heading width until the grid itself disappears.
 - [HTML import checks](docs/superpowers/notes/2026-12-18-html-import.md)
   follow a document from byte decoding through CSS and placement. All
   [three targets](README.md#render-html-to-pdf) share `htmlElementsSteps`.
@@ -921,6 +958,20 @@ The [tagging guide](README.md#infer-and-review-reading-order) and
 - Test explicit child order against reversed painting order. Include a
   nested link, a Form with its own marked content and a whitespace-only
   run. Keep an empty structure tree distinct from an absent one.
+- [Compare marked characters with ActualText](docs/superpowers/notes/2026-12-18-accessible-structure.md#compare-the-transcription-with-the-xml)
+  on the indexed equation. [Check direct and indirect array members](docs/superpowers/notes/2026-12-18-accessible-structure.md#check-attribute-values)
+  separately when exporting bounding boxes (`36u6`).
+
+### Document comparison (aq4a)
+
+Use the [Word revisions](test/fixtures/compare/PROVENANCE.md) with the
+[comparison checks](docs/superpowers/notes/2026-12-30-document-comparison.md).
+The shortest word edit, semantic cleanup and page-by-page comparison
+give five, four and six regions respectively. All three finish within
+budget. Use a layout-only line break to check a span without glyphs
+(`80cv`). Reopen tagged sheets and compare each side's text, highlight
+descriptions and XML separately. For rendering, compare the per-pair
+allowance with the overall ratio after excluding overlapping regions.
 
 ### CJK text and vertical writing (z6wd)
 
@@ -1497,8 +1548,8 @@ Source (`src/`):
   will not parse at the offset the xref gave, or when `/Root` does not resolve to
   a `/Type /Catalog`. What it did and what it cost is surfaced as `doc.recovery`
   (a `RecoveryReport`), `undefined` after a clean parse. The split is by what each
-  half touches: `recover.ts` is pure byte work — `sweepObjects` finds every
-  `N G obj` header and every `trailer` keyword without parsing a single object —
+  half touches. `recover.ts` does byte work. `sweepObjects` collects candidate
+  `N G obj` headers and `trailer` offsets without parsing objects,
   and `rebuild.ts` is the parsing half, identifying structure by *shape* for a
   file that lost the references that would otherwise name it
   (`expandObjectStreams`, `chooseCatalog`, `chooseInfo`, `findEncryptDict`,
@@ -1515,6 +1566,13 @@ Source (`src/`):
   any later found in `lost`. With a readable xref, object failures take
   priority over the catalog check and partial object-stream damage alone
   leaves `repaired` empty.
+  **Check offsets (`dxfk.1–3`).** The reader tries existing entries before
+  scanned alternatives. On a scan without a readable map it tries the
+  last occurrence first. A parseable but misdirected entry can escape
+  recovery (`ttjy`). Compare `Document.Preflight` with the live text.
+  For `/ObjStm` check header padding as well as payload damage (`bsh6`).
+  [Reproduce both cases](docs/superpowers/notes/2026-12-17-damaged-pdf-recovery.md#check-offsets-and-member-boundaries)
+  alongside the [producer fixtures](test/fixtures/corrupt/PROVENANCE.md) (`dxfk.4`).
   **Invariant:** the catalog is chosen **validated first, then latest** — keep
   the candidates whose `/Pages` resolves to a `/Type /Pages`, and among those
   take the highest file offset, which is last-wins and matches append-only
@@ -1658,9 +1716,12 @@ Source (`src/`):
   `RemovePage(page)` finds pages by dictionary — which gives the same result,
   both listings being one page.
 - **pagecheck.ts** — structural integrity of the page tree (`dmin.4`):
-  `checkPageTree(doc, fix)`, behind `doc.Validate()` (`fix` false) and
-  `doc.Repair()` (`fix` true). Five rules: `CatalogInvalid`, `PageTreeShared`,
+  `checkPageTreeSteps` serves both validation methods with `fix` false.
+  `doc.Repair()` calls the synchronous wrapper with `fix` true. The five
+  rules are `CatalogInvalid`, `PageTreeShared`,
   `PageCountMismatch`, `PageParentMismatch`, `PageMediaBoxMissing`.
+  The last rule checks key presence at each level. An unusable value can
+  pass and suppress repair (`67xj`). A repair rebuilds page handles.
   **Invariant:** ONE walk for both modes. A checker and a fixer written
   separately are how the two come to disagree about which nodes are pages; and
   the leaf rule (`/Type /Page`, else a `/Kids` array makes an intermediate
@@ -2284,7 +2345,13 @@ Source (`src/`):
   behind a `wrapField` dispatcher — there is no `SignatureField` class, since that
   name belongs to signature.ts's read-side type, so `AddSignatureField` (`puep.1`)
   returns a base `Field` of type `'signature'` whose `Value` setter still throws —
-  filling one IS signing it;
+  filling one IS signing it.
+  **Creation checks (`dbpr`).** Compare [both entry points](docs/superpowers/notes/2026-12-30-field-creation.md#compare-creation-paths).
+  Page methods bypass the form revision update (`c77e`). A dotted name
+  can exceed the field depth limit during the post-insertion walk (`6900`).
+  For [border edits](docs/superpowers/notes/2026-12-30-field-creation.md#compare-border-updates)
+  inspect `/BS` and the generated stroke. A colour change can reset
+  omitted width and style (`wvx8`).
   `formcreate.ts` owns field *creation* — `/AcroForm` bootstrap, `/DR`+`/DA`
   defaults, hierarchical field-tree wiring and widget construction;
   `fieldstyle.ts` owns the style vocabulary (`WidgetStyle`/`FieldStyle`, their
@@ -2759,6 +2826,13 @@ Source (`src/`):
   the active floats exclude, where those bands end, and where a new box may go.
   It knows nothing about PDF or drawing, so the geometry that is silently wrong
   when reversed is testable without building a file.
+  **Placement (`db7v`).** Heading lookahead needs a whole heading and a
+  measurable successor. Skip it beside a float or at a column start.
+  List indents accumulate by depth. An item override affects its own
+  body only. [Check tags after deferring a float](docs/superpowers/notes/2026-12-30-flow-layout.md#compare-stacked-and-deferred-floats)
+  in drawing order. `buildImageElement` and `floatbox.ts`'s `imageLayer`
+  use [default image limits](docs/superpowers/notes/2026-12-30-flow-layout.md#compare-image-limits)
+  even on documents with overrides (`zy7y`).
   **Invariant (`v9j3.5`):** `FlowOptions.onPage(page, index)` runs inside
   `Render`'s `ensurePage`, right after the page is created and BEFORE any
   content lands on it, so its ink is underneath; `onRendered(pages)` runs once
@@ -2831,13 +2905,22 @@ Source (`src/`):
   atomics — not `isEmptyFlowText` alone; read the latter way such an item gets
   no `/LI` and no `/LBody`, and since the marker is drawn only once the body
   has painted, no bullet either.
-  Note the two placements are different features on one box: `AddFloatBox` is a
-  *side* float (narrows the channel, needs floatstack's band bookkeeping),
-  `AddFloatingBox` is *in-flow* (consumes the band outright, excludes nothing,
-  and never splits — a callout broken across a column reads as a fault, and a
-  box's border and background have no defined way to continue).
-  **Invariant (`zch2.16`):** content taller than an EMPTY column renders rather
-  than refusing the document. An image SCALES (`shrinkToFit`, implemented only
+  **Placement (`blw2.1`).** `AddFloatBox` queues a side float.
+  `floatstack.ts` uses its `width + spacing` to compute the available
+  width. A deferred box can move ahead of
+  the next column's content. A side float taller than a full column throws.
+  `AddFloatingBox` queues a `BoxElement`, which uses the box's own width
+  and height and adds `spacing` to both block gaps. Its height check
+  can accept a box wider than the space beside a float (`y4zw`).
+  [Compare the saved rectangles](docs/superpowers/notes/2026-12-30-flow-boxes.md#check-clearance-and-overflow)
+  with and without `clear: 'both'`.
+  **Border geometry (`blw2.2`).** `floatbox.ts` reserves `border.width` on
+  every side before measuring, even for `sides: 'none'`. `bordersides.ts`
+  supplies the edge flags for the plain and decorated painters. Check
+  [the plain stroke bounds](docs/superpowers/notes/2026-12-30-flow-boxes.md#change-only-the-border)
+  and the single rectangle emitted for all four edges.
+  **Invariant (`zch2.16`):** an in-flow element taller than an empty column
+  can still render. An image SCALES (`shrinkToFit`, implemented only
   by `ImageElement`, which is the one element type with an aspect ratio and no
   other meaning); anything else DRAWS PAST the column bottom. `Render` used to
   throw here, and `doc.AddHtml('<img …>')` reached it for any image whose own
@@ -5711,7 +5794,15 @@ Source (`src/`):
   Appendix A two-phase algorithm: `mdblock.ts` walks lines over a stack of open
   blocks, `mdinline.ts` then runs a delimiter stack for emphasis and a bracket
   stack for links over each leaf's raw text. Nothing here produces PDF — the
-  renderer is `gl6o.3`.
+  renderer is `gl6o.3`. [Compare the two parses](README.md#compare-commonmark-and-gfm-trees)
+  before looking at layout. Passing `gfm` to a renderer with an existing
+  tree leaves the original node types intact.
+  **Saved output (`gl6o.3`, `gl6o.4`).** Run the [same tagged tree](docs/superpowers/notes/2026-12-17-markdown-authoring.md#compare-font-settings)
+  through document, flow and rectangle placement. Compare `skipped`,
+  extracted text, link annotations, embedded programs and `ValidatePdfUa()`.
+  The tree is reusable across documents. Font handles belong to the
+  destination. Check plain table headers separately because a run without
+  an explicit face can inherit the table's body font (`0ee3`).
   `parseMarkdown(src, { gfm: true })` enables the original GitHub extensions
   (`gl6o.2`) and later footnote support. The tag filter is separate from
   parsing. `mdtable.ts` owns the table block grammar (delimiter row,
@@ -9745,6 +9836,9 @@ Source (`src/`):
   and dithering belong to the renderer. [Compare one packed frame](docs/superpowers/notes/2026-12-18-raster-output.md#compare-a-nine-pixel-frame)
   across LZW, PackBits and Group 3 before checking multi-strip output
   with [Java ImageIO](test/helpers/VerifyTiffOutput.java).
+  [Vary the row padding](docs/superpowers/notes/2026-12-18-raster-output.md#check-row-padding)
+  separately. LZW and PackBits copy unused bits while Group 3 stops at
+  the last visible column.
   [Compare the selected frames](docs/superpowers/notes/2026-12-18-raster-output.md#verify-selected-frame-order)
   for `hkyg`. A zero upper bound currently yields a reversed-range
   `TypeError` in the shared selector (`3cv1`).
@@ -9872,6 +9966,11 @@ Source (`src/`):
   translates those CIDs to the new IDs in `/FontFile2`.
   [Reparse the subset](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#follow-a-glyph-through-the-truetype-subset)
   to verify advances and component references even without a `cmap`.
+  [Compare successive saves](docs/superpowers/notes/2026-12-23-text-authoring-and-font-subsets.md#compare-two-saves-of-liberation-sans)
+  before reusing a glyph map. A larger set can renumber a previously
+  drawn glyph. Check `/W` by original CID and `/ToUnicode` by character
+  code. A font's reserved object number is document-local. Passing a
+  foreign handle to a stamp or Markdown can leave a font unpopulated (`o5mm`).
   **CFF mapping (`y18`).** Keep glyph zero, inline local and global
   subroutines and assign each subset glyph its original GID as CID in
   the charset. Widths use CIDs. `/ToUnicode` uses character codes, which
@@ -9929,6 +10028,10 @@ Source (`src/`):
   indexes registered folders lazily and caches by path and scan mode across
   documents. `Document` reads the selected file on load. See the
   [scan rules](README.md#control-which-font-files-are-searched).
+  For `dmin.3`, `dmin.5` and `dmin.6`, skip CFF2-only faces before
+  matching. A readable `glyf` or `CFF ` table alongside `CFF2` keeps
+  a face eligible. Variable TrueType uses default outlines. Compare
+  [indexing and direct registration](docs/superpowers/notes/2026-12-18-font-sourcing.md#check-cff2-inputs).
   **Invariant:** `fontnames.ts` is the ONE owner of the `name` table. `sfnt.ts`
   walked the records itself for ID 6 alone and was free to disagree with this
   one about platform preference — a font may carry both a platform-1 and a
@@ -10498,6 +10601,10 @@ Source (`src/`):
   **clusterfont.ts** resolves ordered authoring fallback without recording
   subset glyphs. The same driver supplies cluster boundaries, measured advances
   and font spans for the PDF show operators.
+  For `hq72.1` and `hq72.2`, [compare the measured and saved runs](docs/superpowers/notes/2026-12-30-multilingual-authoring.md)
+  with the pinned Devanagari and Khmer references. Keep callback cluster
+  offsets in code points. Test a split combining sequence (`astt`) and
+  single-line tab dispatch (`srnm`) separately from block layout.
   Feature maps merge by tag; a styled run is a hard shaping boundary, and bidi
   reorders glyphs within that span rather than reordering paragraph style spans.
 - **tableedit.ts** binds geometry-detected tables to their source streams and
@@ -12502,6 +12609,10 @@ Source (`src/`):
   through the second, which the issue did not mention. Measured: pinning the
   mode there to `'rgb'` reddens exactly the multi-page case.
   `tiffencode.ts` requires packed bilevel frames for both fax encodings.
+  [Count backend calls](docs/superpowers/notes/2026-12-18-raster-output.md#check-when-fax-options-are-rejected)
+  before a mode error (`dbio`). Indexed modes and TIFF thumbnails reject
+  early. RGB and gray page or document exports can reach the raw writer
+  after rendering every selected page.
   `resolveFormat` rejects an unknown mode, bilevel JPEG, a translucent
   background with a non-RGB mode, or a `threshold` outside 0..255 before
   rendering. **Note `threshold` is VALIDATED even where it is not read**, unlike
@@ -13381,13 +13492,14 @@ Source (`src/`):
   they are not executed Ghostscript oracle outputs.
 - **textdiff.ts** — the token-level diff under document comparison
   (`aq4a.1`): `diffSequences(a, b, key, opts)` returning equal/delete/insert
-  `DiffRun`s plus `minimal`, `diffStats` and `tokenizeWords`. Internal: nothing
-  is exported from `index.ts` until `aq4a.2`'s `CompareText` gives it a public
-  surface.
+  `DiffRun`s plus `minimal`, `diffStats` and `tokenizeWords`. The sequence
+  helpers are internal. [Document.CompareText](README.md#read-the-changes-and-counts)
+  exposes page spans and defaults to semantic cleanup. The sequence
+  helper defaults to no cleanup.
   **Invariant:** a pure LEAF importing NOTHING, generic over the token type
   and comparing by a caller's KEY — so a token carries its page, quad and style
   while each side of an equal run keeps its OWN payload, paired index by index.
-  **Invariant:** the answer is MINIMAL — N + M − 2·LCS tokens edited — and the
+  **Invariant:** before cleanup a completed search edits N + M − 2·LCS tokens and the
   suite checks that against an independent O(NM) LCS table over 400 seeded
   random pairs, never against Myers itself (the differential-test rule).
   **Invariant:** past `maxCost` diagonal steps a subproblem becomes a whole
@@ -13506,12 +13618,11 @@ Source (`src/`):
   document compared with itself twice. With offset 0 and one origin per page
   every other caller takes exactly its old path; the 20 structure-preservation
   test files did not move.
-  **Note, and it is a DECISION:** a form-level `/StructParents` would give each
-  placed page its own MCID space (MCRs with `/Stm`), which is valid PDF and
-  needs no renumbering. It is not used because nothing in this library
-  resolves one — `untaggedContentRule`, `StructElement.GetText` and every
-  export read MCIDs through the PAGE's key — so that content would read as
-  untagged here. Supporting it is its own feature.
+  **Form ownership.** Placed pages use the sheet's MCID space. The
+  reader also handles explicit `/Stm` references in source PDFs. Check
+  both the [Form link](docs/superpowers/notes/2026-12-18-accessible-structure.md#check-attribute-values)
+  and [placed Word pages](docs/superpowers/notes/2026-12-30-document-comparison.md#reopen-the-tagged-sheets)
+  before changing the lookup in `struct.ts`.
   **Note, measured:** all 16 mutations aimed at `aq4a.7` redden, three only
   after `test/helpers/build-tagged-mc-shapes-pdf.ts` existed — a named
   property list, a nested form and an inherited `/Pg` are three routes an
@@ -13559,8 +13670,9 @@ Source (`src/`):
   **Invariant:** outside an image, and all of an absent one, is WHITE — what an
   unpainted page shows — so a page only one document has is compared against a
   blank page, and pages of different size against white margins.
-  **Invariant:** the difference image is the SECOND page faded, changes in
-  red. Only a difference WITHIN the tolerance can show which page is the base,
+  **Invariant:** the difference image fades the second page (the first for
+  a trailing deletion) and paints unmasked changes red. Only a difference
+  WITHIN the tolerance can show which page is the base,
   since every other difference is painted red either way.
   **Note, measured, and the harness LIED first:** three mutations read green
   because a test file had stopped PARSING (an apostrophe in an `it` title) and
@@ -16622,11 +16734,17 @@ Source (`src/`):
   content, resource and appearance references without decoding streams. A
   touched ancestor is compared with its signed value so a page-tree bookkeeping
   edit alone does not flag pages that inherit unchanged settings.
+  If the greatest usable extent fails either check, no earlier report gets
+  a summary. [Compare saved edits](docs/superpowers/notes/2026-12-30-signature-forensics.md#compare-saved-edits)
+  before relying on page order (`eh7e`) or inline annotations (`mybh`).
   **shadowanalysis.ts** compares the signed and current page appearances for
   each verified signature when `VerifySignatures({ shadowAnalysis: true })`
   is requested (`eent.2`). It uses the same renderer and scale for each pair,
-  with a bounded sample size. A finding needs a change to a signed mark or a
-  removed page. Overlay evidence needs a layer-specific rerender to corroborate
+  pairing by signed position. The longer side across both crop views sets
+  the shared scale, capped at 1 and 1440 pixels on that side. A finding
+  needs a change to a signed mark or a missing current position.
+  An invalid viewport or rendering failure can skip a page. Propagate
+  load limits. Overlay evidence needs a layer-specific rerender to corroborate
   the earlier appearance. This preserves independent cryptographic and
   permission verdicts.
   **sigstructure.ts** reports signature dictionary and revision evidence by
@@ -16636,6 +16754,9 @@ Source (`src/`):
   Structure checks use the footer confirmed immediately after the parsed
   cross-reference section. The recovery estimate in `PdfRevision.length`
   remains available for callers and cannot establish signed coverage.
+  Use the [same findings](README.md#interpret-structural-findings) for
+  document timestamps. An incremental revision has its own footer.
+  `appended-data` counts from byte zero and skips trailing PDF whitespace.
   **Invariant (chp0.1):** verification opens current and earlier signed byte
   images through `Document.reopen` with the original password or recipient
   and the document's load limits. Cryptographic checks hash the ranges of
@@ -17509,6 +17630,9 @@ Source (`src/`):
   Final `startxref` points to the front section and `/Prev` points forward.
   `/T` addresses the first classic row or the main cross-reference stream.
   [Check both offsets](docs/superpowers/notes/2026-12-24-fast-web-view.md#check-the-input-and-the-saved-bytes).
+  The verifier and `xref.ts`'s `hasLinearizationHeader` both match
+  `/Linearized` as text (`vt0t`). The verifier uses `/N` to read hint rows
+  and can accept fewer rows than there are pages (`x9z7`).
   **Primary hints (`9g8`).** The Flate decision uses the size of the
   initial hint data independently of `compressed`. Subtract the entire
   hint object span (`/H[1]`) from absolute offsets in the hint tables.
@@ -17557,9 +17681,12 @@ Source (`src/`):
   cleanup; started cancelled flows remain consumed, and onRendered is success-only.
 - **loadlimits.ts** — `LoadLimits`, the resource policy for untrusted input
   (`ibzo.1`), read back as `doc.loadLimits`, with `ResourceLimitError` in
-  `errors.ts` beside it. Seventeen fields over four boundaries — parse
-  (`ibzo.2`), filter and codec (`ibzo.3`), content and render (`ibzo.4`),
-  font programs (`ibzo.12`) — each a positive integer or `null`.
+  `errors.ts` beside it. The [nineteen fields](README.md#open-untrusted-pdfs-under-resource-limits)
+  cover parsing (`ibzo.2`), filters and codecs (`ibzo.3`), content and
+  rendering (`ibzo.4`), fonts (`ibzo.12`) and PostScript jobs (`lw8w.1`).
+  Each accepts a positive integer or `null`. [Run the boundary checks](docs/superpowers/notes/2026-12-30-resource-limits.md)
+  under the policy passed to `Open`. Changing `doc.loadLimits` alone
+  leaves registered streams on the previous budget (`v89q`).
   **Invariant (`ibzo.12`):** `maxGlyphOperations` bounds the WORK of one glyph,
   because every font-program gap probed was work hiding behind a bound that
   already existed. Charstring subroutines were capped at 10 levels and TrueType

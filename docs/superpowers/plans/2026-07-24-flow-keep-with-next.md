@@ -1,5 +1,8 @@
 # Flow heading keep-with-next Implementation Plan
 
+> Implemented (`db7v.6`). [Compare the heading positions](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> The check skips column starts and active float bands.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A flow heading that fully fits at a column bottom but leaves no room for the following element's first line pushes to the next column, instead of dangling alone.

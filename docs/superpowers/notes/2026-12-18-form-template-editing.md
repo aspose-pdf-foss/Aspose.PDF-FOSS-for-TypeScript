@@ -2,6 +2,8 @@
 
 Epic `upwl` covers seven operations on existing or newly created forms.
 Start with the [workflow table](../../../README.md#choose-a-form-editing-workflow).
+For a new template, [compare page and form creation](2026-12-30-field-creation.md#compare-creation-paths)
+and [verify partial border edits](2026-12-30-field-creation.md#compare-border-updates).
 For a hybrid PDF, inspect the [native dataset](2026-12-18-xfa-data-and-events.md)
 separately. AcroForm edits leave those packets alone.
 

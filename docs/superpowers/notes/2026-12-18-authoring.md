@@ -2,6 +2,11 @@
 
 For [proof sheets, rotated labels and Standard-14 widths](2026-12-19-proof-sheets-and-text.md),
 compare the saved page geometry with the original layout.
+For [multi-column flow](2026-12-30-flow-layout.md), compare heading placement,
+list hierarchy and the order of deferred floats after reopening.
+For [flow boxes](2026-12-30-flow-boxes.md), compare the width available
+beside a sidebar with the width of the following block. Check the
+content origin with all four edges, a left rule and no stroke.
 
 For opening actions, stored scripts and opt-in form calculations, see
 [the script checks](2026-12-18-migration-and-scope.md#separate-storage-calculation-and-conversion).

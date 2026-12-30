@@ -38,7 +38,9 @@ export interface TextMatch {
 export interface SearchOptions extends TextReadOptions {
   /** Page-space [x0, y0, x1, y1], including all four edges. Filter by
    *  each glyph quad's centre before assembling words and lines, as in
-   *  table extraction. A word crossing the boundary can match in part. */
+   *  table extraction. A clipped prefix can match even with `wholeWord`.
+   *  With `actualText`, the region must include all contributing glyph
+   *  centres for a replacement span to participate. */
   region?: Rect;
   /** Report text the document's default optional-content configuration HIDES.
    *

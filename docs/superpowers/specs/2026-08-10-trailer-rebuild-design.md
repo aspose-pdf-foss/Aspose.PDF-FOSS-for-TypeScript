@@ -2,6 +2,7 @@
 
 > `dxfk.2` · A surviving trailer takes priority. Synthesis records the catalog candidates and metadata source.
 > See the [current behavior and verification steps](../notes/2026-12-17-damaged-pdf-recovery.md).
+> [Compare catalog and Info choices](../notes/2026-12-17-damaged-pdf-recovery.md#check-offsets-and-member-boundaries) for a damaged keyword and a missing tail.
 
 Closes `dxfk.2`, the second child of epic `dxfk` (robust parsing of damaged
 files). Builds directly on `dxfk.1`, whose design is

@@ -11,6 +11,8 @@ Preserve text state outside the edit, including the pen position of the next sho
 Only the flat `GetTextFragments()` results carry edit methods. A successful
 write can invalidate other handles into the same source. Resolve fresh
 handles before another operation. The original snapshots stay unchanged.
+Two source strings can [merge into one readable fragment](../notes/2026-12-23-positioned-text.md#vary-one-glyph-position).
+All three fragment edits require a contiguous byte range in one string.
 A painted replacement can leave the old `/ActualText` searchable (`e8ur`).
 For page-wide cleanup (`kprh.5`), [check the four text-show operators](../notes/2026-12-23-positioned-text.md#verify-page-text-cleanup)
 and the scope of shared Form copies.

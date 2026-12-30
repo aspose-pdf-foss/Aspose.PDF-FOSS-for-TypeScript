@@ -1,5 +1,9 @@
 # Text-Field Flags Implementation Plan
 
+> Implemented (`dbpr.2`). See the [current example](../../../README.md#create-a-text-field-in-a-hierarchy)
+> and check [the six-cell order code](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Comb requires a positive maximum length and excludes multiline, password and file selection.
+
 > [Verify password masking](../notes/2026-12-18-form-template-editing.md#verify-password-masking)
 > with a second field handle acquired before the flag changes. Include
 > both individual field flattening and whole-form generation (`wlzm`).

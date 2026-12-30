@@ -79,6 +79,8 @@ function* visit(
   w.doc.loadLimits.enforce('maxNestingDepth', depth, 'page tree');
   w.seen.add(node);
   ancestors.add(node);
+  // Both branch and leaf checks use key presence alone. Even null or a
+  // malformed array suppresses PageMediaBoxMissing and repair (67xj).
   const boxHere = boxAbove || node.has('MediaBox');
   const kidsVal = w.doc.resolve(node.get('Kids'));
   const kids: PdfObject[] = isArray(kidsVal) ? kidsVal : [];

@@ -1,5 +1,8 @@
 # Flow Paragraph & Heading Elements Implementation Plan
 
+> Implemented (`db7v.2`). [Check text and heading baselines](../notes/2026-12-30-flow-layout.md#follow-the-column-breaks).
+> Paragraphs and headings also accept styled runs and can emit structure tags.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `flow.AddHeading(level, text, options)`, per-element `spaceBefore`/`spaceAfter` spacing on flow text elements, and opt-in logical-structure tagging (`/H1`..`/H6`, `/P`) to the existing flow layout engine.

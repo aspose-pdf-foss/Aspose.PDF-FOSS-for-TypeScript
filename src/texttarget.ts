@@ -14,7 +14,9 @@ import { alignedLineX } from './reflowwrap.js';
 import type { PdfDict } from './types.js';
 
 /** A single occurrence from Page.GetTextFragments(). Methods edit the
- *  live content. Read new handles after a write. Stale targets throw RangeError. */
+ *  live content. A run assembled from multiple text-show strings can
+ *  be read but editing it throws UnsupportedFeatureError. Read new
+ *  handles after a write. Stale targets throw RangeError. */
 export interface EditableTextFragment extends TextFragment {
   /** Replace the painted glyphs. Recheck any marked-content ActualText separately. */
   ReplaceText(text: string): void;

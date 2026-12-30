@@ -1,5 +1,9 @@
 # Text-field flags: Multiline, Password, Comb, MaxLen, ReadOnly, Required
 
+> Implemented (`dbpr.2`). See the [current example](../../../README.md#create-a-text-field-in-a-hierarchy)
+> and check [the six-cell order code](../notes/2026-12-30-field-creation.md#inspect-the-saved-order-form).
+> Comb requires a positive maximum length and excludes multiline, password and file selection.
+
 > `kjdx` · [Create file selection and rich text fields](../../../README.md#create-file-selection-and-rich-text-fields).
 > [Verify field actions, stored markup and generated appearances](../notes/2026-12-18-form-template-editing.md#text-field-variants-and-actions).
 > [Compare the flattened text](../notes/2026-12-18-form-template-editing.md#compare-plain-and-rich-values-after-editing)

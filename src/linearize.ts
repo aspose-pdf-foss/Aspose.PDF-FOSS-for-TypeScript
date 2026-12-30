@@ -895,7 +895,7 @@ export function* serializeLinearizedSteps(
 
 export interface LinearizationCheck {
   /** True when the first object in the 1,024-byte header window contains
-   *  /Linearized. A damaged layout can still return true. */
+   *  /Linearized. A string or an unsupported version can also match (vt0t). */
   linearized: boolean;
   /** Diagnostics include a missing header and problems with offsets, the
    *  two cross-reference sections and the primary hint tables. */
@@ -906,8 +906,9 @@ export interface LinearizationCheck {
  *  sections, including compressed object references. Reads the page-offset
  *  and shared-object tables from raw or Flate-compressed primary hints.
  *  A damaged file can retain its header. Require `linearized` and no errors.
- *  Check the first later shared object's offset independently. This verifier
- *  checks its object number but skips that offset (iw2f). */
+ *  Check the /Linearized value and compare /N with the actual page count
+ *  independently (vt0t, x9z7). The verifier uses /N to read the hint rows.
+ *  It checks the first later shared object's number but skips its offset (iw2f). */
 export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   const errors: string[] = [];
   const text = new TextDecoder('latin1').decode(bytes);
@@ -1034,7 +1035,7 @@ export function verifyLinearization(bytes: Uint8Array): LinearizationCheck {
   }
 
   // 8. Primary hint stream: re-read the page-offset and shared-object tables
-  //    and cross-check every value against the file's actual object positions.
+  //    and compare page starts and selected fields with the physical layout.
   if (hintOff !== undefined && hintLen !== undefined && O !== undefined
       && E !== undefined && N !== undefined) {
     const sMatch = /\/S\s+(\d+)/.exec(hintDictText);
