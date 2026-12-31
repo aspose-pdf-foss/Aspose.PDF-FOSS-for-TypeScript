@@ -1,5 +1,8 @@
 # Typed XMP Writes Implementation Plan
 
+> [Check namespace bindings and typed decimal reads](../notes/2026-12-31-xmp-data-model.md#check-typed-inputs-and-decimal-reads).
+> Test the reserved namespace URI (`ujoe`) independently of the chosen prefix.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.SetXmpValue(namespaceUri, name, value, opts?)` writes any top-level XMP property from a typed input, mirroring the eight /Info-shared properties, all-or-nothing.

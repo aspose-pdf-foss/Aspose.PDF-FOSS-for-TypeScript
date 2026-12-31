@@ -1,5 +1,8 @@
 # Embedded-Program Glyph Widths Implementation Plan
 
+> `imxw.4` · [Compare the two Nimbus Sans advances](../notes/2026-12-17-legacy-fonts-and-functions.md#compare-advances-with-painted-glyphs)
+> with the same program and different PDF widths.
+
 > `g6nt` · When a simple font omits `/Widths`, check for an embedded
 > program advance before applying [Standard-14 metrics](../notes/2026-12-19-proof-sheets-and-text.md#standard-14-advance-widths).
 > [Compare mapped Latin glyphs](../notes/2026-12-19-proof-sheets-and-text.md#check-encoded-latin-advances)

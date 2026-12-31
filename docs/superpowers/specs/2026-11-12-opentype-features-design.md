@@ -1,5 +1,8 @@
 # Selectable OpenType features on text runs
 
+> [Inspect three spans after two saves](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-feature-selection-and-text-extraction).
+> Track inherited `onum` and overridden `liga` in the emitted character codes.
+
 > See the [current public guide](../../../README.md#choose-opentype-features)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 

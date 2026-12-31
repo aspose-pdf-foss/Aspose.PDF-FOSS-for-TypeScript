@@ -2,6 +2,7 @@
 
 > **Implemented (lucg.1).** Use effective spans for both pagination and tagged cells.
 > [Span table rows and columns](../../../README.md#span-table-rows-and-columns) · [Verification](../notes/2026-12-18-authoring.md#table-spans)
+> A free starting column can hide a collision (`7l6p`). [Check the full span width](../notes/2026-12-18-authoring.md#check-a-wide-cell-below-a-row-span).
 
 Design for `aspose-pdf-foss-for-ts-lucg.1`, the first child of the
 `Authoring breadth` epic (`lucg`). The authoring table has had `colSpan` since

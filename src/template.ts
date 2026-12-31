@@ -138,7 +138,8 @@ export class Template {
    *  `[x, y, width, height]` with positive dimensions. The first placement
    *  freezes the form. An empty template throws TypeError. Check page
    *  ownership before calling. A foreign page can save with the drawing
-   *  missing even when this call succeeds (0z9c).
+   *  missing even when this call succeeds (0z9c). Supply all four array
+   *  entries. An absent x or y can leave NaN in the saved matrix (crdp).
    *
    *  Mark each placement independently. An existing `tag` takes precedence
    *  over `alt`, which needs a structure tree to create a Figure. Use

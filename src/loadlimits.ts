@@ -95,6 +95,8 @@ export interface LoadLimitValues {
    *  dimensions are explicit in ordinary built-in rendering. Custom backends,
    *  render archives and Bradley rendering always check it. `composeImages`
    *  counts the padded PNG strip or the sum of all TIFF frame areas.
+   *  ToContactSheet counts the complete grid. CompareRendering checks
+   *  the individual renders and can exceed this budget on the combined grid.
    *  `binarizeBradley` counts all input frame areas together. */
   readonly maxCanvasPixels: number | null;
 

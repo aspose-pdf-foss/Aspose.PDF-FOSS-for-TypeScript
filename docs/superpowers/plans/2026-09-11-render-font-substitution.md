@@ -1,5 +1,10 @@
 # Render-Time Font Substitution Sources Implementation Plan
 
+> **Implementation history (`lqcs`).** This plan covers folder registration and coverage matching.
+> Later changes added symbolic fallback, byte sources and explicit substitution rules.
+> [Supply fonts for rendering](../../../README.md#supply-fonts-for-rendering)
+> · [Compare render font sources](../notes/2026-12-30-font-management.md#compare-render-font-sources)
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Let a caller hand the *renderer* font folders, so a non-embedded font
@@ -1727,12 +1732,10 @@ Then follow `CLAUDE.md`'s Session Completion workflow: `git pull --rebase`,
 
 ---
 
-## Follow-ups to file
+## Completed follow-ups
 
-- **Font programs supplied as bytes** as a render source. `FaceRecord.path` is
-  a filesystem path `LoadFontByName` reads with `readFileSync`, so a bytes
-  source makes it a discriminated union and reaches the authoring path too.
-- **`lqcs.4`** is unblocked but untouched: box an unknown *symbolic* font
-  rather than substituting Latin. Note it interacts — a symbolic font may now
-  match an installed face by name, which is the right answer and changes what
-  "no face matches" means for that issue.
+- `lqcs.4` added [placeholder checks for unknown symbols](../notes/2026-12-30-font-management.md#check-symbols-with-and-without-render-sources).
+  A registered face can still match by coverage before this check (`wfhh`).
+- `lqcs.5` added `AddRenderFont(bytes, { faceIndex })`. A separate map
+  holds the parsed program for each byte record. The authoring index
+  retains its existing file records. [Compare byte and folder registration](../notes/2026-12-30-font-management.md#compare-render-font-sources).

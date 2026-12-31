@@ -1,5 +1,8 @@
 # XMP RDF data model: parse and serialize (`o6uu.1`)
 
+> [Check both fixture packets after a public API edit](../notes/2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet).
+> Compare structured values and identifier qualifiers separately from XML bytes.
+
 Epic `o6uu` (XMP as a data model). This issue builds the model and nothing
 else; wiring it under `readXmp`/`buildXmp` is `o6uu.3`, qualifiers and URI
 values are `o6uu.2`.

@@ -3,7 +3,8 @@
 // Toolbox, and src/dfont.ts reads it back. NOTE THE HAZARD, recorded in the
 // design and in PROVENANCE.md: this builder and that reader share one reading
 // of the format, so the suite proves they agree, NOT that either matches what
-// Apple writes. There is no real .dfont in test/fixtures/.
+// Apple writes. test/dfont-real.test.ts checks the independent FontForge
+// fixture. Keep these cases for resource types that precede sfnt.
 
 function u32b(v: number): Uint8Array {
   return Uint8Array.from([(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff]);

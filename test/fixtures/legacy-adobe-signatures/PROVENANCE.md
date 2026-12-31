@@ -32,6 +32,12 @@ Both CMS certificate sets contain the signer and intermediate.
 Use copies in memory for [the two review appends](../../../docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends).
 The hashes below identify the original files before either edit.
 
+[Compare field and report evidence](../../../docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#compare-the-field-and-the-report)
+before making any edits. For the [metadata and rotation check](../../../docs/superpowers/notes/2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation),
+use in-memory copies and reopen between appends. The resulting byte
+counts describe the current library's output. Only the original files
+are independent OpenSSL fixtures.
+
 ## Production and independent checks
 
 The PDF producer reserved a fixed-size hex string for `/Contents`, filled in

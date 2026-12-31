@@ -2,6 +2,9 @@
 
 > **Implemented (l1my.1–4).** The index now handles collections, extensionless files and opt-in sniffing.
 > [Find a font by family name](../../../README.md#find-a-font-by-family-name) · [Verification](../notes/2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+> [Test file selection](../notes/2026-12-18-font-sourcing.md#check-file-selection), [relative paths](../notes/2026-12-18-font-sourcing.md#check-folder-cache-identity)
+> and [large collection headers](../notes/2026-12-18-font-sourcing.md#compare-collection-and-suitcase-indexes).
+> Use absolute paths if the working directory can change.
 
 Issue: `l1my.1`, under epic `l1my` (Font sourcing by name, `gap-vs-go`).
 Date: 2026-08-24.

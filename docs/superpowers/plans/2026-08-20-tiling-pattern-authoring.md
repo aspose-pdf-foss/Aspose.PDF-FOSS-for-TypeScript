@@ -5,6 +5,8 @@
 > The two-name colour-space selection below needs correction (`sudz`).
 > [Test the renderer separately](../notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
 > with a named Pattern colour space (`tw9i`).
+> [Check tile resources](../notes/2026-12-18-authoring.md#check-tile-resources) for foreign handles,
+> nested colour selections, sparse RGB triples and failed callbacks.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

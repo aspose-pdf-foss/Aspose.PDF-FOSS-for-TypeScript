@@ -1,5 +1,8 @@
 # PostScript Graphics Implementation Plan
 
+> **Implemented (`lw8w.2`).** [Compare blank, explicit and trailing pages](../notes/2026-12-31-postscript-import.md#reopen-two-print-jobs)
+> after saving. [EPS uses a fixed device](../notes/2026-12-31-postscript-import.md#check-eps-bounds-and-previews) with its own `showpage` policy.
+
 Use superpowers:subagent-driven-development or superpowers:executing-plans,
 according to the user's execution choice. Track progress and rulings in Beads.
 Repository instructions prohibit a Markdown task-progress ledger.

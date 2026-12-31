@@ -48,6 +48,7 @@ export interface OptimizeOptions extends OperationControlOptions {
   dr?: boolean;
   /** Remove eligible simple Type 1 programs naming a Latin Standard-14 face.
    *  Off by default. Viewer substitution can move ink despite unchanged widths.
+   *  Incomplete /Widths can also lose advances supplied by the program.
    *  Every user of a shared descriptor must qualify. PDF/A, PDF/X and PDF/UA
    *  declarations block removal. See `unembedded` and `unembedSkipped`. */
   unembedStandard14?: boolean;
@@ -58,7 +59,8 @@ export interface OptimizeOptions extends OperationControlOptions {
   /** Opt into lossless JBIG2 generic regions for indirect 1-bit DeviceGray
    *  images and stencils. Replace only smaller payloads. Existing image
    *  codecs, Brotli and documents declaring PDF/A-1 produce skips in
-   *  `report.jbig2`. Inline images are outside the scan. */
+   *  `report.jbig2`. Inline images are outside the scan. Optimize before
+   *  saving with Brotli so the scan still has a supported input filter. */
   jbig2?: boolean;
 }
 

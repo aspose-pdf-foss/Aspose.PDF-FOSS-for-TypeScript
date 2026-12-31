@@ -1,6 +1,7 @@
 # Type 4 PostScript calculator functions
 
-> **Implemented.** An evaluation fault uses range midpoints for the affected input.
+> `imxw.3` · [Compare calculator results](../notes/2026-12-17-legacy-fonts-and-functions.md#compare-calculator-results)
+> for a detected fault, non-finite arithmetic (`6geo`) and large shifts (`gn1w`).
 > See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
 > and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
 

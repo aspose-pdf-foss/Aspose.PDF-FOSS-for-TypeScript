@@ -2,6 +2,8 @@
 
 > [Two-pass drawing example](../../../README.md#draw-a-gradient-stroke)
 > · [Saved pixel and graphics state checks](../notes/2026-12-18-authoring.md#gradient-strokes)
+> [Fill a path with a gradient](../../../README.md#fill-a-path-with-a-gradient)
+> · [Compare colour and alpha stops](../notes/2026-12-18-authoring.md#compare-colour-and-alpha-stops)
 
 Issue: `aspose-pdf-foss-for-ts-menf`, the last follow-up filed by
 `2026-07-30-axial-gradient-fill-design.md` (epic `lqp5`).

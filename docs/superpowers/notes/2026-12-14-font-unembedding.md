@@ -113,6 +113,10 @@ also cover PDF/X-1a and PDF/X-3 files with identification only in `/Info`.
 
 ## Convert after removing the program
 
+Before converting, [check for incomplete widths](2026-12-17-font-recovery-and-postscript.md#check-widths-before-removal).
+A glyph that relies on the embedded program for its advance can lose
+that spacing when the program is removed (`vw4u`).
+
 This follow-up checks the built-in renderer and PDF/A-2b validator
 for `29z6.4` and `29z6.6`. The viewer measurements above use different
 inputs. Use the [unembedding fixture](../../../test/optimize-unembed.test.ts)
@@ -141,6 +145,10 @@ npm test -- test/optimize-unembed.test.ts test/pdfa-std14.test.ts test/unembed-d
 ```
 
 ## Reproduce
+
+To isolate the effect of an external substitute after unembedding,
+[compare render font sources](2026-12-30-font-management.md#compare-render-font-sources)
+on the saved PDF. Keep one render without registered sources as the control.
 
 Run from the checkout with project dev dependencies installed on Windows.
 This run used source `8ece2cfc`, Node v24.16.0, Windows build 26300,

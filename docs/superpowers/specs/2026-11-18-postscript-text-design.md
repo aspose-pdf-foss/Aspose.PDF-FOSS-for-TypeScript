@@ -1,7 +1,10 @@
 # PostScript text
 
 > `jlcc.2` adds horizontal Identity-H jobs with downloaded CIDFontType 2 fonts.
-> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+> [Compare two CID maps](../notes/2026-12-17-font-recovery-and-postscript.md#compare-two-cid-maps)
+> using the [printer job example](../../../README.md#import-downloaded-truetype-fonts).
+> For `lw8w.3`, [supply one font](../../../README.md#supply-a-font-for-one-print-job)
+> and [check the job-local alias](../notes/2026-12-31-postscript-import.md#check-a-job-local-font) before testing downloaded glyphs.
 
 Issue `aspose-pdf-foss-for-ts-lw8w.3`. Design approved by the user on
 2026-11-18.

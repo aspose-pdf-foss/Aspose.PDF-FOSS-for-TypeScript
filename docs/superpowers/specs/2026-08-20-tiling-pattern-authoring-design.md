@@ -5,6 +5,8 @@
 > The two-name colour-space selection below needs correction (`sudz`).
 > [Test the renderer separately](../notes/2026-12-18-page-rendering.md#tile-colour-and-opacity)
 > with a named Pattern colour space (`tw9i`).
+> [Check tile resources](../notes/2026-12-18-authoring.md#check-tile-resources) for foreign handles,
+> nested colour selections, sparse RGB triples and failed callbacks.
 
 Design for `aspose-pdf-foss-for-ts-lucg.2`, the second child of the
 `Authoring breadth` epic (`lucg`). `graphics.ts` registers shading patterns
@@ -167,13 +169,12 @@ operator inside a `PaintType 2` tile (32000-1 §8.7.3.1) — the colour arrives
 from the `scn` at use time — so emitting them produces bytes no viewer honours.
 A silent no-op there reads as a rendering bug for an afternoon.
 
-**Invariant:** degenerate cases are refused at authoring time, not painted as
-nothing. A zero or negative `width`/`height`, a non-positive `xStep`/`yStep`,
-or a callback that emits no operators throws `TypeError` and allocates nothing,
-so a rejected call leaves the document byte-identical. This differs on purpose
-from `gradientPaint`, whose degenerate cases *collapse to a solid* — a gradient
-with one stop still has a defensible colour to paint, while an empty tile has
-no defensible ink.
+Widths, heights and repeat steps must be positive finite values. An
+empty operator list raises `TypeError` before allocating the tile stream.
+A callback can allocate its own resources first. If it later fails,
+compare object counts as well as saved bytes (`a22n`). Check nested
+pattern selections (`19g1`) separately from the direct colour and
+gradient guards.
 
 ### 3. The lattice
 

@@ -8,8 +8,9 @@ generator tests launch a fake Node child solely to exercise orchestration.
 
 This is bounded evidence for these sources, fonts, encodings and devices, not
 general PostScript conformance. The original literal-test corpora remain useful
-and are not retroactively described as independent oracles. `lw8w.6` remains
-separate. No runtime dependency or public API was added.
+and retain their original provenance. The [fractional loop comparison](../../../docs/superpowers/notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits)
+records a separate compatibility decision (`lw8w.6`). No runtime
+dependency or public API was added.
 
 ## Inputs and licenses
 
@@ -70,6 +71,14 @@ and extracted setup files were also retained in generation scratch logs. The
 portable `inputs/setup/` copies document each independently specified host and
 Fontmap; substitute `<ROOT>` with the absolute repository path. The runner
 reconstructs these files and records their actual-byte hashes in the manifest.
+
+For `lw8w.7` the [runner](../../../scripts/postscript-oracle-runner.ts)
+uses `node:path`'s `delimiter` to join the `--permit-file-read` entries
+for both output devices. Expect a semicolon on Windows and a colon on
+POSIX. The Windows regeneration matched all 28 reference files.
+[Generator tests](../../../test/postscript-oracle-generator.test.ts)
+also check simulated POSIX arguments. A native POSIX regeneration
+was outside that check.
 
 ## Device and font policy
 
@@ -174,6 +183,8 @@ The focused DSC regression failed before the correction. The scanner now accepts
 that outer boundary before the trailer while preserving nested matching and
 counted-data refusals. The real untouched tiger import is required too.
 The scanner reports a second outer terminator as malformed (`lw8w.8`).
+[Compare implicit and explicit closures](../../../docs/superpowers/notes/2026-12-31-postscript-import.md#check-eps-bounds-and-previews)
+with the smaller DSC fixtures before rerunning tiger.
 
 Mutation evidence and final verification are recorded with this issue in Beads.
 The mutations target page width, omitted clipping, removed clipped paint,

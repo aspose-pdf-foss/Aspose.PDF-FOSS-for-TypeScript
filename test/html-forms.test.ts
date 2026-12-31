@@ -20,8 +20,8 @@ describe('pageFormControls — text', () => {
   });
 
   it('positions it absolutely, in points, from /Rect', () => {
-    // Fixed mode places everything in pt; a control that is not positioned
-    // lands at the top of the page rather than on its field.
+    // This checks the control's inline style. The page uses px, so this
+    // alone cannot establish alignment with the drawing (dnqg).
     expect(controls()).toMatch(/left:[\d.-]+pt;top:[\d.-]+pt;width:[\d.]+pt;height:[\d.]+pt/);
   });
 });

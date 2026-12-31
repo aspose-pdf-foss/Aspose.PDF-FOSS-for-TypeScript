@@ -1,6 +1,8 @@
 # Opt-in marked-content text extraction
 
 > `kprh.1` · [Match marked content to glyphs and check the saved replacement](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+> [Compare clipping and search bounds](../notes/2026-12-23-positioned-text.md#compare-replacement-bounds)
+> on the same span, then check a structure element separately.
 
 Callers can request `{ actualText: true }` on `Page.GetText` and `Page.Search`. A replacement covers its enclosing marked sequence, including nested content and glyphs painted by Forms. Search for any part of a replacement returns the glyphs and line boxes for the whole span. The default read path and all editing operations use decoded glyph text. A glyph replacement can leave the old semantic label in place (`e8ur`).
 For the separate page-wide operation (`kprh.5`), [check text cleanup](../notes/2026-12-23-positioned-text.md#verify-page-text-cleanup)

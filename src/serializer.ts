@@ -56,9 +56,11 @@ export interface SerializeOptions extends OperationControlOptions {
    *  existing compression. LZW, RunLength and Brotli replace the chain.
    *  `BrotliDecode` declares the PDF Association extension on the output
    *  catalog and requires a compatible PDF 2.0 reader. PDF/A and PDF/X
-   *  validation flag Brotli streams. Image codecs, XMP and structural
-   *  streams are exempt. The pass resolves indirect stream types,
-   *  filters and decode parameters against the renumbered objects.
+   *  validation flag Brotli streams. Replacing the streams on a later
+   *  save can leave the extension declaration in the catalog (twje).
+   *  Image codecs, XMP and structural streams are exempt. The pass
+   *  resolves indirect stream types, filters and decode parameters
+   *  against the renumbered objects.
    *  ASCII wrapping can leave binary data elsewhere in the file.
    *  Filtering precedes encryption and works with
    *  compressed output. Incremental, linearized and sign-on-save
@@ -67,6 +69,8 @@ export interface SerializeOptions extends OperationControlOptions {
   /** Append changes to a PDF opened from bytes or a file. An append preserves
    *  earlier bytes and object numbers, including earlier versions of edited
    *  content. The result is a complete PDF. Reopen it to chain another edit.
+   *  An explicit append on an unchanged ordinary unsigned file can add an
+   *  empty cross-reference subsection. Inspect Revisions on the reopened PDF.
    *  New or recovered documents and same-session signatures cannot append.
    *  Omit for automatic selection. A bound signature byte range or the AcroForm
    *  AppendOnly bit at open selects preservation, even for nested fields.

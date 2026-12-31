@@ -108,6 +108,8 @@ CropBox. All three modes return `BC`. The baseline endpoints have a
 centre. Compare [semantic matches](../../../test/actual-text.test.ts)
 with the painted glyphs before choosing an edit.
 
+### Compare replacement bounds
+
 Use `buildSimpleTextPdf` with Courier and this content to reproduce `e8ur`.
 
 ```text
@@ -119,17 +121,79 @@ Both matches for `f` point to the same two glyphs. Replace the first
 fragment with `Z` and reopen. The painted text now reads `Z`, but the
 semantic read still returns `office` and a semantic search still finds `fi`.
 
+Run [`inspectSpan`](../../../README.md#compare-a-semantic-match-with-its-source)
+on the original page. All three reading modes give `office` with
+`actualText: true`. Each `f` points to codes 88 and 89 and the same
+`[20, 80, 32, 90]` box. Use one rectangle for both calls.
+
+| Bounds | `GetText` with `rectangle` | `Search('f')` hits with `region` |
+|---|---|---|
+| `[20, 80, 32, 90]` | `office` | 2 |
+| `[22, 76, 30, 94]` | Empty | 2 |
+| `[20, 80, 25, 90]` | Empty | 0 |
+
+The middle box includes both centres but cuts the advances. The last
+includes only one centre. Neither yields a partial replacement string.
+
+This untagged page gives `<pre><code>XY</code></pre>` in semantic HTML
+and `XY` in a fixed span. For the [tagged paragraph](../../../README.md#compare-semantic-html-with-page-text),
+`ActualText` on the structure element supplies `Deux colis` to semantic
+HTML. Both page reads return `2 colis` and a search for `Deux` with
+`actualText: true` has no hits. After `RemoveAllText()` and a save,
+both page reads are empty but the paragraph still exports as
+`<p lang="fr">Deux colis</p>`. Inspect the tree separately.
+
+### Trace a column break and a page break
+
+Use the first [paragraph fixture](../../../test/paragraph-read.test.ts).
+Save and reopen, then compare `doc.GetParagraphs()` with the
+[joined read](../../../README.md#follow-a-paragraph-across-columns-and-pages).
+
+| Page | Separate text | Quad | Location in joined result |
+|---|---|---|---|
+| 1 | `This text\ngoes into` | `[20, 168, 74, 190]` | First part |
+| 1 | `continues\nand flows` | `[160, 168, 214, 190]` | `continuations[0]` |
+| 2 | `onto page two.` | `[25, 220, 109, 230]` | `continuations[1]` |
+
+The joined paragraph keeps all five lines. Its `text` inserts one space
+at each join and keeps the line breaks inside each part. Calling the
+page method on page 1 stops after `and flows`. A joined handle refuses
+`Align` even if the caller deletes the public `continuations` property.
+
+### Measure one edit at a time
+
 For `kprh.3`, run the [two-label example](../../../README.md#edit-a-positioned-fragment).
+Check `Total` at (72, 700) and red `Paid` at `[84, 640, 108.012, 652]`.
 Only the second label moves and changes to `Paid`. Try the old handle
 again and expect `RangeError`. Verify an unencodable replacement leaves
 the original handle usable. For a repeated Form, compare both occurrences
 and the position of the next glyph.
 
-Read a column break with and without `joinContinuations`. Check the first
-`quad` and each continuation's `pageNumber` and `quad` separately. Use the
-document method for a page break. A joined handle refuses `Align` even if
-the caller deletes the public `continuations` property. For an independent
-paragraph, compare `justify` and `fullJustify` on its final line.
+In [the occurrence tests](../../../test/identified-text-edits.test.ts),
+use Courier at 10 points and `20 100 Td (same) Tj 0 -20 Td [(same) -2000 (tail)] TJ`.
+Move the second `same` by (4, 3), read it again, restyle with
+`color: [1, 0, 0]`, read again and replace with `paid`. Compare the saved
+glyphs and the last word to catch a shift in the rest of the `TJ` array.
+
+| Word | Original quad | Saved quad |
+|---|---|---|
+| First `same` | `[20, 100, 44, 110]` | Unchanged |
+| Second `same` | `[20, 80, 44, 90]` | `[24, 83, 48, 93]`, `paid` with RGB `[255, 0, 0]` |
+| `tail` | `[64, 80, 88, 90]` | Unchanged |
+
+For [alignment](../../../README.md#align-one-paragraph), use a fresh
+Courier page at 10 points for each mode and draw
+`20 180 Td 12 TL (a b) Tj T* (long longest) Tj T* (c d) Tj`.
+After reopening, compare the right edges of `b` and `d`. The middle
+line sets the paragraph width.
+
+| Alignment | First line | Last line |
+|---|---|---|
+| `left` | 38 | 38 |
+| `right` | 92 | 92 |
+| `center` | 65 | 65 |
+| `justify` | 92 | 38 |
+| `fullJustify` | 92 | 92 |
 
 ## Verify page text cleanup
 
@@ -145,6 +209,25 @@ before and after [`RemoveAllText`](../../../README.md#remove-page-text).
 3. Inherit a text clipping mode on the second Form invocation. Expect
    `UnsupportedFeatureError` and compare saved bytes with the input to
    the edit. A vector clip alone should survive a successful cleanup.
+
+### Compare a shared Form after cleanup
+
+Pass this stream to [`buildSharedFormPagesPdf`](../../../test/helpers/build-text-pdf.ts)
+and run [`clearFirstPage`](../../../README.md#remove-page-text) on its bytes.
+
+```text
+/Span << /ActualText (logical) >> BDC BT /F1 12 Tf (words) Tj ET EMC 1 2 3 4 re f
+```
+
+After reopening, page 1 returns empty strings for both reads. Page 2
+still reads `words` by default and `logical` with `actualText: true`.
+Both retain one rectangle. Repeat from the original with
+`Save({ incremental: true })` and compare the same results. Earlier
+revisions can retain the original text.
+
+For a separate page with one text run, try `0 Tr` and `3 Tr`, then
+`4 Tr` and `7 Tr`. The first pair clears successfully. The clipping
+modes throw `UnsupportedFeatureError` and leave saved bytes unchanged.
 
 ## Focused tests
 

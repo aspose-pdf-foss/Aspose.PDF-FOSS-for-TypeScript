@@ -52,6 +52,9 @@ export interface HtmlOptions extends OperationControlOptions {
    *  Default false. Enabling this in semantic mode throws TypeError.
    *  Converted controls replace their widget appearances. Recognised paper
    *  forms barcodes retain their appearance. Signature inputs are disabled.
+   *  Hidden and NoView widgets can become visible controls. Check placement,
+   *  multiline length limits, custom combo values and multiple selections
+   *  against the original PDF.
    *  Review field values (including passwords) and the document's SubmitForm
    *  destination before publishing. PDF field scripts do not transfer. */
   forms?: boolean;

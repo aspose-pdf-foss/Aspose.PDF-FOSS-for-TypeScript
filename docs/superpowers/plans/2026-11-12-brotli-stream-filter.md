@@ -1,5 +1,8 @@
 # Brotli Stream Filter Implementation Plan
 
+> [Check the catalog after the last Brotli stream is replaced](../notes/2026-12-17-codecs-standards-and-loaders.md#check-the-catalog-after-replacing-brotli-streams).
+> A PDF/A-1 conversion can retain the PDF 2.0 declaration (`twje`).
+
 > [Check an indirect predictor chain](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input).
 > Brotli replacement consumes the predictor before removing the parameters.
 

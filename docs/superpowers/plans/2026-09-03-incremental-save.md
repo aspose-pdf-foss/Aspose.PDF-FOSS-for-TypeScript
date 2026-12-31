@@ -10,12 +10,16 @@
 > **Current behaviour (msdn.1–msdn.5).** The comparison and append paths shipped.
 > Supported encrypted files can now retain their encryption. Reopened signed and AppendOnly inputs normally preserve revisions by default.
 > See the [save guide](../../../README.md#save-an-incremental-revision) and [verification checks](../notes/2026-12-18-incremental-save.md) for free entries, revision boundaries and earlier signatures.
+> Steps below record the September implementation sequence. Current code uses
+> [the checked append base](../specs/2026-09-03-incremental-save-delta-design.md#the-mechanism)
+> and [preserves supported encryption](../specs/2026-09-03-preserve-encryption-on-save-design.md#the-append-path).
+> The original encrypted-input refusal and free-entry expectations are superseded.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `doc.Save({ incremental: true })` appends a revision containing only the objects that changed, preserving the original bytes verbatim.
 
-**Architecture:** A new pure leaf `incrementaldelta.ts` compares two object maps by canonical serialization and returns `{ replaced, added, freed }`. `Document` retains the `OpenOptions` it was opened with, so at incremental save it re-opens `originalBytes` to obtain a pristine baseline to diff against. `incremental.ts` — which already appends objects, a classic xref section and a `/Prev`-chained trailer — grows free (`f`) entries and correct per-object generations.
+**Current architecture.** `incrementaldelta.ts` compares serialized objects and returns `replaced`, `added` and `freed` numbers. `Document` reopens its stored source with the opening credentials, current limits and checked layout. `incremental.ts` emits a classic cross-reference table with real generations, free entries and a `/Prev` link.
 
 **Tech Stack:** TypeScript (strict, ESM + NodeNext), vitest. No runtime dependencies.
 
@@ -563,6 +567,11 @@ git commit -m "feat(msdn.2): retain OpenOptions and re-parse a baseline for the 
 
 ### Task 4: `Save({ incremental: true })`
 
+> The original code sketches below predate the current save policy.
+> [Check both writer selections](../../../README.md#save-a-reopened-signed-pdf),
+> [active load limits](../../../test/append-load-limits.test.ts) and
+> [free entries](../../../test/xref-free-entries.test.ts) in the current suites.
+
 **Files:**
 - Modify: `src/serializer.ts` (`SerializeOptions.incremental`)
 - Modify: `src/document.ts` (`Save` branch, new private `saveIncremental`)
@@ -658,7 +667,8 @@ import { readFileSync } from 'node:fs';
 import { buildEncryptedPdf } from './helpers/encrypt-pdf.js';
 ```
 
-> Check `EncryptConfig` and `SimpleDoc` in `test/helpers/encrypt-pdf.ts:23-32` for the exact field names before writing the encrypted case; the assertion is only that an `/Encrypt`-bearing document refuses.
+> The original rejection case above is historical. [The current test](../../../test/save-incremental.test.ts)
+> reopens a supported encrypted append with the original credential.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
@@ -681,10 +691,11 @@ In `src/serializer.ts`, inside `SerializeOptions` after `streamFilter`:
 
 - [ ] **Step 4: Branch in `Save` and implement `saveIncremental`**
 
-**The branch goes AFTER `finalizeEmbeddedFonts()`, and the order is
-load-bearing.** Font embedding allocates objects during `Save`, so a diff taken
-before it reports none of them and every font added since `Open` is silently
-missing from the appended revision.
+The final comparison runs after font embedding so that newly allocated
+font objects enter the delta. The current writer selects and checks the
+append path before this preparation. A same-session signature blocks an
+explicit incremental save. An untouched reopened signed input can return
+its original bytes.
 
 In `src/document.ts`, change `Save` (around line 1486) to:
 
@@ -788,16 +799,9 @@ Append to `test/save-incremental.test.ts`:
 
 - [ ] **Step 7: Update README**
 
-In the API overview section covering `Save`, add:
-
-```markdown
-`Save({ incremental: true })` appends a revision instead of rewriting: the
-original bytes are preserved verbatim and only the objects that changed are
-written, so earlier signatures over those bytes stay valid. Requires a document
-opened from bytes, and is not combinable with `compressed`, `encrypt`,
-`linearized` or `streamFilter`. Encrypted and recovery-opened documents are
-refused.
-```
+See the current [incremental save example](../../../README.md#save-an-incremental-revision)
+and [standalone rewrite choices](../../../README.md#choose-a-standalone-rewrite).
+The original blanket refusal of encrypted inputs was superseded.
 
 - [ ] **Step 8: Add the CHANGELOG entry**
 
@@ -926,10 +930,16 @@ bd close aspose-pdf-foss-for-ts-msdn.3
 
 ---
 
-## Not in this plan
+## Related work after the initial plan
 
-- **`msdn.5`** (verify earlier signatures survive an incremental edit) is the external anchor the spec names and is its own issue; it depends on Task 4 landing.
-- **`msdn.4`** (`doc.hasIncrementalUpdates` and revision enumeration) is independent of the delta and unblocked already.
-- **`x8kx`** (`incremental.ts` appends plaintext objects into an encrypted document) is a live defect in shipped signing. Task 4 refuses encrypted documents on the strength of it; fixing it is separate and should probably come first.
-- **A qpdf-checked golden**, which the spec names as the only anchor in CI capable of calling our append malformed. Worth its own issue once Task 4 lands.
-- **Delta minimization** beyond "unchanged objects are not written", and compressed appended sections.
+- `msdn.4` added `Revisions` and `hasIncrementalUpdates`. [Check footer
+  boundaries](../notes/2026-12-18-incremental-save.md#check-footer-boundaries)
+  on ordinary chains and compare the linearized control.
+- `msdn.5` verifies [earlier signatures after appending](../../../test/sign-incremental-survival.test.ts).
+  [Repeat the check on historical approvals](../notes/2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation).
+- Supported encrypted appends retain the original encryption reference.
+  See [the append design](../specs/2026-09-03-preserve-encryption-on-save-design.md#the-append-path).
+- [The qpdf fixtures](../../../test/fixtures/qpdf/PROVENANCE.md#what-each-fixture-covers)
+  cover replacement, deletion and a classic update on a cross-reference stream.
+- The writer still emits a classic update. Compressed output requires a
+  standalone rewrite.

@@ -2,6 +2,8 @@
 
 > `menf` · [Gradient strokes and independent opacity masks](../../../README.md#draw-a-gradient-stroke)
 > · [Current verification checks](../notes/2026-12-18-authoring.md#gradient-strokes)
+> [Fill a path with a gradient](../../../README.md#fill-a-path-with-a-gradient)
+> · [Compare colour and alpha stops](../notes/2026-12-18-authoring.md#compare-colour-and-alpha-stops)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

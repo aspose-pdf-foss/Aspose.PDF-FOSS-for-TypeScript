@@ -13,9 +13,8 @@ import type { LoadLimits } from './loadlimits.js';
  *  comparison rule is drivable from plain strings. Raw text rather than
  *  `GetMetadata()`, whose dates are JS `Date`s that have lost their offset.
  *  The sync is an EXACT MIRROR: a field absent on the source is deleted on
- *  the target. The one exception is a source DATE that does not read — the
- *  target is left alone and the field reported in `skipped`, since deleting a
- *  good date or copying garbage are both worse. */
+ *  the target. A present source field that cannot be read, including a date
+ *  that cannot be converted, leaves the target alone and appears in `skipped`. */
 
 export type MetadataField =
   'title' | 'author' | 'subject' | 'keywords' | 'creator' | 'producer' | 'creationDate' | 'modDate';

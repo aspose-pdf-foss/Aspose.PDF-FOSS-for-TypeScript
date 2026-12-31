@@ -87,7 +87,7 @@ Create `test/helpers/build-dfont.ts`:
 // Toolbox, and src/dfont.ts reads it back. NOTE THE HAZARD, recorded in the
 // design and in PROVENANCE.md: this builder and that reader share one reading
 // of the format, so the suite proves they agree, NOT that either matches what
-// Apple writes. There is no real .dfont in test/fixtures/.
+// Apple writes. The independent FontForge case is in test/dfont-real.test.ts.
 
 function u32b(v: number): Uint8Array {
   return Uint8Array.from([(v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff]);
@@ -848,7 +848,7 @@ EOF
 - Modify: `CHANGELOG.md` (an entry under the existing `### Added` in `## [Unreleased]`)
 - Modify: `README.md` (the accepted-formats sentence in the font section, beside the Type 1 clause `l1my.5` added)
 - Modify: `CLAUDE.md` (a bullet for `dfont.ts`, after the `type1header.ts`/`type1cff.ts` bullet)
-- Modify: `test/fixtures/fonts/PROVENANCE.md` (the fixture gap)
+- Modify: `test/fixtures/fonts/PROVENANCE.md` (fixture producer and coverage)
 
 **Interfaces:** consumes everything from Tasks 1-3; produces no code.
 
@@ -923,12 +923,9 @@ Append immediately after the `type1header.ts`, `type1cff.ts` bullet (which ends 
   ordinary sfnt, so the existing `name`/`head`/`OS/2` reader answers, and
   resource IDs and resource names are ignored entirely — unlike `l1my.5`'s Type 1
   header, which had to be mapped by hand.
-  **Note, and do NOT read the green suite as covering it:** there is no real
-  `.dfont` in `test/fixtures/`. `test/helpers/build-dfont.ts` and this module
-  share one reading of Inside Macintosh, so the suite proves they agree, not that
-  either matches what Apple writes — the shared-convention class this repo keeps
-  real-world fixtures for, uncovered here. `test/fixtures/fonts/PROVENANCE.md`
-  records it.
+  **Independent fixture (`l1my.7`).** `test/dfont-real.test.ts` loads
+  `test/fixtures/fonts/LiberationSans.dfont`. Retain the constructed
+  fixtures to vary the order of resource types.
   **Note:** a `.dfont` whose `sfnt` resource is itself a `ttcf` is out of scope.
   `faceIndex` is consumed by the container layer before such a payload reaches
   the collection test, so it would need two-level addressing nobody has asked
@@ -936,34 +933,11 @@ Append immediately after the `type1header.ts`, `type1cff.ts` bullet (which ends 
   so on any non-Mac filesystem its data fork is empty or arbitrary.
 ```
 
-- [ ] **Step 4: Record the fixture gap**
+- [x] **Step 4. Record the fixture and remaining coverage**
 
-Append to `test/fixtures/fonts/PROVENANCE.md`:
-
-```markdown
----
-
-## What is NOT here: a real `.dfont`
-
-`l1my.6` added `src/dfont.ts`, a reader for Macintosh `.dfont` suitcases, and
-**no real one is vendored**. Its tests build suitcases with
-`test/helpers/build-dfont.ts`, which transcribes the same section of Inside
-Macintosh the reader does.
-
-So this is precisely the shared-convention class the fixtures above exist to
-guard against, left uncovered: the builder and the reader can agree with each
-other and both disagree with what Apple writes. The suite demonstrates that the
-two halves of our own understanding are consistent; it is not evidence that the
-understanding is right.
-
-The mutation checks recorded in `l1my.6`'s commits are worth more here than the
-green suite is — they show each rule is load-bearing, not that it is correct.
-
-Vendoring `Monaco.dfont`, `Geneva.dfont` or `Courier.dfont` from a macOS
-`/System/Library/Fonts` and asserting the face count and family names against
-them would close this. It needs a macOS machine, which is the only reason it was
-not done.
-```
+[Provenance](../../../test/fixtures/fonts/PROVENANCE.md#liberationsansdfont--a-macintosh-suitcase)
+records the FontForge build. [Compare the four saved faces](../notes/2026-12-18-font-sourcing.md#verify-the-suitcase)
+and use the synthetic cases for a resource type preceding `sfnt`.
 
 - [ ] **Step 5: Verify the suite and the build**
 
@@ -988,13 +962,12 @@ false friend and it is the fact that makes the feature small.
 CLAUDE.md records the subarray-not-rebuild rule and why it differs from
 ttc.ts, the structural detection and the header copy we deliberately do
 not check, the reader-callback seam and the disagreement it prevents, the
-four silent-when-wrong format details, and two things the suite cannot
-fence: the dispatch ORDER, which is a cost rule that leaves everything
-green when broken, and the absence of any real .dfont fixture.
+four format details, and the remaining coverage limits. The dispatch
+order affects cost. The FontForge fixture places sfnt first, so keep
+constructed inputs for other type orders.
 
-PROVENANCE.md states the fixture gap plainly rather than leaving it to be
-discovered: our builder and our reader share one reading of Inside
-Macintosh, so the suite proves they agree, not that either is right.
+PROVENANCE.md records the fixture producer and the tests that still
+depend on the synthetic builder.
 
 Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
 EOF
@@ -1010,7 +983,8 @@ EOF
 npm run typecheck && npm test && npm run build
 ```
 
-- [ ] **Step 2: File the follow-up.** One issue, and only one: vendor a real `.dfont` and cross-check face count and family names against it, citing `test/fixtures/fonts/PROVENANCE.md`. Do **not** file issues for `.suit`, for nested `ttcf` payloads, or for `NFNT`/`POST` resources — all three were settled against in the spec's *Out of scope*, not deferred.
+- [x] **Step 2. Verify the follow-up.** `l1my.7` added the independent
+  fixture in `2a9aa199`. See [the real-file tests](../../../test/dfont-real.test.ts).
 
 - [ ] **Step 3: Close the issue**
 
@@ -1019,7 +993,7 @@ bd close aspose-pdf-foss-for-ts-l1my.6 --reason "<what shipped, the invariants, 
 bd show aspose-pdf-foss-for-ts-l1my
 ```
 
-- [ ] **Step 4: Decide the epic.** `l1my.6` is its last open child. Ask whether to close `aspose-pdf-foss-for-ts-l1my` — do not close it unilaterally; the user deferred that call once already.
+- [x] **Step 4. Check the epic.** `l1my` and all seven children are closed.
 
 - [ ] **Step 5: Push — work is NOT complete until this succeeds**
 
@@ -1035,9 +1009,15 @@ Note `_my/20260825/20260825.2.` is untracked and its trailing dot makes `git add
 
 ## Self-review notes
 
-**Spec coverage.** Every section maps to a task: the module layout and the reader callback to Task 1; the four silent format details to Task 1's mutations; the eager `parseSfnt` placement and dispatch order to Task 2; the index half, `FONT_EXT` and the `faceAt` base to Task 3; documentation and the fixture gap to Task 4. The spec's degradation section is covered by Task 1's throw cases and Task 3's corrupt-suitcase case. The four out-of-scope items produce no task by design, and Task 5 Step 2 says so explicitly so an executor does not file them.
+**Spec coverage.** Task 1 checks container parsing and malformed inputs.
+Task 2 covers direct loading. Task 3 checks folder indexing and resource
+offsets. Task 4 records the fixture coverage. Task 5 links the completed
+follow-up. See the [design exclusions](../specs/2026-08-25-dfont-indexing-design.md#out-of-scope)
+for unsupported resource types and nested collections.
 
-**Two places the plan is honest about a limit, rather than claiming coverage.** Task 2's ordering mutation is expected to stay GREEN — it is recorded because a future reader would otherwise assume the position is fenced. And the whole feature has no real-world fixture, which Task 4 Step 4 writes into `PROVENANCE.md` rather than leaving implicit.
+**Coverage limits.** The dispatch-order mutation in Task 2 can survive
+the suite. Task 4 records what the later FontForge fixture covers and
+which resource layouts still need constructed inputs.
 
 **Type consistency.** `dfontSfntRanges(read, fileLength)` takes the reader first in its definition and at both call sites (Task 1's `slicer`, Task 3's `readAt` closure). `{ offset, length }` is the element shape throughout, with `offset` always meaning the sfnt's first byte — *after* the four-byte resource length — in Tasks 1, 2 and 3 alike. `faceAt(dirOffset, base = 0)` is used with one argument at the two pre-existing call sites and two at the new one. `DfontSpec.faces` is `Uint8Array[]` in the builder and every test.
 

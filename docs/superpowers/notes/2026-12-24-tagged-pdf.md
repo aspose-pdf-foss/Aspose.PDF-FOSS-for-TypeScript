@@ -7,6 +7,7 @@ and logical XML, use the [separate checks](2026-12-18-accessible-structure.md).
 ```sh
 npm test -- test/struct.test.ts test/struct-write.test.ts test/struct-mark-content.test.ts test/structpreserve.test.ts test/struct-attr.test.ts
 npm test -- test/structvalidate.test.ts test/pdfua1-identification.test.ts test/pdfua2-validate.test.ts test/pdfua-part1-identity.test.ts
+npm test -- test/pdfua2-signature-alt.test.ts test/signature-field-create.test.ts
 ```
 
 ## Reading and writing tags
@@ -48,6 +49,34 @@ after reopening the output of [the copier](../../../src/structpreserve.ts).
 Run [the preservation tests](../../../test/structpreserve.test.ts) for
 split output, spanning sections, fresh keys on append, role conflicts
 and surviving annotation links. Check the original document too.
+
+## Signature widgets on copied pages
+
+Start with [the unsigned approval](../../../README.md#prepare-a-tagged-approval-form).
+Reopen each output. Look up `Review.Approval` through `Form.Get` and
+[follow the object reference](../../../README.md#check-a-tagged-widget)
+through both the page and the parent tree. Compare the resolved
+dictionary with the widget in that same document.
+
+| Operation | Saved result |
+|---|---|
+| Original or signed form | Page 2 has page key 1. The approval uses object key 4 and its `Form` element has one `objr` on page 2. |
+| `ExtractPages([2])` on the unsigned form | Page key 0 and object key 3. All three fields survive. The approval retains its seed and lock. The `Lead` role still resolves to `P` with direct spacing 6. The inherited language is absent. |
+| `ExtractPages([2, 2])` | One approval field has two widgets. Signing it raises `UnsupportedFeatureError`. The second page lacks a page key, yet some widgets still carry keys that resolve to the wrong owners (`dhvu`). |
+| `Split()[1]` | Three tagged widgets remain on the page. Both `Form.Fields` and `Signatures` are empty (`0gdj`). |
+
+To isolate `dhvu`, make two single-page documents. Give each a single
+signature widget with a `Form` owner and use distinct names and alternative
+text. Save and reopen both. Append the second to the first with
+`{ preserveStructure: false }`. Both widgets now have key 0. Only
+the first is the target of the owner's `objr`. On a standalone extraction
+with the same option, the widget keeps key 0 with no tree at all.
+
+For `0gdj`, split one of those documents and reopen the saved part.
+Signing by the former name creates a second widget at `[0, 0, 0, 0]`.
+The visible box remains separate from the signed field. Use one
+`ExtractPages([n])` per output and [inspect the field](2026-12-31-prepared-signature-fields.md#check-the-unsigned-field)
+before signing.
 
 ## Class attributes after copying
 
@@ -91,6 +120,18 @@ with the [part 1 rules](../../../test/structvalidate.test.ts) and
 - Test missing structure separately from a missing marked flag.
   The former ends validation immediately. The latter allows other rules
   to run. Inspect warnings even when there are no errors.
+
+For the approval form, compare the saved draft and signed bytes.
+Part 1 reports `PdfuaIdentification`. Part 2 also reports `DocumentElement`,
+`TabOrder` and `FontNotEmbedded`. Vary one description at a time
+in the draft and repeat the [signature graphics check](../../../test/pdfua2-signature-alt.test.ts).
+
+- Omit `annotation.Contents` for just the approval. There is no filled
+  `Lbl` child, so part 2 reports `WidgetDescription` despite the owner's `Alt`.
+- Restore `Contents` and omit the approval owner's `alt`. Part 1 and
+  part 2 report `IllustrationAlt`. Part 2 also reports `SignatureGraphicAlt`
+  because the blank border paints a path. This rule checks the enclosing
+  chain once per widget.
 
 Compare marked content with the page visually and review meaning and
 order. A structural check alone cannot determine whether a description

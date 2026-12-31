@@ -84,7 +84,8 @@ type Val = number | boolean | PsProgram;
  * Run `prog` with `input` already on the stack, returning the topmost `nOut`
  * values — the last output on top, anything below them discarded.
  *
- * A calculator fault or invalid output returns `undefined`. The PDF function
+ * A detected fault or invalid output returns `undefined`. Non-finite numbers
+ * are checked in the output slots only (6geo). The PDF function
  * uses range midpoints for this input and can evaluate other inputs normally.
  * Load-limit errors propagate.
  */

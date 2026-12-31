@@ -127,17 +127,14 @@ function embeddingProfile(doc: Document): string | undefined {
 }
 
 /**
- * Remove the embedded program of every simple `/Type1` font whose `/BaseFont`
- * names one of the twelve Latin Standard-14 faces exactly (a subset prefix
- * stripped) — every viewer draws those from built-in outlines. Only the
- * descriptor's `/FontFile*` key goes; `/Widths`, `/Encoding` and the descriptor
- * itself stay, so text keeps its advances.
+ * Remove eligible simple Type 1 programs naming a Latin Standard-14 face
+ * after stripping any subset prefix. Keep /Widths, /Encoding and the
+ * descriptor. A missing width may have relied on the removed program
+ * (vw4u). Even equal advances can produce different ink after substitution.
  *
- * Declined, with the reason, whenever the swap could change what a code draws:
- * an encoding the embedded program defines, a `/Differences` name outside the
- * Latin sets, a descriptor shared with a font dict that does not qualify, the
- * symbolic faces (Symbol, ZapfDingbats — their built-in encodings are not
- * checkable here), and a document that declares PDF/A, PDF/X or PDF/UA.
+ * Report skips for program-defined encodings, unsupported `/Differences`
+ * names, descriptors shared with ineligible fonts, Symbol, ZapfDingbats
+ * and documents declaring PDF/A, PDF/X or PDF/UA.
  */
 export function unembedStandard14(doc: Document): UnembedResult {
   return runOperation('unembedStandard14', undefined, (context) => unembedStandard14Steps(doc, context));

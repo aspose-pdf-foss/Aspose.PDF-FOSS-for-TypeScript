@@ -1,5 +1,9 @@
 # PostScript Language Core Implementation Plan
 
+> **Implemented (`lw8w.1`).** The public entry point is [`Document.AddPostScript`](../../../README.md#import-postscript-or-eps).
+> [Nine loop probes](../notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits) explain why the VM compares
+> a fractional limit directly even with an integer start and step (`lw8w.6`).
+
 Use superpowers:subagent-driven-development and test-driven-development.
 Track progress and rulings in bd. The user's approval authorizes implementation
 through verification and the repository's integration/sync workflow.

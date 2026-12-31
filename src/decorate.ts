@@ -554,7 +554,8 @@ export interface BatesOptions {
   /** Mark each number as an `/Artifact` with `/Type /Pagination`. A `top-*`
    *  position adds `/Subtype /Header /Attached [/Top]`, a `bottom-*` one
    *  `/Subtype /Footer /Attached [/Bottom]`, and `center` or `diagonal` no
-   *  subtype: ISO 32000-1 names none for a Bates number. Default false. */
+   *  subtype. A footer filter also selects bottom Bates stamps. Use a
+   *  predicate matching their bounds to remove them separately. Default false. */
   artifact?: boolean;
 }
 

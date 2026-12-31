@@ -41,16 +41,19 @@ export interface ConvertOptions extends OperationControlOptions {
    *  repair targets RGB only. For RGB-to-CMYK conversion, use
    *  Document.ConvertColors with a destination transform separately. */
   iccProfile?: { bytes: Uint8Array; n: 1 | 3 | 4; identifier?: string };
-  /** Categories of repairs to skip. Preserving 'info' at part 4 can
-   *  leave an InfoRestriction error. Inspect the remaining errors in
-   *  ConversionReport.unresolved. */
+  /** Categories of repairs to skip. 'deviceColor' skips the RGB rewrite
+   *  but still allows an output intent to be added. 'transparency' skips
+   *  both inert group removal and rasterization. Preserving 'info' at part
+   *  4 can leave an InfoRestriction error. Check ConversionReport.unresolved. */
   preserve?: ConvertCategory[];
   /** PDF/A-1 only: rasterize complete pages whose resources use transparency,
    *  retaining an invisible searchable text layer. Lossy; off by default.
    *  true means 150 DPI. An object selects a DPI in (0, 1200]. Horizontal and
    *  vertical text retain searchable glyph positions. Any signature field skips
    *  this pass. Tagged pages, conflicting preserved content and annotation
-   *  appearances that inherit page resources also prevent rasterization. */
+   *  appearances that inherit page resources also prevent rasterization.
+   *  Unaffected pages can retain unsupported filters such as Brotli.
+   *  Check unresolved findings even after a successful page repair. */
   flattenTransparency?: boolean | { dpi?: number };
 }
 
@@ -249,25 +252,12 @@ const outputIntentPass: Pass = (ctx) => {
 /**
  * Normalise device colour to the output intent's own space (`ixxw.2`).
  *
- * MUST run after `outputIntentPass`, which is what decides the intent this
- * aims at — for a document that had none, the sRGB profile that pass just
- * added.
- *
- * **It converts only toward an RGB intent**, and that is a decision rather
- * than a limitation. Converting to RGB uses the same pivot `raster.ts`
- * applies, so the rendered page is unchanged, which is this issue's whole
- * acceptance criterion. Converting to CMYK would mean naive maximum-black ink
- * with no destination profile — which `ConvertToPdfX` deliberately refuses to
- * do without an opt-in — and converting to GRAY destroys colour outright.
- * Under either, the content is left alone and `deviceColorRule` reports it,
- * which is the honest answer rather than a silent appearance change.
- *
- * The trigger is DeviceCMYK in a page scan, matching exactly what
- * `deviceColorRule` would report: DeviceGray is satisfied by any intent and
- * DeviceRGB already matches, so neither needs anything. Note the walk then
- * converts the WHOLE document, so DeviceGray content in a page that also uses
- * CMYK is rewritten to DeviceRGB too — appearance-identical and still
- * conformant, just more than the trigger strictly asked for.
+ * Run after `outputIntentPass` so a newly added profile counts too.
+ * Only an RGB intent and detected DeviceCMYK trigger the rewrite. Under
+ * CMYK or gray intents validation reports any remaining mismatch.
+ * Conversion visits the whole document, including gray content and ICCBased
+ * images. JPEG re-encoding can change pixels even when the colour transform
+ * matches the renderer. Check the image routes and revalidate after repair.
  */
 const deviceColorPass: Pass = (ctx) => {
   if (ctx.preserve.has('deviceColor')) return [];
@@ -284,9 +274,8 @@ const deviceColorPass: Pass = (ctx) => {
   // reduction: a Separation is rebuilt over DeviceRGB rather than flattened,
   // so the named colorant a print workflow separates on survives (`ixxw.4`).
   const r = convertColors(ctx.doc, 'rgb', { preserveSpotColors: true });
-  // The route names which of colorimage.ts's four paths each picture took —
-  // a CMYK payload always takes decode-and-re-encode, since `jpeg-exact` is
-  // gray-only by construction. `ixxw.3` asks for it in the report.
+  // Report the distinct routes used for converted images. A converted CMYK
+  // JPEG requires re-encoding. An unconverted image contributes no route.
   const routes = [...new Set(r.images.map((i) => i.route))].sort();
   const via = routes.length > 0 ? ` via ${routes.join(', ')}` : '';
   return [{

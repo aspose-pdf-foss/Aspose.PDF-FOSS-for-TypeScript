@@ -6,6 +6,10 @@ Use separate opens for different targets. Inspect the report, reopen the
 saved file and compare both the content operators and the rendered page.
 An unused colour space can remain in the resource dictionary.
 
+For a PDF/A conversion, [check which page triggered the RGB pass](2026-12-31-pdfa-colour.md#compare-the-intent-and-its-profile).
+It can affect other pages too. Compare [JPEG samples](2026-12-31-pdfa-colour.md#compare-cmyk-images)
+and [spot colourants](2026-12-31-pdfa-colour.md#check-the-spot-plates) after reopening.
+
 ## Targets and diagnostics
 
 | Issue | What to verify | Source and tests |

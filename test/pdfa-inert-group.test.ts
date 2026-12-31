@@ -7,12 +7,9 @@ import { buildPdfaPdf } from './helpers/build-pdfa-pdf.js';
 /**
  * Dropping an inert transparency group for PDF/A-1 (`ixxw.5`).
  *
- * ISO 19005-1 prohibits transparency, and `ConvertToPdfA` cannot flatten it —
- * correctly, since flattening means rasterizing the page and losing its text.
- * But producers STAMP `/Group /S /Transparency` on pages that use no
- * transparency at all, and such a group cannot change the rendered result, so
- * removing it costs nothing and is the difference between a document that
- * converts and one that does not.
+ * The default repair can remove an inert page group without rasterizing
+ * the page. Active transparency has a separate opt-in flattening pass
+ * that retains searchable text. See pdfa-flatten-transparency.test.ts.
  *
  * The predicate is DELIBERATELY CONSERVATIVE and deliberately does NOT read
  * content streams: every ExtGState in a resource dictionary counts, whether or

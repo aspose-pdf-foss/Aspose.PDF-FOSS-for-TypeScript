@@ -642,6 +642,8 @@ export interface TextReadOptions extends ExtractOptions {
   /** Intersect the extraction region with the page's effective CropBox. */
   limitToPageBounds?: boolean;
   /** Read each glyph-backed marked sequence using its outermost /ActualText.
+   *  A rectangle must contain the advances of the whole sequence. This reads
+   *  page and Form content. Structure element replacements are separate.
    *  Defaults to false. */
   actualText?: boolean;
 }

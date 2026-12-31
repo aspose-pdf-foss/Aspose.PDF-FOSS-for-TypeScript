@@ -1,5 +1,8 @@
 # Lossless JBIG2 Implementation Plan
 
+> [Compare JBIG2 optimization before and after Brotli](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-jbig2-and-brotli-in-both-orders).
+> The first order keeps the encoded scan. The second reports a skip.
+
 > See the [current public guide](../../../README.md#compress-bilevel-scans-with-jbig2)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 

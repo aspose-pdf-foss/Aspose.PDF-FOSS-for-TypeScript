@@ -4,6 +4,7 @@ For `dbpr`, start with the [two-page order form](../../../README.md#build-a-two-
 Keep the bytes returned by `makeDispatchForm()` so each edit starts
 from the same six fields. Run the [creation](../../../test/form-create.test.ts)
 and [style](../../../test/form-style.test.ts) tests alongside these checks.
+Use the same saved bytes to [compare the inventory and answer schema](2026-12-31-form-contracts.md#compare-the-order-form-before-and-after-filling).
 
 ```sh
 npm test -- test/form-create.test.ts test/form-style.test.ts test/readme-api.test.ts
@@ -76,6 +77,10 @@ On the second path `held.Get('client.city')` returns `undefined`.
 A fresh lookup and the saved file both contain the field. The
 [page method](../../../src/page.ts) calls the builder directly and
 skips the revision change in [Form](../../../src/form.ts) (`c77e`).
+
+For a [signature field](2026-12-31-prepared-signature-fields.md#check-the-unsigned-field),
+compare the fresh form, the saved page widget and `Signatures`.
+Fill the field by passing its full name to `Sign` or `Certify`.
 
 ## Check a rejected name
 

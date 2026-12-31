@@ -1,5 +1,8 @@
 # Labeled contact sheet implementation plan
 
+> Run [the two-page example](../../../README.md#make-a-contact-sheet) for `kcap.2`.
+> [Check both copies of page 2](../notes/2026-12-18-page-rendering.md#measure-a-contact-sheet) and the exact canvas limit.
+
 `Document.ToContactSheet(options?)` returns one RGB PNG. The options select
 ordered one-based pages, the column count, the longest thumbnail edge and a
 margin used around and between tiles. Each caption uses the original PDF label

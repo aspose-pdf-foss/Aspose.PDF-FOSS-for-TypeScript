@@ -1,6 +1,7 @@
 # Rotated detected-table edits implementation plan
 
 > `kprh.4 and kprh.6` · [Check ownership and replacement geometry](../notes/2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits).
+> [Compare saved coordinates](../notes/2026-12-19-semantic-figures-and-tables.md#compare-three-replacements) in the table frame before mapping them to the page.
 
 The approved behavior is recorded in [the design](../specs/2026-11-25-rotated-table-edits-design.md). Work is tracked in Beads under `kprh.6`.
 

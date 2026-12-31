@@ -1,5 +1,12 @@
 # Opt-in PDF/A-1 transparency flattening
 
+> [Compare a transparent page with an opaque neighbour](../notes/2026-12-17-codecs-standards-and-loaders.md#check-the-catalog-after-replacing-brotli-streams).
+> Check the extension declaration after rasterization separately (`twje`).
+
+> The default PDF/A-1 repair (`ixxw.5`) can remove inert page groups.
+> [Compare the resource checks](../notes/2026-12-31-pdfa-colour.md#compare-page-groups)
+> before opting into rasterization.
+
 > See the [current public guide](../../../README.md#flatten-transparency-for-pdfa-1)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 > Since `izia`, the invisible layer also retains vertical writing with `Identity-V`.

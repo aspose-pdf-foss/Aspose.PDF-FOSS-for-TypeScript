@@ -7,6 +7,15 @@ Use the local [test signer helper](../../../test/helpers/build-signer.ts)
 to supply an RSA author and an EC reviewer. The tests below use local
 fixtures and callbacks.
 
+For a verification-only example, [compare historical Adobe fields and reports](2026-12-19-historical-adobe-signatures.md#compare-the-field-and-the-report).
+Use the committed root and fixed date with those test files. The
+[revision comparison](2026-12-18-incremental-save.md#compare-two-saves-with-two-appends)
+uses an unsigned control to separate save behaviour from signer evidence.
+
+For a prepared field, [check the seed value](2026-12-31-prepared-signature-fields.md#read-the-seed-value)
+before signing. [Compare the saved approval and two later edits](2026-12-31-prepared-signature-fields.md#compare-later-edits)
+to isolate the field lock from the document permission level.
+
 ## Check the credentials and signature
 
 | Area | Check |

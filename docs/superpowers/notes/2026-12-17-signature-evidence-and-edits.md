@@ -7,7 +7,7 @@ result with the original. The examples use local evidence. No live
 revocation endpoint or external signing service is required for these tests.
 For host roots and network controls, see the [trust and discovery checks](2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery).
 For archived PDFs, compare [historical signature results](2026-12-19-historical-adobe-signatures.md#interpret-changed-files)
-after a signed-page edit and after a metadata append.
+after a signed-page edit and [after appending metadata and rotation](2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation).
 For a standalone RFC 3161 token, [check the timestamped revision](2026-12-19-document-timestamps-and-fields.md#check-the-stored-revision)
 and read the approval or certification signature's PAdES level separately.
 

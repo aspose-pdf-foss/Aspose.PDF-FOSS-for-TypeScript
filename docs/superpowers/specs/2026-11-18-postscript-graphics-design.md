@@ -1,5 +1,8 @@
 # PostScript graphics operators
 
+> **Implemented (`lw8w.2`).** [Compare blank, explicit and trailing pages](../notes/2026-12-31-postscript-import.md#reopen-two-print-jobs)
+> after saving. [EPS uses a fixed device](../notes/2026-12-31-postscript-import.md#check-eps-bounds-and-previews) with its own `showpage` policy.
+
 Issue `aspose-pdf-foss-for-ts-lw8w.2`. Design approved by the user on
 2026-11-18.
 

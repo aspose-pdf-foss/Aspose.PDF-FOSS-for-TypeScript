@@ -246,7 +246,9 @@ export class Page {
     return ((Math.trunc(r) % 360) + 360) % 360;
   }
 
-  /** Write /Rotate into the page's own live dict (overrides any inherited value). */
+  /** Set the page's clockwise rotation in degrees, overriding any inherited
+   *  value. Use finite multiples of 90. Nonfinite input can serialize as
+   *  /Rotate NaN and trigger recovery on reopen (0jom). */
   set Rotate(deg: number) {
     this.Dict.set('Rotate', ((Math.trunc(deg) % 360) + 360) % 360);
     this.doc.markModified();
@@ -483,8 +485,10 @@ export class Page {
   }
 
   /** Create an empty AcroForm signature field whose widget lands on this page.
-   *  Uses Form.AddSignatureField with `page` bound to this page. Omit
-   *  seedValue and lock to reserve the field for a document timestamp. */
+   *  Omit `page` from the options. Pass the returned Field.FullName to
+   *  Sign or Certify as fieldName. A visible signing appearance uses
+   *  this.Number - 1 and the same rectangle. Omit seedValue and lock
+   *  to reserve the field for a document timestamp. */
   AddSignatureField(init: Omit<SignatureFieldInit, 'page'>): Field {
     return addSignatureField(this.doc, { ...init, page: this.Number });
   }
@@ -638,11 +642,12 @@ export class Page {
     return extractArtifacts(this.doc, this);
   }
 
-  /** Delete every artifact `filter` selects -- a predicate, or the `type`
-   *  and/or `subtype` it must declare, e.g. `{ subtype: 'Watermark' }` -- with
-   *  everything inside it and any resource only it used. A filter is required,
-   *  so nothing is wiped by a missing argument. Returns how many it selected; an
-   *  artifact nested inside a selected one goes with it. */
+  /** Delete the marked scopes selected by a predicate or by type, subtype
+   *  or both. An empty object or missing filter throws TypeError. Returns
+   *  the number of distinct selected addresses. A selected parent removes
+   *  all its contents, including unselected children. The edit prunes
+   *  resources used only by the removed content. A bottom Bates number and
+   *  a running footer can both match `{ subtype: 'Footer' }`. */
   RemoveArtifacts(filter: ArtifactFilter): number {
     return removeArtifacts(this.doc, this, filter);
   }
@@ -671,6 +676,8 @@ export class Page {
    *
    *  `glyphRecovery` matches eligible symbolic TrueType glyphs against
    *  caller-supplied outlines for this read. It leaves font mappings intact.
+   *  The selected glyphs must include a mapped code below 32 in that font.
+   *  A separate search needs its own recovery options.
    *  Pass `{ includeHidden: true }` to include content on layers switched
    *  off in the document's default optional-content configuration. */
   GetText(options?: TextReadOptions): string {
@@ -687,8 +694,9 @@ export class Page {
    *  Optional bold and italic flags come from the font. A smaller raised or
    *  lowered run can carry `script`. Inspect glyphs for fill colour because
    *  one fragment can span a colour change.
-   *  Horizontal positions account for Type 3 font matrices and advances
-   *  recovered from embedded programs when the PDF omits widths. For a
+   *  Horizontal Type 3 advances use the first FontMatrix coefficient.
+   *  The painted procedure can extend outside the fragment or be missing.
+   *  Embedded programs can supply advances for gaps in PDF widths. For a
    *  Standard-14 font without either, advances use the face's AFM metrics.
    *  Use {@link GetText} for column reading order. An empty page returns [].
    *  Pass `{ includeHidden: true }` to include text on switched-off layers. */
@@ -883,7 +891,8 @@ export class Page {
   }
 
   /** List stream-identified placements and C++ AspStamp text blocks in
-   *  paint order, including repeated IDs. Excludes stamp annotations.
+   *  paint order, including hidden placements and repeated IDs. Numeric
+   *  and string IDs are distinct. Excludes stamp annotations.
    *  A partially redacted image can remain visible after losing its
    *  placement ID (2hp6). Check GetImagePlacements() separately. */
   GetContentStamps(): ContentStamp[] {
@@ -1198,7 +1207,8 @@ export class Page {
 
   /** Export this page as a GFM string with inline images. Uses tags where
    *  available and text geometry, fonts and annotations for inferred content.
-   *  Detected plots include their labels in the PNG. For separate image
+   *  Detected plots include their labels in the PNG. If an inferred crop
+   *  takes a table header, compare {@link GetTables} (tzou). For separate image
    *  files use {@link ToMarkdownAssets}. Damage can leave
    *  partial output. Resource limits, cancellation and caller errors propagate. */
   ToMarkdown(options?: MarkdownExportOptions): string {
@@ -1222,7 +1232,8 @@ export class Page {
   }
 
   /** Render this page to Markdown plus the image files it references.
-   *  See `Document.ToMarkdownAssets`. */
+   *  Asset numbering restarts on each call. Use `Document.ToMarkdownAssets`
+   *  to share files across pages. */
   ToMarkdownAssets(options?: MarkdownExportOptions): MarkdownExportResult {
     return renderPageToMarkdownAssets(this.doc, this, options);
   }
@@ -1244,7 +1255,8 @@ export class Page {
    *  over page content by default. Set `annotations: false` to omit them.
    *  It handles text paint and clipping modes, Type 3
    *  glyph procedures, embedded Type 1 outlines and all seven shading types,
-   *  including calculator functions in shadings and tint transforms.
+   *  including Type 4 calculator functions in shadings and tint transforms.
+   *  Detected calculator faults use range midpoints for the affected input.
    *  It tiles patterns over fills and stroke outlines and applies fill and
    *  stroke opacity, blend modes and alpha or luminosity soft masks.
    *  Luminosity masks use the /BC backdrop. Mask transfer functions (/TR)
@@ -1407,7 +1419,8 @@ export class Page {
   /** Remove text shows and associated marked-content ActualText on this
    *  page and in the Forms it draws. Clipping text prevents the edit.
    *  Annotation appearances, patterns, structure and metadata can still
-   *  contain text. Use redaction for sensitive content. */
+   *  contain text. A tagged paragraph can still supply semantic HTML via
+   *  its structure element's ActualText. Use redaction for sensitive content. */
   RemoveAllText(): void { removeAllText(this.doc, this); }
 
   /** Immediately redact rectangles `[x0, y0, x1, y1]` in PDF user space.

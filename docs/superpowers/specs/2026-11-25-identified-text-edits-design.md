@@ -18,3 +18,4 @@ For page-wide cleanup (`kprh.5`), [check the four text-show operators](../notes/
 and the scope of shared Form copies.
 
 [Verify occurrence identity and joined paragraph refusals](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+[Measure the next word and final line](../notes/2026-12-23-positioned-text.md#measure-one-edit-at-a-time) after reopening.

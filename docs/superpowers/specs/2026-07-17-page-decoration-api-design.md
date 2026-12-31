@@ -41,6 +41,12 @@ The original signatures below predate `artifact`, `underline`,
 `strikethrough` and `background`. See the [current options](../../../src/decorate.ts)
 and [exhibit example](../../../README.md#add-watermarks-headers-and-bates-numbers).
 
+> **Removable decoration (`krf2`).** [Remove a marked stamp](../../../README.md#remove-a-marked-decoration)
+> or [review recurring artwork](../../../README.md#review-repeated-content-before-removal).
+> Compare [two footers on one page](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-one-number-from-the-exhibit)
+> and [repeated draws across pages](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-repeated-draws-with-repeated-lines).
+> The original API below predates typed removal.
+
 ```ts
 /** Where a stamp anchors in the page's visual frame. */
 export type StampPosition =

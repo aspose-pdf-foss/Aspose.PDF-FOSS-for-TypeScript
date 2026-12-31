@@ -262,7 +262,8 @@ export function formEnvelope(
 }
 
 /** Return the controls and the exact widgets whose appearances to suppress.
- *  Position them in CSS points relative to the CropBox. This pass runs
+ *  Coordinates use CSS points relative to the unrotated CropBox. The page
+ *  and text use pixels and follow the selected box and rotation. This pass runs
  *  independently of the annotation rendering option. */
 export function pageFormControls(
   doc: Document, page: Page, form: Form, nextTabIndex: () => number,

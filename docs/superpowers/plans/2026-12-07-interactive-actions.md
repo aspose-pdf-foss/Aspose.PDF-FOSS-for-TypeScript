@@ -1,5 +1,8 @@
 # Interactive action implementation plan
 
+> [Compare same-named layers and a mixed show trigger](../notes/2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal).
+> The second layer occurs in both steps with `preserveRB: false`.
+
 > `w7ma.2` added [script formatting](../../../README.md#format-a-viewer-action-as-javascript)
 > for selected actions and destinations. The formatter only produces text.
 

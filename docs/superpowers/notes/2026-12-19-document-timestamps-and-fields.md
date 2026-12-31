@@ -7,6 +7,11 @@ authority. Document timestamps shipped in `b8d6a1c0` (`zn6`). The shared
 AcroForm helpers landed in `4d7b53c6` (`jp31`) and prepared timestamp
 fields in `2ed36c96` (`puep.5`).
 
+For a [prepared approval](2026-12-31-prepared-signature-fields.md#check-the-unsigned-field),
+compare the seed and lock before signing. A mandatory timestamp in
+`/SV` requests a signature timestamp. Use a separate unconstrained
+field for a standalone document timestamp.
+
 ## Check CAdES attributes
 
 Run the [PAdES example](../../../README.md#sign-with-cades-attributes)

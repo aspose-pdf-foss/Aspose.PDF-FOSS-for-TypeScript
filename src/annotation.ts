@@ -238,7 +238,8 @@ export class Annotation {
     this.Dict.set('Contents', pdfText(v));
   }
 
-  /** The annotation this markup replies to or is grouped under (/IRT). */
+  /** The immediate parent (/IRT). Assign a same-page annotation to link
+   *  this markup. Assign undefined to remove both /IRT and /RT. */
   get InReplyTo(): Annotation | undefined {
     const parent = replyParentDict(this.doc, this.Dict);
     return parent === undefined ? undefined : wrapAnnotation(this.doc, parent);
@@ -270,7 +271,8 @@ export class Annotation {
     this.touch();
   }
 
-  /** /RT relationship. A reply with no explicit /RT defaults to 'R'. */
+  /** /RT relationship. 'Group' requires a primary with no parent.
+   *  Clearing the type keeps the link and restores its default 'R'. */
   get ReplyType(): ReplyType | undefined {
     if (replyParentDict(this.doc, this.Dict) === undefined) return undefined;
     const type = this.doc.resolve(this.Dict.get('RT'));
@@ -298,7 +300,9 @@ export class Annotation {
     this.touch();
   }
 
-  /** Create a /Text reply on this annotation's page. */
+  /** Create a /Text reply on this annotation's page. The parent must
+   *  belong to exactly one current page. The reply copies its rectangle
+   *  by default. Check the effective version on older inputs (8ygz). */
   AddReply(options: AnnotationReplyOptions): TextAnnotation {
     const { contents, author, rect } = options;
     if (typeof contents !== 'string') throw new TypeError('contents must be a string');
@@ -313,7 +317,9 @@ export class Annotation {
     return reply;
   }
 
-  /** Append a state record. Call on a reviewer's previous record to continue its history. */
+  /** Append a /Text record with a nonblank author and optional comment.
+   *  Call on the reviewer's previous record to continue that branch.
+   *  The parent retains its own state. */
   AddStateReply(options: AnnotationStateReplyOptions): TextAnnotation {
     const { state, author, contents = '', rect } = options;
     if (modelForState(state) === undefined) throw new TypeError('invalid annotation state');
@@ -402,7 +408,8 @@ export class Annotation {
 /** A /Text sticky note. New notes omit /AP and may have a companion /Popup.
  *  When reading an existing note, its /AP takes precedence over the icon. */
 export class TextAnnotation extends Annotation {
-  /** /State on this record. An omitted state falls back to the model's default. */
+  /** Setting /State selects its model. Clearing just /State returns
+   *  the model default, 'Unmarked' for Marked or 'None' for Review. */
   get State(): AnnotationState | undefined {
     const model = this.StateModel;
     if (model === undefined) return undefined;
@@ -677,7 +684,9 @@ function writeLeaderLength(doc: Document, dict: PdfDict, value: number): void {
 }
 
 abstract class MeasuredAnnotation extends DrawingAnnotation {
-  /** Rectilinear measurement metadata. Assign undefined to remove it. */
+  /** Snapshot of rectilinear calibration. Missing, unsupported or malformed
+   *  metadata reads as undefined. Assign a replacement to update the PDF
+   *  or undefined to remove /Measure. Check calibration after resizing. */
   get Measure(): RectilinearMeasure | undefined {
     return readRectilinearMeasure(this.doc, this.Dict.get('Measure'));
   }

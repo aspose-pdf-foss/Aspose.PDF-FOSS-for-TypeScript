@@ -62,6 +62,10 @@ files. The full reports remain available for inspection.
 | `encrypted-preserved` | A standalone `Document.Open(base).Save()` preserves password encryption. qpdf reports `R = 3`, `P = -44` and matches the empty password against both `/O` and `/U`. |
 | `classic-onto-xref-stream` | qpdf reads a classic appended table whose `/Prev` points to the original cross-reference stream. |
 
+For the public `Save` path, [compare classic and compressed bases](../../../docs/superpowers/notes/2026-12-18-incremental-save.md#compare-two-saves-with-two-appends).
+Those measurements use a fresh Letter document. They are separate
+from the committed qpdf comparisons here.
+
 ## How the fence works
 
 `test/qpdf-goldens.test.ts` rebuilds each fixture from

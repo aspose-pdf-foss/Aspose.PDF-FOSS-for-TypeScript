@@ -10,6 +10,7 @@
 
 > **Current behaviour (kf8h.3, kf8h.4).** The vector default uses inline SVG and positions vertical glyphs individually.
 > [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-vertical-writing)
+> [Compare the SVG with both PNGs](../notes/2026-12-18-html-export.md#compare-ink-and-spans) at the same scale.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

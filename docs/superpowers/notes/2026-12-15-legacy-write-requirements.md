@@ -41,6 +41,10 @@ covers verification of existing files.
   PDF byte ranges with `cms -verify -binary -inform DER -noverify`.
   This checked the detached signature only. Certificate trust was out of scope.
 
+The [archive checks](2026-12-19-historical-adobe-signatures.md#compare-the-field-and-the-report)
+cover both historical formats. Appending a [metadata review](../../../README.md#check-an-archive-after-an-append)
+retains the earlier approval without generating a new signature.
+
 ## Evidence to reopen H5
 
 Require all three before considering a writer for an individual format.

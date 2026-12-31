@@ -1,6 +1,7 @@
 # Type 1 `/FontFile` Implementation Plan
 
-> **Implemented.** The reader also supplies the later PFA/PFB authoring conversion.
+> `imxw.2` · [Check the Type 1 outlines and spacing](../notes/2026-12-17-legacy-fonts-and-functions.md#compare-advances-with-painted-glyphs).
+> The reader also supplies the later PFA/PFB authoring conversion.
 > See the [reader guide](../../../README.md#inspect-legacy-fonts-and-calculator-functions)
 > and [verification record](../notes/2026-12-17-legacy-fonts-and-functions.md).
 

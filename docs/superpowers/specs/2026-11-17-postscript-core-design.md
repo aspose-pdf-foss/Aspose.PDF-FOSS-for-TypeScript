@@ -1,5 +1,9 @@
 # PostScript language core
 
+> **Implemented (`lw8w.1`).** The public entry point is [`Document.AddPostScript`](../../../README.md#import-postscript-or-eps).
+> [Nine loop probes](../notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits) explain why the VM compares
+> a fractional limit directly even with an integer start and step (`lw8w.6`).
+
 Issue `aspose-pdf-foss-for-ts-lw8w.1`, a foundation for the graphics and text
 children of the PostScript/EPS import epic. Approved by the user on 2026-11-17
 with instructions to implement.

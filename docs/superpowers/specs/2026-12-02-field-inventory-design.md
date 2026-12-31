@@ -1,5 +1,9 @@
 # Version 1 AcroForm field inventory
 
+> `iq3v.1` · [Describe the order form](../../../README.md#export-an-acroform-field-inventory)
+> and [check inherited settings](../notes/2026-12-31-form-contracts.md#check-the-inventory-walk).
+> Version 1 includes `doNotSpellCheck` and `doNotScroll`.
+
 > **Current behaviour (upwl.6).** The inventory includes every terminal and its effective noExport flag. Field.Exportable writes the inverse. Filtering applies only to requested data exports.
 > [README](../../../README.md#exclude-fields-from-form-data-exports) · [Verification](../notes/2026-12-18-form-template-editing.md#appearances-exports-and-saving)
 

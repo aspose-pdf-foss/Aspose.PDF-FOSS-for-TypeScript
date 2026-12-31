@@ -33,7 +33,8 @@ export type ResetAction = { type: 'reset'; fields?: string[]; exclude?: boolean 
 /** A JavaScript action. */
 export type JavaScriptAction = { type: 'javascript'; script: string };
 /** A viewer command such as `{ type: 'named', name: 'NextPage' }`.
- *  Viewer-specific names are preserved. Use a go-to action for a destination. */
+ *  Supply a nonempty byte name (U+0001 through U+00FF). Viewer-specific
+ *  commands are preserved. Use a go-to action for a destination. */
 export type NamedAction = { type: 'named'; name: string };
 
 /** Structured action data for links, bookmarks, buttons and field triggers.

@@ -30,8 +30,10 @@ export type XrefEntry =
 export interface PdfRevision {
   /** Byte offset of this revision's cross-reference section. */
   xrefOffset: number;
-  /** End offset after the section's %%EOF and optional line ending on
-   *  ordinary open. Falls back to the input length when no marker follows. */
+  /** On ordinary open, the end of the first %%EOF marker after the parsed
+   *  section, including one optional line ending. A comment can shorten
+   *  this estimate (jm0o). Falls back to input length if no marker follows.
+   *  Signature verification confirms the signed footer separately. */
   length: number;
 }
 

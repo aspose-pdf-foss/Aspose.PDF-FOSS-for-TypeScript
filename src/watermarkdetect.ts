@@ -37,8 +37,8 @@ export interface FindWatermarksOptions {
   /** Distinct pages something must appear on. Default: half the pages in
    *  scope, rounded up, and never fewer than 2. */
   minPages?: number;
-  /** How far, in points, an edge of two occurrences' boxes may differ and
-   *  still be "the same place". Default 2. */
+  /** Compare each edge with the first box in its group, in page points.
+   *  Default 2. Zero requires identical boxes. */
   tolerance?: number;
 }
 
@@ -68,9 +68,10 @@ export interface XObjectWatermark extends CandidateBase {
   subtype: 'Form' | 'Image';
   /** Delete every occurrence -- the `Do`, and the `q … cm … Q` around it where
    *  that wraps nothing else -- and any resource only it used, so `Save`
-   *  drops the XObject itself once no page draws it. Every occurrence is
-   *  checked first, and a page that changed since detection makes this throw
-   *  `RangeError` with nothing removed. Returns the number removed. */
+   *  can drop unreachable resources. Returns the number of draws removed.
+   *  A recorded operator that no longer draws the same stream triggers
+   *  RangeError before any cuts. Run detection again after changing the
+   *  page list. The operator check alone can miss such changes. */
   Remove(): number;
 }
 

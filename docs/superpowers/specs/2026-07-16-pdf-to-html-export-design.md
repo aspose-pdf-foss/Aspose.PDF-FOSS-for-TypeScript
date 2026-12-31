@@ -17,6 +17,8 @@
 
 > **Current behaviour (kf8h).** Use semantic markup or choose a backdrop within fixed mode.
 > [HTML options](../../../README.md#export-pdf-to-html) · [Verification](../notes/2026-12-18-html-export.md#check-the-backdrops)
+> [Measure the text layer](../notes/2026-12-18-html-export.md#compare-ink-and-spans) separately from the
+> [widget controls](../notes/2026-12-18-html-export.md#check-control-geometry-and-visibility).
 
 Issue: `aspose-pdf-foss-for-ts-hdx`
 

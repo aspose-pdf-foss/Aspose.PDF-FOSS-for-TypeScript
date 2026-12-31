@@ -38,6 +38,10 @@ and AcroForm defaults separately. Reacquire an entry after reopening.
 Using an entry from this fixture on a blank document reports `fonts: 1`
 but no edits (`85bb`).
 
+[Compare the selected file and saved font](2026-12-18-font-sourcing.md#compare-family-and-weight-requests)
+for newly authored text. Use absolute paths when checking different
+working directories in one process (`4j7i`).
+
 ## Embedding checks
 
 For `g0ky.2`, `g0ky.4`, `g0ky.7` and `g0ky.9`, compare
@@ -102,7 +106,129 @@ Courier is declared on both pages but used only on page 1. Check that
 an embedded target receiving no glyphs leaves no referenced empty
 font dictionary.
 
+## Compare render font sources
+
+For `lqcs`, use fresh documents without a handler or rules. The
+[rendering tests](../../../test/render-fonts.test.ts) supply fixed
+faces and avoid host-dependent results. Run the independent
+[authoring checks](2026-12-18-font-sourcing.md#check-file-selection)
+to distinguish the two registration lists.
+
+```sh
+npm test -- test/type0-substitute.test.ts test/render-fonts.test.ts test/fontsubst.test.ts test/symbolic-box.test.ts test/font-substitution-rules.test.ts
+```
+
+For `lqcs.2` and `lqcs.5` pass this input to
+[`compareRenderFace`](../../../README.md#supply-fonts-for-rendering).
+
+```ts
+import { readFileSync } from 'node:fs';
+import { buildSimpleTextPdf } from './test/helpers/build-text-pdf.js';
+
+const input = buildSimpleTextPdf('BT /F1 48 Tf 20 100 Td (ABCD) Tj ET', {
+  baseFont: 'LiberationSans-Bold',
+});
+const face = readFileSync('test/fixtures/fonts/LiberationSans.dfont');
+const { before, after } = compareRenderFace(input, face, 1);
+```
+
+Count pixels where any RGB channel differs from 255 using the
+[PNG helper](../../../test/helpers/decode-png.ts). Compare each source
+on its own with the same input and scale 1.
+
+| Source | Nonwhite pixels | Result |
+|---|---:|---|
+| No registration | 1,902 | Bundled regular face |
+| `RegisterFontFolder('test/fixtures/fonts')` | 1,902 | Authoring folders leave this render unchanged |
+| `RegisterRenderFontFolder('test/fixtures/fonts')` | 2,523 | PostScript name selects Bold |
+| `AddRenderFont(face, { faceIndex: 1 })` | 2,523 | Same Bold face supplied directly |
+
+Both captures return `ABCD` at `[20, 100, 153.344, 148]`, rounded to
+three decimals. The `ToSvg()` string and full `Save()` bytes also
+match before and after registration on this fixture. A display change
+alone should leave the PDF font inventory unchanged. Test system
+directories separately with `RegisterRenderSystemFonts()` and record
+the host's installed faces if comparing pixels.
+
+For byte sources, try index 99 on the four-face suitcase, then a
+three-byte input `[0, 1, 2]`. Both raise `PdfParseError` at registration.
+[The source tests](../../../test/render-fonts.test.ts) also choose a
+nonzero collection face and check that byte records precede folders.
+
+### Compare CIDs and Unicode
+
+For `lqcs.1`, use [the Type 0 fixture](../../../test/type0-substitute.test.ts).
+Show CIDs 0x21–0x24 mapped to `ABCD` at (20, 100) and size 48.
+The bundled face paints 1,918 pixels. The extracted box reaches
+x = 212 because this PDF uses different advances from the simple
+font above. Compare a single CID 0x41 mapped to U+4E00 with an
+actual Latin `A`. Missing CJK outlines should leave a thin box.
+
+For `lqcs.3`, omit `/ToUnicode` and compare `Japan1` and `Identity`
+in the [coverage tests](../../../test/fontsubst.test.ts). Starting
+at CID 1, `wantedCodepoints` probes every 61st CID through 20,000
+until the sample reaches 256 distinct code points. Japan1 gives
+256, including 152 in U+4E00–U+9FFF. Identity gives none. A usable
+`/ToUnicode` sample takes precedence. [CJK mapping and positioning](2026-12-17-cjk-text.md)
+can be tested separately from outline selection.
+
+### Check coverage before and after filtering
+
+In the [four-CID test](../../../test/render-fonts.test.ts), use a missing
+base name and map CIDs 0x41–0x44 to U+4E00–U+4E03. Supply a synthetic
+MS Mincho face with the CJK range bit set. Map the first `n` characters
+to glyph 1, a filled rectangle. Compare the same run across fresh
+documents.
+
+| Characters covered | Selected face | Nonwhite pixels |
+|---:|---|---:|
+| 0, no registration | Bundled fallback with placeholder boxes | 1,120 |
+| 1 | Bundled fallback | 1,120 |
+| 2 | MS Mincho | 3,280 |
+| 3 | MS Mincho | 4,360 |
+| 4 | MS Mincho | 5,440 |
+
+With `/BaseFont /MS-Mincho` the named one-character face wins even
+beside a differently named face covering all four. That run paints
+2,200 pixels. In all cases `一丁丂七` occupies `[20, 100, 212, 148]`.
+Count pixels as well as positions because both boxes and glyphs
+leave ink.
+
+- **Mixed ranges (`ula8`).** Use [`buildNamedFont`](../../../test/helpers/build-sfnt.ts)
+  with `cmap: [[0x2e80, 1], [0x2e81, 1]]`, `family: 'Radicals'` and
+  `unicodeRange: [0, 0x08000000, 0, 0]`. For a missing base name,
+  those two radicals alone select the face. Adding U+0041 to the
+  sample skips the character map check. The range filter recognises
+  Latin and has no row for the radicals. The face still covers two
+  of the three characters.
+- **Type 1 bytes (`bovn`).** Change the simple font above to `Unknown`.
+  `NimbusSans-Regular.t1` and the OTF both cover 218 of 219 sampled
+  characters. The converted Type 1 face has zero range words and
+  reports `NimbusSans-Regular` as its family. Automatic matching and
+  a rule naming `Nimbus Sans` both leave 1,902 pixels. A rule naming
+  `NimbusSans-Regular` gives 2,015, as does automatic matching with
+  the OTF. Compare [authoring from the same file](2026-12-18-font-sourcing.md#check-the-type-1-character-map).
+
+### Check symbols with and without render sources
+
+For `lqcs.4`, use [`buildDescriptorFontPdf`](../../../test/symbolic-box.test.ts)
+with `Wingdings-Regular`, `flags: 4`, no encoding and `(lmno)` at
+48 points. Without registrations, the placeholder outlines cover
+775 pixels. Adding `WinAnsiEncoding` or changing the flags to 36
+gives 1,341 pixels. These controls distinguish the encoding and
+Nonsymbolic checks from the Symbolic bit alone.
+
+Repeat the original case after registering the fixture folder for
+rendering or supplying Liberation Sans Regular bytes. The result
+matches the Helvetica PNG byte for byte (`wfhh`). An unrelated
+coverage match can bypass the placeholder check. Registering only
+an authoring folder preserves the 775-pixel result.
+
 ## Substitution checks
+
+Compare positions before and after removing a font program.
+The [partial-width case](2026-12-17-font-recovery-and-postscript.md#check-widths-before-removal) loses
+an advance while retaining the same extracted characters.
 
 For `g0ky.6`, add a Helvetica-to-Times rule and log requests from a
 handler returning `undefined`. Render both original pages twice.
@@ -123,4 +249,5 @@ HTML import, [change the input font and repeat the import](2026-12-18-html-impor
 ```sh
 npm test -- test/font-inventory.test.ts test/embed-fonts test/conversion-fonts.test.ts
 npm test -- test/font-replace test/font-substitution-rules.test.ts
+npm test -- test/type0-substitute.test.ts test/render-fonts.test.ts test/fontsubst.test.ts test/symbolic-box.test.ts
 ```

@@ -6,13 +6,10 @@
 Issue: `l1my.6`, under epic `l1my` (Font sourcing by name, `gap-vs-go`).
 Date: 2026-08-25.
 
-A `.dfont` holds ordinary sfnt faces inside a Macintosh **resource fork**
-structure rather than as a bare sfnt. `parseTableDirectory` therefore rejects
-one outright, `RegisterFontFolder` finds nothing in a folder of them, and
-`AddFont` cannot embed one. There is no resource-fork reader anywhere in `src/`.
-
-This is the design for both halves: reading a face out of the container, and
-indexing one by family name.
+A `.dfont` holds complete sfnt faces inside a Macintosh resource map.
+[`dfont.ts`](../../../src/dfont.ts) locates those resources. Folder
+indexing reads names in place, while direct loading selects one face
+by index. [Compare offset bases with a collection](../notes/2026-12-18-font-sourcing.md#compare-collection-and-suitcase-indexes).
 
 ## Two findings that shape everything
 
@@ -222,15 +219,12 @@ omitting the four-byte length skip; selecting resources positionally rather than
 by type tag; dropping the `base` parameter from `faceAt`; and removing the
 `parseSfnt` dispatch branch.
 
-**What this suite cannot prove, stated rather than left to be discovered.**
-There is no real `.dfont` in `test/fixtures/`, so our builder and our reader
-share one reading of Inside Macintosh and the suite demonstrates that they agree
-— not that either matches the format. That is the shared-convention class this
-repo keeps real-world fixtures for, and it is uncovered here. `PROVENANCE.md`
-must say so plainly, in the same voice `type1.ts` uses about
-`NimbusSans-Regular.t1`'s missing flex and `seac` paths, and `jbig2.ts` uses
-about its REFAGG vectors. A follow-up issue to vendor a real suitcase and
-cross-check is worth filing; it is not a blocker.
+**Independent coverage (`l1my.7`).** FontForge wrote the four-face
+[fixture](../../../test/fixtures/fonts/PROVENANCE.md#liberationsansdfont--a-macintosh-suitcase).
+[The real-file tests](../../../test/dfont-real.test.ts) check resource
+counts, the reference-list base and the data offset. FontForge places
+`sfnt` first. Keep the synthetic tests that put other types first to
+check type-count decoding and tag selection.
 
 ## Out of scope
 
@@ -250,7 +244,6 @@ cross-check is worth filing; it is not a blocker.
 
 ## Documentation
 
-`CHANGELOG.md` under `### Added`; `README.md`'s accepted-formats sentence in the
-font section, beside the Type 1 clause `l1my.5` added; and a `CLAUDE.md` bullet
-for `dfont.ts` carrying the four silent-when-wrong invariants, the reader-callback
-seam and why it exists, the dispatch-order rule, and the fixture gap above.
+See [font discovery](../../../README.md#control-which-font-files-are-searched)
+for lookup rules and [the verification notes](../notes/2026-12-18-font-sourcing.md#verify-the-suitcase)
+for the four saved faces.

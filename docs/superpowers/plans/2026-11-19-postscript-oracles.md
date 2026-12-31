@@ -1,5 +1,10 @@
 # PostScript and EPS Oracle Fixtures Implementation Plan
 
+> **Verified corpus (`lw8w.5`).** [Thirteen inputs](../../../test/fixtures/postscript-oracle/PROVENANCE.md)
+> produced thirteen PDFs and fifteen direct PNG references. [Check the generator](../notes/2026-12-31-postscript-import.md#check-the-independent-references)
+> with host-specific path delimiters (`lw8w.7`). The [loop comparison](../notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits)
+> records the separate compatibility decision (`lw8w.6`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: use
 > `superpowers:executing-plans` to implement task by task inline, then obtain
 > one independent whole-branch review. This preserves the existing execution

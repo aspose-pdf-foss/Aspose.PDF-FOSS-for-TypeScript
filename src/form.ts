@@ -258,11 +258,11 @@ export class Form {
    *  {@link Document.Sign} with `fieldName` set to its full name fills it rather
    *  than creating a second field. To reserve it for a document timestamp,
    *  omit seedValue and lock, save and reopen, then pass the full name to
-   *  {@link Document.AddDocumentTimestamp}. Sets /SigFlags SignaturesExist without
-   *  disturbing the bits already there. The widget draws an empty box — a thin
-   *  grey border unless a border or background colour is given. Throws without
-   *  mutating the document on a malformed argument, an out-of-range page, a
-   *  duplicate name, or a name routed through an existing terminal field. */
+   *  {@link Document.AddDocumentTimestamp}. Sets SignaturesExist and keeps
+   *  existing bits on a direct /SigFlags integer. An indirect value can
+   *  lose bits (lgjq). The blank widget has a thin grey border by default.
+   *  Use a one-based page and a unique full name. Keep dotted names within
+   *  maxNestingDepth because a depth error can follow insertion (6900). */
   AddSignatureField(init: SignatureFieldInit): Field {
     const field = addSignatureField(this.doc, init);
     this.build();

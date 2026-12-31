@@ -1,5 +1,8 @@
 # /Info ↔ XMP Sync and Typed XMP Reads Implementation Plan
 
+> [Compare author entries before and after synchronization](../notes/2026-12-31-xmp-data-model.md#compare-synchronization-directions).
+> An empty creator array is skipped. Comma spacing can cause repeated writes (`egqs`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship `doc.SyncMetadata(direction)`, drift-free `D:` ↔ ISO-8601 date conversion (also fixing the `SetMetadata`/`SetXmp` mirrors), and read-only typed XMP accessors (`doc.GetXmpValue`).

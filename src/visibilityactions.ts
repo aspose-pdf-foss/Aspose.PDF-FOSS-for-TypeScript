@@ -13,7 +13,9 @@ export type HideAction = { type: 'hide'; targets: (string | Annotation)[]; hide?
 
 /** Ask the viewer to apply operations in order. Each step needs at least
  *  one layer from this document. Layers are identified by reference, so
- *  two layers with the same display name can be controlled independently. */
+ *  two layers with the same display name can be controlled independently.
+ *  Repeated operands survive a save. Reading the action leaves visibility
+ *  unchanged. */
 export type SetOCGStateAction = {
   type: 'setOCGState';
   state: { operation: 'on' | 'off' | 'toggle'; layers: Layer[] }[];

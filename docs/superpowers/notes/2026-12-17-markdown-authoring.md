@@ -96,6 +96,11 @@ with heading `Πόλη` and body `qty` retained only `qty` (`0ee3`).
 [Header runs](../../../src/mdflow.ts) without a face override can take
 the table font. Cover the header characters in the body font as well.
 
+[Compare the reconstructed blocks](2026-12-17-pdf-to-markdown.md#compare-tagged-and-inferred-blocks)
+after saving. Ordered markers survive both paths in this example.
+Tags retain task state and nesting. Also check the [untagged table
+header](2026-12-17-pdf-to-markdown.md#compare-a-table-with-its-page-export) separately from the visible PDF.
+
 ## Verify the saved PDF
 
 For embedded emphasis, follow the [four-face example](2026-12-18-font-sourcing.md#check-the-selected-and-embedded-faces).

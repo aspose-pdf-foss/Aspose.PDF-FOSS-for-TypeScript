@@ -10,7 +10,8 @@
 > after extraction. Choose the reading mode on `GetText` and the file encoding on `encodeTextBytes`.
 
 > `jlcc.1` adds opt-in outline recovery to page reads and searches.
-> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+> [Check the selection and comparison budget](../notes/2026-12-17-font-recovery-and-postscript.md#check-the-selection-and-budget)
+> for both operations using the [recovery example](../../../README.md#recover-unmapped-text-from-glyph-outlines).
 
 Issue `kprh.2` extends the read API for callers extracting fixed-format reports or following prose across a column or page break.
 
@@ -27,5 +28,6 @@ The source advances for `rectangle` are in unrotated user space, with
 a 0.01 point tolerance on both endpoints.
 
 [Compare raw, grid and paragraph output](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+[Trace the five lines across two pages](../notes/2026-12-23-positioned-text.md#trace-a-column-break-and-a-page-break) with both paragraph readers.
 
 The behavioral references are the Go implementation at `dfa75dbfb300e6eb5a8e5d2199f81d07ed602916`, particularly `text.go`, `text_clip_test.go`, and `paragraph_multicolumn.go`.

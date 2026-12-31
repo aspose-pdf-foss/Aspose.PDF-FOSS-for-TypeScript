@@ -2,6 +2,9 @@
 
 For the underlying append, including original byte preservation and
 revision boundaries, see [incremental save verification](2026-12-18-incremental-save.md).
+[Compare repeated saves with chained appends](2026-12-18-incremental-save.md#compare-two-saves-with-two-appends)
+and [trace a historical approval](2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation)
+through two edits.
 For [timestamped revisions](2026-12-19-document-timestamps-and-fields.md),
 compare the token's covered bytes with the final file and inspect the saved
 field and widget together.

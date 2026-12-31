@@ -1,5 +1,8 @@
 # PDF to Markdown — lists, code blocks, quotes and heading inference
 
+> [Compare identical source with and without tags](../notes/2026-12-17-pdf-to-markdown.md#compare-tagged-and-inferred-blocks).
+> Check the URI label and ordinal independently of bullet and task markers.
+
 > `no93.2` · The exporter now uses the line classifier for untagged lists and code (`no93.6`).
 > See the [current behavior and verification steps](../notes/2026-12-17-pdf-to-markdown.md).
 

@@ -1,5 +1,8 @@
 # Interactive link and field actions
 
+> [Compare same-named layers and a mixed show trigger](../notes/2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal).
+> The second layer occurs in both steps with `preserveRB: false`.
+
 > A Hide action can target a note that shares its name with a content stamp.
 > [Check the action after removing the stamp](../notes/2026-12-19-historical-adobe-signatures.md#follow-a-review-across-two-appends).
 

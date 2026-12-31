@@ -1,5 +1,8 @@
 # XMP RDF Data Model Implementation Plan
 
+> [Check both fixture packets after a public API edit](../notes/2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet).
+> Compare structured values and identifier qualifiers separately from XML bytes.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Parse an XMP packet into a namespace-resolved RDF data model (simple values, Bag/Seq/Alt arrays, `xml:lang`, structs) and serialize that model back to a canonical packet, over the existing `xml.ts` reader.

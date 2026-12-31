@@ -215,6 +215,8 @@ export interface ImageOptions extends PixelOptions {
    *  reduction from the local mean. Omit `threshold` and leave `dither` off. */
   bradley?: BradleyOptions;
   /** Deterministic Floyd–Steinberg error diffusion for bilevel PNG and TIFF.
+   *  Starts at the top left of each frame. The adjusted sample goes
+   *  white when it equals the threshold.
    *  Default 'none'. Incompatible with `bradley` when enabled. */
   dither?: 'none' | 'floyd-steinberg';
 }
@@ -737,11 +739,8 @@ export interface GlyphSource {
    *  nothing to do with the document's CIDs, so a composite font resolved this
    *  way goes by UNICODE where an embedded one goes by CID. */
   substituted: boolean;
-  /** The family of the INSTALLED face chosen for a substituted font, when one
-   *  was — undefined when the bundled Standard-14 face answered instead.
-   *
-   *  The render-side counterpart of `FontMatch.exact`: the only way a caller or
-   *  a test can learn that a real face was resolved and which one it was. */
+  /** Family of a registered or handler-supplied substitute when known.
+   *  Bundled fallback faces leave this undefined. */
   substituteFamily?: string;
   cidToGid?: Uint8Array;       // /CIDToGIDMap stream (2 bytes/CID); undefined → identity
   /** code -> glyph name, for the name-keyed programs. Undefined for a composite

@@ -102,6 +102,12 @@ can re-export matching XML after changing a view. Inspect the PDF too.
 
 ## Reproduce the README examples
 
+For three children with identical titles, [compare Java loss paths](2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal)
+before and after removing a draft. Paths refer to the exchanged tree.
+Appending after an existing root moves `Menu` to the second root in the
+receiving PDF. Its first child then sits at `[2, 1]` in the PDF, while
+the export report still identifies that action by `[1, 1]`.
+
 Before exporting Java XML, [resolve a numeric target and a named attachment](2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
 after editing `/Annots`. Both bookmarks export as headings when loss
 is accepted, even when they now open different PDFs.

@@ -54,6 +54,10 @@ to `doc.loadLimits` before the first read still returns 101 bytes.
 Registered streams retain the opening budget, while a changed token
 limit can affect a later page walk. Supply the intended policy to `Open`.
 
+For `AddPostScript`, [compare the two job counters](2026-12-31-postscript-import.md#check-a-failed-job)
+on a one-word program. The interpreter charges initialization as well
+as execution. A fresh call gets a new budget.
+
 ## Match each boundary to a test
 
 | Issue | What to check |

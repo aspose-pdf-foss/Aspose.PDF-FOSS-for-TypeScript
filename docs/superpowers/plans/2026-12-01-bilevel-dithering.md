@@ -1,5 +1,8 @@
 # Bilevel dithering implementation plan
 
+> For `kcap.3`, [compare each packed ramp row](../notes/2026-12-18-raster-output.md#follow-the-diffusion-across-rows)
+> in the PNG and both TIFF frames from [the example](../../../README.md#dither-bilevel-images).
+
 > [Check three solid swatches](../notes/2026-12-18-raster-output.md#sample-three-solid-colours)
 > with dithering off to establish the global cutoff and decoded polarity.
 

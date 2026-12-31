@@ -66,14 +66,16 @@ and `AddSquiggly`.
 ### Check names and review history
 
 Run each case with `annotations: true` on both calls. Use a fresh target
-for each format and inspect the saved, reopened page. All three cases
-report two accepted entries and zero skips.
+for each format and inspect the saved, reopened page. The first three
+cases report two accepted entries each. The last reports one. None
+report skips.
 
 | Source | FDF result | XFDF result |
 |---|---|---|
 | Export unnamed note A, add unnamed note B on the same page and export again. Import the second file (`0ixk`). | Both entries use `annot-1`. Only B remains. | Same collision and replacement. |
 | Name a note and its reply. Set `reply.ReplyType = 'Group'` (`4uf3`). | `InReplyTo` points to the note and `ReplyType` is `Group`. | The parent survives. The relationship reads `R`. |
 | On a named note call `AddStateReply({ state: 'Accepted', author: 'Ada' })` and name the reply (`nz08`). | The reply has state `Accepted` and model `Review`. | The parent survives. Both state properties read `undefined`. |
+| Give the [measured line](2026-11-24-review-prepress-verification.md#check-a-calibrated-line) the name `span` (`i5q4`). | The line retains its scale, origin and unit formats. | The line survives with `Measure` undefined. |
 
 For the first control, name the notes `a` and `b` before export. Import
 twice and verify that both notes remain. For the other two, compare

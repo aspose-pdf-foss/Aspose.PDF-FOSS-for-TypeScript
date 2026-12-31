@@ -1,5 +1,9 @@
 # Printer Marks Implementation Plan
 
+> [Compare the two output modes](../notes/2026-11-24-review-prepress-verification.md#compare-printer-mark-layers)
+> with appearances on and off. The four default families remain unchanged.
+> [Page information](../../../README.md#add-printer-marks) is an optional fifth kind.
+
 **Goal** Add a page-level printer-mark generator and individual .NET-style constructors.
 
 **Architecture** Build mark descriptions and normal appearance forms in `src/printermarks.ts`. Attach them through the existing annotation model or draw them from page-owned content resources.

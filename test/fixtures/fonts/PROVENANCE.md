@@ -528,6 +528,14 @@ gaps.
 
 ### Also covers — glyph advances (`imxw.4`)
 
+[Compare two PDFs using these bytes](../../../docs/superpowers/notes/2026-12-17-legacy-fonts-and-functions.md#compare-advances-with-painted-glyphs).
+With `/Widths` omitted, two 50-point A glyphs advance 66.7 units in
+total. The fixture builder's explicit widths give 100 units. Check that
+only the second glyph moves.
+
+For `jlcc.4`, [repeat with a partial width array](../../../docs/superpowers/notes/2026-12-17-font-recovery-and-postscript.md#check-widths-before-removal).
+Removing this program can drop the advance of the uncovered glyph (`vw4u`).
+
 The `.afm` now serves a second consumer. `glyphprogram.ts`'s `programAdvance`
 reports an advance normalised to 1/1000 em, and the AFM's `WX` column validates
 **two independent readers of it**:

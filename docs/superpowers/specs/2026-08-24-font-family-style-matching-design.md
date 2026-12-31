@@ -2,6 +2,8 @@
 
 > **Implemented (l1my.3).** Check `exact` for style and `family` for the selected name.
 > [Load a font family for Markdown](../../../README.md#load-a-font-family-for-markdown) · [Verification](../notes/2026-12-18-font-sourcing.md#check-the-selected-and-embedded-faces)
+> [Compare the saved faces for 500 and 501](../notes/2026-12-18-font-sourcing.md#compare-family-and-weight-requests).
+> Check the first available family before interpreting `exact`.
 
 Issue: `l1my.3`, under epic `l1my` (Font sourcing by name, `gap-vs-go`).
 Date: 2026-08-24.

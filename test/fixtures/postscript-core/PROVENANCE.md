@@ -35,3 +35,8 @@ EPS framing and rendered-page differential fixtures belong to later issues.
 Since `lw8w.5`, a separate [independent PS/EPS corpus](../postscript-oracle/PROVENANCE.md)
 retains executed Ghostscript PDF and direct PNG references for thirteen inputs.
 That evidence does not change the origin or scope of the literal data here.
+
+The [fractional `for` comparison](../../../docs/superpowers/notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits)
+records nine separate probes from `lw8w.6`. The VM uses the supplied
+numeric limit in both directions. Four cases differ from Ghostscript
+10.07.1 when the initial value and increment are integers.

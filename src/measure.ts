@@ -8,7 +8,8 @@ export interface MeasureNumberFormat {
   conversionFactor: number;
   /** Decimal (D), fraction (F), round (R), or truncate (T). */
   fractionFormat?: 'D' | 'F' | 'R' | 'T';
-  /** Display precision for decimals (100 means hundredths), or the fraction denominator. */
+  /** Positive safe integer. Decimals require a multiple of ten, e.g.
+   *  100 for hundredths. Fractions use this as the denominator. */
   precision?: number;
   /** Retain trailing decimal zeros or the specified fraction denominator. */
   fixedDenominator?: boolean;
@@ -20,7 +21,10 @@ export interface MeasureNumberFormat {
   unitPosition?: 'S' | 'P';
 }
 
-/** Rectilinear measurement metadata (PDF 32000-1 Tables 261–262). */
+/** Rectilinear measurement metadata (PDF 32000-1 Tables 261–262).
+ *  Every supplied format array must be nonempty. List larger units first.
+ *  Each later conversion factor applies to the preceding unit's remainder.
+ *  Assigning this metadata leaves geometry and appearance unchanged. */
 export interface RectilinearMeasure {
   /** Human-readable scale ratio, independent of the numeric conversion factors. */
   scaleRatio: string;

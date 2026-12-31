@@ -1,5 +1,8 @@
 # Brotli stream filter
 
+> [Check the catalog after the last Brotli stream is replaced](../notes/2026-12-17-codecs-standards-and-loaders.md#check-the-catalog-after-replacing-brotli-streams).
+> A PDF/A-1 conversion can retain the PDF 2.0 declaration (`twje`).
+
 > [Check an indirect predictor chain](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-the-reader-and-writer-on-one-input).
 > Brotli replacement consumes the predictor before removing the parameters.
 
@@ -46,11 +49,12 @@ xref/object streams remains unchanged.
 
 ## Validation and scope
 
-Review integration: PDF/A and PDF/X validators report Brotli streams as
-unsupported, including PDF/A inline images, so conversion cannot claim success
-with an unhandled Brotli extension. Automatic conformance transcoding is outside
-this change. Existing save-copy decode-policy loss is tracked separately as
-`vhks` (it predates Brotli and affects LZW/RunLength replacement too).
+PDF/A and PDF/X validators flag surviving Brotli streams, including
+inline images in PDF/A checks. Conversion does not automatically
+transcode them. If a repair replaces the last stream, also inspect
+the catalog declaration (`twje`). The [save-plan fix](../plans/2026-11-12-save-decode-policy.md)
+(`vhks`) preserves decode policies on stream copies for Brotli, LZW
+and RunLength replacement.
 
 Test plain and chained decoding, predictors, empty and damaged input, exact
 limits, early refusal, total accounting and page content; verify encoding with

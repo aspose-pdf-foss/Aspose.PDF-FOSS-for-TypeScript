@@ -1,6 +1,6 @@
 /**
- * Which INSTALLED face substitutes for a font dict the document did not embed
- * (`lqcs.2`).
+ * Choose a registered file or byte face for a non-embedded PDF font
+ * (lqcs.2, lqcs.3, lqcs.5).
  *
  * **Invariant: a pure leaf that takes its faces as an ARGUMENT.** It receives a
  * `FaceRecord[]` and a `cmap` reader, never a `Document` and never a path, so
@@ -93,13 +93,9 @@ export function wantedCodepoints(dict: PdfDict, resolve: Resolve, inflate: Infla
  * Code-point block -> `OS/2.ulUnicodeRange` bit, from the OpenType `OS/2`
  * specification's Unicode Character Range table.
  *
- * **DELIBERATELY PARTIAL, and that is what makes it safe.** Transcribing all
- * ~170 rows would be a large unverified table for a pre-filter; these are the
- * blocks that actually discriminate for font substitution. A code point no row
- * covers contributes NO bit, and a face is excluded only when every wanted
- * point maps to a known bit and the face sets none of them -- so an omission
- * costs a confirm, never a wrong answer. Rows may be added; none may be
- * guessed.
+ * Only listed blocks participate in the filter. With no known points the
+ * face proceeds to a cmap check. A mixed sample can exclude a face that
+ * covers enough unlisted points to qualify (ula8).
  */
 const RANGE_BITS: readonly { lo: number; hi: number; bit: number }[] = [
   { lo: 0x0000, hi: 0x007f, bit: 0 },    // Basic Latin
@@ -123,8 +119,7 @@ const RANGE_BITS: readonly { lo: number; hi: number; bit: number }[] = [
 const rangeBit = (cp: number): number | undefined =>
   RANGE_BITS.find((r) => cp >= r.lo && cp <= r.hi)?.bit;
 
-/** Whether a face's stated ranges could hold any of `wanted`. Conservative: a
- *  face is refused only on POSITIVE evidence that it cannot. */
+/** Admit a face if it advertises any requested bit or no point has a known bit. */
 function rangeAdmits(range: readonly [number, number, number, number], wanted: readonly number[]): boolean {
   let sawKnown = false;
   for (const cp of wanted) {
@@ -188,19 +183,17 @@ export function resolveByName(
 }
 
 /**
- * The installed face that substitutes for a non-embedded font, or `undefined`
- * when none should -- an ordinary outcome, where the caller falls back to the
- * bundled Standard-14 face exactly as it did before this existed.
+ * Return a registered substitute or let the caller handle bundled outlines
+ * and unknown symbolic fonts.
  *
  * **Rung 1, NAME.** The document named a family, so a coverage score must not
  * overrule a name that matched -- the rule `matchChain` already applies for
  * authoring, reused rather than re-derived.
  *
  * **Rung 2, COVERAGE.** `ulUnicodeRange` pre-filters (free: `fontnames.ts`
- * already read that slice) and the real `cmap` decides. This is also where
- * `lqcs.3`'s collection step lands: for a composite font with a known
- * ordering, `wanted` IS that collection's table, so a face covering Simplified
- * Chinese is found without anybody writing PingFang SC's name down.
+ * already read that slice) and the real `cmap` scores admitted candidates.
+ * Without a usable /ToUnicode sample, a known collection supplies the
+ * wanted points for a composite font (lqcs.3).
  */
 export function resolveSubstitute(
   faces: readonly FaceRecord[],

@@ -4,6 +4,7 @@
 **Status:** Implemented (`pjx.2`). See the [README example](../../../README.md#keep-tags-when-copying-pages) and
 [verification checks](../notes/2026-12-24-tagged-pdf.md#page-copies).
 Only the first copy of a repeated selection receives tags. Check class definitions after copying.
+[Verify copied widgets](../notes/2026-12-24-tagged-pdf.md#signature-widgets-on-copied-pages) for stale object keys (`dhvu`) and missing fields (`0gdj`).
 **Scope:** Second sub-project of the "Tagged PDF / accessibility" epic
 (`aspose-pdf-foss-for-ts-pjx`, child `.2` / S2). Builds on the structure-tree
 read model ([2026-06-25-struct-tree-read-model-design.md](2026-06-25-struct-tree-read-model-design.md)).

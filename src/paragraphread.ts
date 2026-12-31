@@ -3,7 +3,9 @@ import { editableParagraph, type EditableParagraph } from './texttarget.js';
 import { blocksFromFragments, type ExtractOptions, type Rect, type TextBlock, type TextFragment, type TextLine } from './text.js';
 
 export interface ParagraphReadOptions extends ExtractOptions {
-  /** Join a column's last paragraph to the next column or page when the prose continues. */
+  /** Join continuing prose across columns and, for document reads, pages.
+   *  The first part supplies pageNumber and quad. Later parts keep their
+   *  geometry in continuations. Read separately to align each part. */
   joinContinuations?: boolean;
 }
 

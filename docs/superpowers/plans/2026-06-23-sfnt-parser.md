@@ -11,7 +11,8 @@
 > See the [saved font checks](../notes/2026-12-19-cff-subsetting.md).
 
 > `jlcc.3` adds bounded outline assembly and preserves its tables during subsetting.
-> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+> [Compare stored and assembled points](../notes/2026-12-17-font-recovery-and-postscript.md#compare-stored-and-assembled-points)
+> at the 5% threshold and after an invalid opcode.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

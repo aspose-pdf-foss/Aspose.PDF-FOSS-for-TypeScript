@@ -119,10 +119,15 @@ export abstract class VectorGraphics {
     return this.op(`${num(r)} ${num(g)} ${num(b)} rg`);
   }
 
-  /** Fill subsequent paths with an axial or radial gradient. Symmetric with
-   *  {@link setFillColor}: this sets the fill paint, and the next `fill()` /
-   *  `fillEvenOdd()` / `fillStroke()` uses it. See {@link gradientPaint} for the
-   *  invariants both gradient setters share. */
+  /** Select a linear or radial gradient for fill(), fillEvenOdd() or
+   *  fillStroke(). On a page, transform() moves the path while gradient
+   *  coordinates stay in default user space. Use offsets in [0, 1].
+   *
+   *  A uniform opacity below 1 sets fill alpha only. Varying opacity
+   *  installs a soft mask affecting both paints, even after filling.
+   *  Use save() before selection and restore() after painting. Selecting
+   *  two varying masks for one fillStroke() throws UnsupportedFeatureError.
+   *  See {@link setStrokeGradient} for independent fades. */
   setFillGradient(g: Gradient): this { return this.gradientPaint(g, 'fill'); }
 
   /** @internal setFillGradient with a pattern /Matrix (v9j3.4): an elliptical
@@ -159,7 +164,8 @@ export abstract class VectorGraphics {
 
   /** Fill subsequent paths with `pattern`, a tiling pattern from
    *  {@link Document.NewTilingPattern}. An uncolored pattern additionally takes
-   *  the colour to paint it in.
+   *  the colour to paint it in. Use a complete RGB triple and a handle from
+   *  this document. Keep nested pattern setters out of uncoloured callbacks.
    *
    *  **Invariant:** the lattice is pinned to the parent stream's DEFAULT user
    *  space and ignores the CTM (32000-1 §8.7.3.1) — the same rule
@@ -615,8 +621,8 @@ class TileGraphics extends VectorGraphics {
 }
 
 /** Build a tiling pattern: validate, run `draw` into a tile-scoped builder, and
- *  allocate the pattern stream. Validation and the callback both run before the
- *  allocation, so a rejected call leaves the document byte-identical.
+ *  allocate the pattern stream. The callback can allocate tile resources
+ *  before it throws, leaving unreachable objects in the document (a22n).
  *
  *  Behind `Document.NewTilingPattern`; see that method for the overloads that
  *  narrow the return type on `uncolored`. */

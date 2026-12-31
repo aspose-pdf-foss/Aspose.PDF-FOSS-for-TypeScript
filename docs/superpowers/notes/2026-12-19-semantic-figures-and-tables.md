@@ -289,6 +289,41 @@ tagged paragraph after the table. Remove the table. Parent-tree slots
 `neighbor`. Add a surviving reference to a header and verify that the
 edit fails without changing either content or structure.
 
+### Compare three replacements
+
+Use [`replaceGrid`](../../../README.md#check-a-table-replacement-after-saving)
+with the `grid` and `replacement()` helpers from the
+[edit tests](../../../test/detected-table-edits.test.ts). For the upright
+case, use `open().Save()` to include `neighbor` below the grid.
+For the rotated case, use `buildTablePdf(rotate(30, 200, 80, grid))`.
+Compare table coordinates before and after the edit, rounded here to
+three decimal places.
+
+| Source | Original quad | Saved quad |
+|---|---|---|
+| Upright | `[20, 120, 180, 200]` | `[20, 181.6, 180, 200]` |
+| Rotated 30° | `[233.205, 89.282, 393.205, 169.282]` | `[233.205, 150.882, 393.205, 169.282]` |
+
+Both yield one row with `new` and `cells`. Check `neighbor` on the upright
+page and `angle` near 0.523599 radians on the rotated page. Repeat at
+90°, −30° and 180°. Compare equivalent angles modulo a full turn.
+The top left stays fixed in each table's frame. Calling `Remove()` on
+the reopened replacement leaves no grid in these fixtures.
+
+For a tagged example, open [`buildTaggedTablePdf()`](../../../test/helpers/build-tagged-table-pdf.ts)
+and append `neighbor` in a tagged paragraph. Replace the table with a
+bordered builder whose first row uses `addCell('Heading', { header: 'column' })`
+and whose second contains `Value`. Reopen and check the structure order
+(`Table`, `P`), the first cell's `Column` scope and the paragraph text.
+
+Finally, run the README price list with `tagged` first false and then true.
+Add a third row `['Too', 'many']` to the proposed replacement. Expect
+`RangeError` and identical saved bytes. Reuse that same handle with the
+two-row `prices('$4')`. Both saved grids measure `[72, 663.2, 312, 700]`.
+The untagged source already has those bounds. The tagged source reports
+`[74, 667.6, 221.336, 698]` for the text. Its ruled outline determines
+the space available for the replacement.
+
 ### Empty grid after removal
 
 Repeat the README example with `original.Remove()` in place of replacement.

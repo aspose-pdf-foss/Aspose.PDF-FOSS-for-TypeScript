@@ -10,7 +10,9 @@ import { measureTextBlock, type AuthoringFont } from './stamp.js';
 import { PdfParseError, UnsupportedFeatureError, rethrowLimit } from './errors.js';
 
 /** Literal text on A4 by default with 72 pt margins. Each form feed
- *  starts a new section, including empty ones. Progress covers preparation
+ *  starts a new section, including empty ones. Each section starts a new
+ *  page and may span several. The returned array excludes pages already
+ *  present before the call. Progress covers preparation
  *  of every section before layout, then scoped phases such as `section1.layout`,
  *  completed sections and metadata. */
 export interface PlainTextOptions extends Pick<FlowOptions,

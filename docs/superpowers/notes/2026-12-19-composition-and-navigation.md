@@ -131,6 +131,9 @@ The media grows to the same size, the crop stays at Letter and all
 three print keys remain absent. The [printer mark tests](../../../test/printermarks.test.ts)
 also check mark positions and preservation of an art-only PDF/X page.
 
+With an explicit bleed, [compare both output modes](2026-11-24-review-prepress-verification.md#compare-printer-mark-layers)
+before and after hiding annotation appearances.
+
 ## Compare page proportions and geometry
 
 For `639.5`, place a 200 × 100 source into a 200 × 200 destination.
@@ -190,6 +193,10 @@ The new `body` destination resolves to sheet 1 with view
 `{ type: 'XYZ', left: 230, top: 110, zoom: null }`.
 
 ## Follow a link across a resize
+
+For a [calibrated drawing](2026-11-24-review-prepress-verification.md#check-a-calibrated-line),
+compare the measurement origin and scale with the new endpoints.
+A link can follow the drawing while the old calibration remains (`x6r5`).
 
 Run `npm test -- test/resizepages.test.ts test/outline-actions.test.ts`.
 For `4qhc.1` and `4qhc.2`, use the [two-page example](../../../README.md#resize-pages-with-interactive-geometry).

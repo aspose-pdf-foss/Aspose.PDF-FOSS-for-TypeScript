@@ -2,6 +2,8 @@
 
 > **Current behaviour (g0ky.6).** The handler runs before the rules. Clearing the rules leaves the handler installed.
 > [Preview a substitution](../../../README.md#preview-a-font-substitution) · [Check callback caching](../notes/2026-12-30-font-management.md#substitution-checks)
+> [Supply fonts for rendering](../../../README.md#supply-fonts-for-rendering)
+> · [Compare render font sources](../notes/2026-12-30-font-management.md#compare-render-font-sources)
 
 ## Intent
 

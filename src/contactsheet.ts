@@ -11,9 +11,11 @@ export interface ContactSheetOptions {
   pages?: readonly number[];
   /** Maximum columns in the grid. Default 3. */
   columns?: number;
-  /** Longest thumbnail edge in pixels. Default 160. */
+  /** Longest thumbnail edge in pixels. Default 160. Each cell reserves
+   *  at least 64 pixels of width and adds 20 pixels for the caption. */
   maxSize?: number;
-  /** Outer margin and space between cells, in pixels. Default 8. */
+  /** Outer margin and space between cells, in pixels. Default 8.
+   *  Margins, captions and unused cells count toward maxCanvasPixels. */
   margin?: number;
   /** Include visible annotation and field appearances. Default true. */
   annotations?: boolean;

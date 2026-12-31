@@ -2,6 +2,8 @@
 
 > Use destination pages from the creating document. A foreign page can
 > save blank (`0z9c`). [Check both rendered pixels and marking](../notes/2026-12-18-authoring.md#check-two-placements-of-one-svg).
+> Supply four finite coordinates and dimensions. [Check the saved matrix](../notes/2026-12-18-authoring.md#template-placement)
+> after rotation and test missing entries separately (`crdp`).
 
 > `4p2w` · Direct SVG import parses bytes per call. [Import once on a template](../../../README.md#reuse-an-svg-on-several-pages)
 > to reuse a drawing in one document. [Check sharing before optimization](../notes/2026-12-18-authoring.md#reusing-svg-artwork).

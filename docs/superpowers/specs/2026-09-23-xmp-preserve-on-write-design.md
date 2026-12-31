@@ -1,5 +1,8 @@
 # Preserve unknown XMP through SetXmp (`o6uu.3`)
 
+> [Check the default title and other languages after editing](../notes/2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet).
+> A typed language map replaces all alternatives. A summary title edit retains translations.
+
 Epic `o6uu`. Builds on `src/xmprdf.ts` (`o6uu.1` model, `o6uu.2` qualifiers and
 URI values).
 

@@ -8,6 +8,7 @@
 **Status:** Implemented (`pjx.5`). See the [README example](../../../README.md#check-pdfua-findings) and
 [verification checks](../notes/2026-12-24-tagged-pdf.md#pdfua-reports).
 The validator defaults to part 1. Inspect warnings even when there are no errors.
+For [tagged widgets](../../../README.md#check-a-tagged-widget), part 2 checks the widget description and alternative text for signature graphics separately.
 **Issue:** aspose-pdf-foss-for-ts-pjx.5 (S5)
 **Scope:** Fifth sub-project of the "Tagged PDF / accessibility" epic (Phase 9).
 

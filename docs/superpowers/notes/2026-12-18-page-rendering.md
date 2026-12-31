@@ -4,6 +4,9 @@ Epic `4gtd` covers the PDF graphics state, shading evaluation and output
 colour modes. Use [the same page](../../../README.md#check-text-shading-and-overprint)
 with the built-in renderer for these checks. A custom raster backend
 receives the whole PDF and can make different rendering decisions.
+For a Type 3 or embedded Type 1 font, [compare advances with painted glyphs](2026-12-17-legacy-fonts-and-functions.md#compare-advances-with-painted-glyphs).
+For a solid gradient, [sample both calculator branches](2026-12-17-legacy-fonts-and-functions.md#compare-calculator-results)
+before checking the shading geometry.
 
 ## Compare page coordinates and pixels
 
@@ -34,7 +37,42 @@ Read pixels from the top left at byte offset `y * stride + 4 * x`.
 | `3sh.2.6` | For the [embedded TrueType box](../../../test/raster-text.test.ts), expect red at (100, 115) and white at (30, 30). Test the reversed inner contour on the second font. |
 | `3sh.2.7` | Exercise the [CFF charstrings](../../../test/cff.test.ts) and check the rendered `/FontFile3` glyph in the text tests. |
 
+## Measure a contact sheet
+
+For `kcap.2` open two 300 × 300 pages filled red and blue in that order.
+Run [`proofSheet`](../../../README.md#make-a-contact-sheet) and
+[decode its PNG](../../../test/helpers/decode-png.ts). The two columns
+are 64 pixels wide even though each thumbnail is only 48 pixels wide.
+The caption takes another 20 pixels below each image. The 4-pixel
+margins give a 140 × 148 canvas.
+
+| Sample from the top left | Expected RGB | Reason |
+|---|---|---|
+| (0, 0) | 240, 240, 240 | Outer margin |
+| (16, 16) and (16, 88) | 0, 0, 255 | Two copies of page 2 |
+| (84, 16) | 255, 0, 0 | Page 1 |
+| (84, 88) | 240, 240, 240 | Empty cell |
+
+On page 2 add a green square annotation with `rect: [60, 60, 240, 240]`
+and `fill: [0, 1, 0]`. Pixels (36, 28) and (36, 100) stay blue with
+the example's `annotations: false`. Omit the option and both turn green.
+
+Give page 2 a label starting at `startIndex: 1`. Compare its two
+caption rows with the same page labelled `List`, then `付録-42`.
+The latter matches the number fallback. The [contact sheet tests](../../../test/contact-sheet.test.ts)
+also check the rotated crop and a larger thumbnail.
+
+Reopen the original bytes with `LoadLimits.defaults.with({ maxCanvasPixels: 20719 })`
+as the `limits` option. Expect `ResourceLimitError` with `reached` equal
+to 20,720. At 20,720 the sheet fits. Repeats and the unused last cell
+both consume space. For separate monochrome previews, [check the
+thumbnail samples](2026-12-18-raster-output.md#follow-the-diffusion-across-rows).
+
 ## Check the bundled outlines
+
+For non-embedded fonts, [compare render font sources](2026-12-30-font-management.md#compare-render-font-sources)
+on the same page. Include an unregistered baseline. A substitute can
+change the raster while leaving SVG text and PDF advances unchanged.
 
 For `3sh.3`, use the [unembedded font fixture](../../../test/raster-std14.test.ts)
 with a 200 × 100 page, 60-point text at (20, 25), no explicit encoding
@@ -61,6 +99,10 @@ The generated TypeScript file occupies 3,255,346 bytes. These figures
 measure the data in the checkout, before npm archive compression.
 
 ## Compare native gradients
+
+For `PageGraphics` fills, [sample two gradient fills](2026-12-18-authoring.md#sample-two-gradient-fills)
+and inspect the saved shading patterns and luminosity mask. The SVG
+checks here exercise a separate output path.
 
 For `3sh.4` and `3sh.5`, open the 200 × 200 pages in the
 [fixture builders](../../../test/helpers/build-svg-fixtures.ts).

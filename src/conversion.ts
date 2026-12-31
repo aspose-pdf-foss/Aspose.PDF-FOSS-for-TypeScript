@@ -5,7 +5,8 @@ import type { EmbedFontsReport } from './embedfonts.js';
 
 /** One repair performed during PDF/A, PDF/X or PDF/UA conversion. */
 export interface ConvertAction {
-  /** Validator rule id this addresses, e.g. 'OutputIntent' or 'NaturalLanguage'. */
+  /** Repair identifier. For example, 'DeviceColor' addresses the validator's
+   *  'DeviceColorWithoutIntent'. Check unresolved for remaining errors. */
   rule: string;
   /** What was done, human-readable. */
   action: string;

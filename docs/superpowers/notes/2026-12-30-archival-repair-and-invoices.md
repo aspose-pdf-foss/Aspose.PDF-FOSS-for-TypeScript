@@ -6,6 +6,11 @@ see [the part 4 comparison](2026-12-18-standards-and-document-properties.md#pdfa
 The checks below exercise this library's validator. They do not establish
 external PDF/A conformance or validate the invoice amounts, schema or tax rules.
 
+If the invoice still reports `DeviceColorWithoutIntent`, compare its
+[page colours and output profile](2026-12-31-pdfa-colour.md#compare-the-intent-and-its-profile).
+For PDF/A-1 input, [check the page group](2026-12-31-pdfa-colour.md#compare-page-groups)
+before replacing vector content with a raster image.
+
 ## Associated files
 
 For `6x6h.1`, start with the [imported file fixtures](../../../test/pdfa3-associated-files.test.ts).
@@ -119,6 +124,10 @@ Check [independent clearing](../../../README.md#clear-document-metadata)
 with a shared title and a custom Info field. Verify the untouched store
 and page metadata after reopening. Test each `SyncMetadata` direction on
 a fresh copy. Unlinking a store leaves earlier incremental revisions in the file.
+
+For a property edit, [compare two existing packets](2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet)
+by their retained values. For archival conversion, [check the schema and
+value repairs separately](2026-12-31-xmp-data-model.md#check-schema-and-value-repairs).
 
 ## Run the checks
 

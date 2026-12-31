@@ -5,6 +5,22 @@
 > `9w91.3` adds opt-in host roots. `9w91.5` retains verification-only support.
 > See the [host trust comparison](../notes/2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery).
 
+## Current verification checks
+
+- [Compare the live field and stored report](../notes/2026-12-19-historical-adobe-signatures.md#compare-the-field-and-the-report).
+  The RSA field carries signer-first `/Cert` entries. The CMS field can
+  expose its encoded length. The certificate path and revocation results
+  come from `VerifySignatures` using the chosen trust inputs.
+- [Record a metadata review](../../../README.md#check-an-archive-after-an-append),
+  reopen and [follow the next page edit](../notes/2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation).
+  Each append retains the original byte prefix. Check both verdicts,
+  coverage and permissions on the saved bytes.
+- [Check the revision boundaries](../notes/2026-12-18-incremental-save.md#check-footer-boundaries)
+  separately from signature verification. An ordinary `Revisions` length
+  alone does not establish a signed boundary.
+
+## Original implementation sequence
+
 Implement the [approved design](../specs/2026-12-07-legacy-signature-verification-design.md) for m8ye.1 using Node crypto and the repository's PDF and CMS readers.
 
 1. Produce independent signed PDFs and verify their provenance. Add failing public API tests for both subfilters, byte-range changes and separate trust verdicts.

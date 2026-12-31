@@ -1,5 +1,8 @@
 # Java bookmark XML interchange
 
+> [Compare three identical child titles](../notes/2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal).
+> The export paths distinguish actions that import as plain headings.
+
 > `n4mi.4` shipped in `cea1d5d2`. See [Java XML checks](../notes/2026-12-19-interactive-actions-and-stamps.md#java-bookmark-xml) for fixture results and loss paths.
 > A [named attachment selector](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
 > can survive PDF edits but is lost when projecting the bookmark to a page number.

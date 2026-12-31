@@ -1,5 +1,8 @@
 # PDF/A: XMP property value types (o6uu.10)
 
+> [Isolate a scalar rights statement](../notes/2026-12-31-xmp-data-model.md#check-schema-and-value-repairs)
+> from the identification pass, which also writes shared Info fields.
+
 Issue: `aspose-pdf-foss-for-ts-o6uu.10`, epic `o6uu`. Layer 3 deferred from
 `o6uu.6`: every XMP property's VALUE must match its predefined or described
 type — veraPDF's `isValueTypeCorrect`.

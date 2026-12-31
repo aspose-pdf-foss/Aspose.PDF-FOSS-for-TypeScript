@@ -1,5 +1,9 @@
 # Printer marks
 
+> [Compare the two output modes](../notes/2026-11-24-review-prepress-verification.md#compare-printer-mark-layers)
+> with appearances on and off. The four default families remain unchanged.
+> [Page information](../../../README.md#add-printer-marks) is an optional fifth kind.
+
 Beads issue `k4h1.4` adds trim marks, bleed marks, registration targets, and CMYK tint bars for prepress.
 
 `page.AddPrinterMarks({ kinds?, mode?, expandCropBox? })` selects any of the four mark families. It defaults to all four as printable annotations and returns the attached handles. In content mode it appends artifact-marked graphics and returns an empty array.

@@ -14,3 +14,4 @@ tagged path requires page-owned content and rejects rotated text.
 Check a link in the replacement as well as neighboring painted paths.
 
 [Check ownership and replacement geometry](../notes/2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits).
+[Compare saved coordinates](../notes/2026-12-19-semantic-figures-and-tables.md#compare-three-replacements) in the table frame before mapping them to the page.

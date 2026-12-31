@@ -67,6 +67,8 @@ export function buildSpanGrid(
     let c = 0;
     for (const cell of rows[r]) {
       while (busy[r][c]) c++;
+      // Only the starting column was checked. An inherited span farther
+      // along this cell's width can still overlap the placement (7l6p).
       // Clamp 1 — to the table's last row. Rows are appended after addCell, so
       // a caller cannot know the final row count when they set the span:
       // throwing would reject a table that is merely built in a different

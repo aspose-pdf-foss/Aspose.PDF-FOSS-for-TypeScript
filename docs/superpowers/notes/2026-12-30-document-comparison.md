@@ -86,3 +86,32 @@ pixels per pair. The first pair changes 400 pixels and the second zero.
 An allowance of 0.004 fails the first pair even though 400 / 150,000
 passes overall. At 400 / 75,000 both pass, `identical` stays false and
 the PNG still shows the changed square in red.
+
+### Check a masked proof
+
+For `kcap.1` make two blank 300 × 300 pages in the old PDF. In the
+new PDF insert a blank cover and add a black 20-point square at
+(20, 270) to both remaining pages. Add another at (80, 120) to page 3.
+Use [`CompareRendering`](../../../README.md#interpret-the-changed-area)
+with pairs 2 → 3 and 1 → 2, `image: true` and `allowedRatio: 0.004`.
+Mask `[-5, 250, 200, 310]` and `[100, 250, 300, 300]` on each pair.
+The overlap counts once. The combined figures are as follows.
+
+| DPI | Changed | Compared | First pair's region | Overall decision |
+|---|---:|---:|---|---|
+| 72 | 400 | 150,000 | `[80, 120, 100, 140]` | Fails |
+| 144 | 1,600 | 600,000 | `[80, 120, 100, 140]` | Fails |
+
+At 72 dpi [decode the PNG](../../../test/helpers/decode-png.ts) for
+the first pair. Pixel (30, 20) is gray (191 on each channel). The
+ignored header is visible. Pixel (90, 170) is red (255, 0, 0).
+Double the sample coordinates at 144 dpi. Repeat the first pair at
+the end of the 72 dpi list and check for 800 changes in 225,000 pixels.
+The [pixel tests](../../../test/pixeldiff.test.ts) separate tolerance
+and region grouping from the page transform.
+
+**Check the comparison grid.** Use two blank pages measuring 100 × 2
+and 2 × 100 points at 72 dpi. Open both with `maxCanvasPixels: 200`.
+Each page fits. The combined grid and optional PNG reach 100 × 100
+pixels (`dogh`). At 199 the first render raises `ResourceLimitError`.
+Compare this with [the aggregate contact sheet limit](2026-12-18-page-rendering.md#measure-a-contact-sheet).

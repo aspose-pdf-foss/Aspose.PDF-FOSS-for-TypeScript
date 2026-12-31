@@ -1,5 +1,8 @@
 # Rectilinear Annotation Measurements Implementation Plan
 
+> Use [the calibrated line](../notes/2026-11-24-review-prepress-verification.md#check-a-calibrated-line)
+> to check scale and origin after resizing (`x6r5`) and [XFDF exchange](../notes/2026-12-21-review-consolidation.md#check-names-and-review-history) (`i5q4`).
+
 **Goal** Add `Measure` and the `measure` creation option to line, polyline, and polygon annotations.
 
 **Spec** [Rectilinear annotation measurements](../specs/2026-11-19-annotation-measure-design.md).

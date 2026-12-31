@@ -1,5 +1,9 @@
 # PDF/A Validation Implementation Plan
 
+> For current PDF/A colour checks (`ixxw.1` and `ixxw.3`), compare
+> [the ICC header with the page](../notes/2026-12-31-pdfa-colour.md#compare-the-intent-and-its-profile)
+> and [named image spaces with direct ones](../notes/2026-12-31-pdfa-colour.md#compare-resource-names-with-direct-spaces).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.ValidatePdfA(level)` — a curated, machine-decidable PDF/A (ISO 19005, parts 1–3, levels b/u/a) conformance validator returning a `ValidationReport`.

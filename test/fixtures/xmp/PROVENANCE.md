@@ -1,5 +1,11 @@
 # XMP packet fixtures
 
+[Edit both packets in a generated PDF](../../../docs/superpowers/notes/2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet)
+to check preservation through the public API. Compare the installed
+bytes before editing, then compare History, DerivedFrom and qualified
+identifiers after reopening. The generated test pages are independent
+of the original documents.
+
 ## `acrobat-tutorial-sample.xmp`
 
 An XMP packet written by **Adobe XMP Core 9.1-c001 79.675d0f7 (2023/06/11)**,

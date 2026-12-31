@@ -688,7 +688,9 @@ export class StructTreeRoot {
 
   /** The element for an object (annotation / XObject) via its /StructParent key:
    *  ParentTree[structParentKey] is the element directly. A stale mapping
-   *  can return a detached element. Check the owner's OBJR as well. */
+   *  can return a detached element or the owner of another annotation
+   *  after a page copy (dhvu). Check the OBJR page and resolve its ref
+   *  to the expected annotation dictionary in the same document. */
   ElementForObject(structParentKey: number): StructElement | undefined {
     const pt = this.doc.resolve(this.Dict.get('ParentTree'));
     if (!isDict(pt)) return undefined;

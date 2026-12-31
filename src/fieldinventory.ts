@@ -3,13 +3,18 @@ import { visitFormFields } from './form.js';
 import type { ChoiceField, Field, TextField } from './formfield.js';
 import { displayOf, parseOptions } from './choiceopt.js';
 
-/** Reusable AcroForm template metadata in terminal-field order. */
+/** Detached AcroForm metadata without answers. An empty form gives an
+ *  empty fields array. One terminal can own several widgets. */
 export interface FieldInventory {
   version: 1;
   fields: FieldInventoryEntry[];
 }
 
-/** One terminal field. Narrow on `type` for the settings available for that kind. */
+/** One terminal in tree order. Use fullName for Form.Get and narrow on type.
+ *  Flags and text maxLen include inherited settings. Zero means unlimited.
+ *  Choice options pair each export with its display label in list order.
+ *  Checkbox and radio options list distinct exports in widget order.
+ *  Checkbox answers are booleans. */
 export type FieldInventoryEntry = {
   name: string;
   fullName: string;

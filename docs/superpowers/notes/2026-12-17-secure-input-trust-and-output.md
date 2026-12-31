@@ -168,6 +168,8 @@ signer digest. Read `cms-attributes.pdf` and `root.der` from
 [`checkTrust`](../../../README.md#use-host-trust) for the other three rows.
 Pass the DER bytes as a single array element. On 30 December, all three
 provider calls reproduced the table with `revocation: 'unchecked'`.
+[Compare certificate paths and revocation rows](2026-12-19-historical-adobe-signatures.md#compare-the-field-and-the-report)
+when switching from the CMS example to either RSA fixture.
 
 | Roots supplied | `chain` | `trustSource` |
 | --- | --- | --- |

@@ -1,5 +1,9 @@
 # Annotation Review States Implementation Plan
 
+> [Trace two reviewers' decisions](../notes/2026-11-24-review-prepress-verification.md#trace-the-parent-links)
+> and [check the version on older input](../notes/2026-11-24-review-prepress-verification.md#check-the-version-on-older-input)
+> before exchanging the review.
+
 **Goal** Read, edit, and create PDF annotation state replies for `k4h1.2`.
 
 **Spec** [Annotation review states](../specs/2026-11-19-annotation-review-states-design.md).

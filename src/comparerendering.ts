@@ -23,7 +23,9 @@ export interface RenderingCompareOptions {
   /** Nonempty list of existing 1-based pairs in the requested order.
    *  Omit to compare all pages by position and trailing pages against white. */
   pagePairs?: readonly { oldPage: number; newPage: number }[];
-  /** Rectangles excluded from each pair, in the same page space as its result regions. */
+  /** Shared page-space rectangles. Exclude pixel centers inside their union,
+   *  including lower edges and excluding upper edges. These pixels can still
+   *  appear in the faded difference image. */
   ignoreRegions?: readonly Rect[];
   /** Maximum changed fraction of each pair's unmasked pixels (0..1, inclusive). Default 0. */
   allowedRatio?: number;
@@ -47,7 +49,8 @@ export interface PageRenderingComparison {
   /** 1-based page in the first document; undefined when only the second has it. */
   oldPage?: number;
   newPage?: number;
-  /** The compared grid in pixels: the larger of the two renders. */
+  /** Grid width and height take the two maxima independently. The grid
+   *  can exceed either render's pixel count (dogh). */
   width: number;
   height: number;
   changedPixels: number;
@@ -75,7 +78,8 @@ export interface RenderingComparison {
   allowedRatio: number;
   /** True when every compared pair is within the allowance. */
   withinAllowance: boolean;
-  /** True when no unmasked pixel changed on any compared pair. */
+  /** True when no unmasked pixel differs beyond tolerance on any pair,
+   *  including when all pixels are masked. Independent of allowedRatio. */
   identical: boolean;
 }
 

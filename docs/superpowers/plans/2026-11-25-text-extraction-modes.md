@@ -1,6 +1,7 @@
 # Text extraction modes and paragraph continuation implementation plan
 
 > `kprh.2` · [Compare raw, grid and paragraph output](../notes/2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+> [Trace the five lines across two pages](../notes/2026-12-23-positioned-text.md#trace-a-column-break-and-a-page-break) with both paragraph readers.
 
 > `cgs` · [Positioned fragments and blocks](../../../README.md#compare-positioned-fragments-and-text-blocks)
 > accept `includeHidden`. Reading modes belong to `GetText`. Compare
@@ -12,7 +13,8 @@
 > after extraction. Choose the reading mode on `GetText` and the file encoding on `encodeTextBytes`.
 
 > `jlcc.1` adds opt-in outline recovery to page reads and searches.
-> See the [verification guide](../notes/2026-12-17-font-recovery-and-postscript.md).
+> [Check the selection and comparison budget](../notes/2026-12-17-font-recovery-and-postscript.md#check-the-selection-and-budget)
+> for both operations using the [recovery example](../../../README.md#recover-unmapped-text-from-glyph-outlines).
 
 [Approved design](../specs/2026-11-25-text-extraction-modes-design.md)
 

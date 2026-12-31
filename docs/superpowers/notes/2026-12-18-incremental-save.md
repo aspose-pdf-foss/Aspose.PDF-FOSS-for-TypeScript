@@ -30,6 +30,101 @@ For the current defaults on protected files, see
 | `msdn.4` | Follow primary `/Prev` links and reverse the walk. Scan from the parsed section end so binary xref data containing `%%EOF` cannot truncate a prefix. A hybrid `/XRefStm` supplements its table. | [Xref reader](../../../src/xref.ts), [revision tests](../../../test/revisions.test.ts) |
 | `msdn.5` | Reopen a signed PDF, edit it and verify the earlier signature after one and two appends. Check that the edit persists. An earlier valid digest can coexist with `coversWholeFile: false`. Check DocMDP and FieldMDP separately. | [Save policy](../../../src/document.ts), [signature survival](../../../test/sign-incremental-survival.test.ts), [signature evidence](2026-12-17-signature-evidence-and-edits.md) |
 
+## Compare saved objects
+
+For `msdn.1` through `msdn.3` start with `Document.New(PageFormat.Letter)`.
+Save the default one-page output and reopen it. Each row below starts
+from a fresh copy. Call `Save({ incremental: true })` and inspect only
+the bytes after the 356-byte input. Check the original prefix first.
+
+| Edit | Objects in the append | Output bytes | Reopened result |
+|---|---|---:|---|
+| None | No objects, `xref` subsection `0 0` | 429 | 0° |
+| `doc.Pages[0].Rotate = 90` | 3 | 548 | 90° |
+| `doc.Pages[0].Dict.set('Rotate', 90)` | 3 | 548 | 90° |
+| Remove and reinsert `Type` in the page dictionary with its original value | 3 | 537 | 0° |
+| `doc.AddPage()` | 2 and 4 | 624 | Two pages |
+
+The direct dictionary edit bypasses modification reporting. The
+[comparison](../../../src/incrementaldelta.ts) still sees the new
+serialized value. Reordering keys also changes the serialized bytes.
+Adding a page replaces the page tree node and adds one page object.
+In these files the appended trailer carries `/Prev 213`.
+
+Use finite values in quarter turns. With `-90` the saved value is 270.
+On a disposable copy, assigning `NaN` or either infinity writes
+`/Rotate NaN`. Reopening then reports `object-parse-failure` recovery
+and rotation 0 (`0jom`). Check the recovery report before interpreting
+an unexpected value as a lost edit.
+
+## Compare two saves with two appends
+
+Run [`turnFirstPage`](../../../README.md#save-an-incremental-revision)
+twice, passing the first result to the second call. Start with the same
+Letter page. For the second row, create the base with
+`Save({ compressed: true })`. The numbers are measured pairs of
+`xrefOffset` and `length`, in bytes, from the final `Revisions` list.
+
+| Base layout | Original | First append | Second append |
+|---|---|---|---|
+| Classic table | 213, 356 | 455, 548 | 648, 741 |
+| Cross-reference stream | 247, 413 | 512, 605 | 705, 798 |
+
+Both chains give 0° → 90° → 180° and both new sections are classic
+tables. Compare the entire original against the first prefix and
+the entire first output against the second prefix. These offsets are
+fixture observations, not fixed sizes for other files.
+
+As a control, open the classic base once. Rotate to 90°, save
+incrementally, rotate to 180° on the same handle and save incrementally
+again. The live handle still reports one section. The second output
+contains 549 bytes and two sections, with the original 356-byte prefix.
+The 548-byte first output is a sibling of that file. Reopening between
+edits is what creates the three-section chain.
+
+For a load-limit control, open the first append and set
+`doc.loadLimits = doc.loadLimits.with({ maxXrefSections: 1 })`.
+Both `Save` and `SaveAsync` with `incremental: true` raise
+`ResourceLimitError` at section 2 while reading the base. The live
+rotation is still 90°. See [append preflight](../../../test/append-load-limits.test.ts).
+
+## Check footer boundaries
+
+For `msdn.4` compare the input byte count with the first `length`
+reported after appending a rotation. Vary only the bytes following
+the original `%%EOF` marker.
+
+| Original suffix | Input bytes | First reported length after append |
+|---|---:|---:|
+| LF | 356 | 356 |
+| CRLF | 357 | 357 |
+| No newline | 355 | 356 |
+| LF, three spaces and LF | 360 | 356 |
+
+The writer starts an appended section on a fresh line. The reader
+includes one line ending and excludes later whitespace. Preserve the
+input separately when the precise original byte count matters.
+
+For `jm0o` insert the line `% File ends at %%EOF` followed by LF
+immediately before `startxref` in the unsigned classic base. The file
+opens normally at 377 bytes. The [reader](../../../src/xref.ts) reports
+357 for the first length, both before and after the append. Slicing
+there omits the real footer and reopens through recovery. The
+[comparison example](../../../README.md#inspect-earlier-revisions)
+rejects this prefix. An ordinary comment without the marker is a control.
+
+For a separate layout control, save the Letter page with
+`linearized: true`. The two initial sections give (619, 709) and
+(135, 313). The file has a single logical state. A hybrid
+`/XRefStm` supplements its table without adding another primary entry.
+
+## Check the scope of an archive approval
+
+For `msdn.5` [trace metadata and rotation](2026-12-19-historical-adobe-signatures.md#track-metadata-and-rotation)
+on each `m8ye` fixture. An exact prefix proves which bytes were retained.
+Use `VerifySignatures` on the saved output for the original approval
+and examine the current page and metadata separately.
+
 ## Check the selected save path
 
 For a signature or document timestamp, [trace the field and widget](2026-12-19-document-timestamps-and-fields.md#follow-an-incremental-append).

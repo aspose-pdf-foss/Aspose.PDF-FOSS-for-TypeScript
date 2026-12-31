@@ -1,5 +1,9 @@
 # PDF/A validation — design
 
+> For current PDF/A colour checks (`ixxw.1` and `ixxw.3`), compare
+> [the ICC header with the page](../notes/2026-12-31-pdfa-colour.md#compare-the-intent-and-its-profile)
+> and [named image spaces with direct ones](../notes/2026-12-31-pdfa-colour.md#compare-resource-names-with-direct-spaces).
+
 **Date:** 2026-06-29
 **Status:** Approved (design); plan pending
 **Scope:** First sub-project of a "PDF/A conformance" epic. Validation only;

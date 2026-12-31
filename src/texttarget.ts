@@ -29,7 +29,8 @@ export interface EditableTextFragment extends TextFragment {
 type Alignment = 'left' | 'center' | 'right' | 'justify' | 'fullJustify';
 export interface EditableParagraph extends ExtractedParagraph {
   /** Align existing lines inside one captured rectangle. Joined paragraphs
-   *  span multiple rectangles and cannot be aligned as a unit. */
+   *  span multiple rectangles and cannot be aligned as a unit. 'justify'
+   *  leaves the final line left aligned. 'fullJustify' spreads its gaps too. */
   Align(alignment: Alignment): void;
 }
 

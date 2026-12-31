@@ -27,18 +27,22 @@ export interface PageInformationOptions {
   timestamp?: Date;
 }
 export interface PrinterMarksOptions {
-  /** Defaults to trim, bleed, registration and colorBar. */
+  /** Defaults to trim, bleed, registration and colorBar (four marks each).
+   *  Each distinct kind is applied once per call. Include pageInformation
+   *  explicitly to add a caption. */
   kinds?: readonly PrinterMarkKind[];
   /** Separate annotations by default, or graphics appended to the page. */
   mode?: 'annotation' | 'content';
-  /** Grow the crop to display the new marks. Defaults to true. */
+  /** Grow the crop to display the new marks. Defaults to true.
+   *  The media box can still grow with this option disabled. */
   expandCropBox?: boolean;
   /** Text to include alongside the 1-based page number for pageInformation. */
   pageInformation?: PageInformationOptions;
 }
 
 export interface DocumentPrinterMarksOptions extends PrinterMarksOptions {
-  /** 1-based page numbers or a range such as '1-3,5'. Defaults to every page. */
+  /** 1-based page numbers or a range such as '1-3,5'. Defaults to every page.
+   *  Selected pages are processed once each in ascending order. */
   pages?: number[] | string;
 }
 

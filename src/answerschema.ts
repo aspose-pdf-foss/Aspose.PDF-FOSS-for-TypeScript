@@ -4,7 +4,10 @@ type StringAnswer = { type: 'string'; enum?: string[] } | false;
 type AnswerProperty = StringAnswer | { type: 'boolean' }
   | { anyOf: [StringAnswer, { type: 'array'; items: StringAnswer }] };
 
-/** Draft 2020-12 schema for an object keyed by fully qualified AcroForm field names. */
+/** Draft 2020-12 schema for a flat object of editable AcroForm answers.
+ *  Dots in names are literal. A field named __proto__ uses patternProperties.
+ *  Required checks presence. Text accepts any string and multiselect lists
+ *  accept a single permitted string or an array of permitted strings. */
 export interface AnswerSchema {
   $schema: 'https://json-schema.org/draft/2020-12/schema';
   type: 'object';

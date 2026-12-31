@@ -9,8 +9,16 @@ can still leave an earlier signature covering only the original revision.
 ## Run locally
 
 ```sh
-npm test -- test/actions.test.ts test/outline-actions.test.ts test/embedded-goto.test.ts test/content-stamps.test.ts test/java-bookmark-export.test.ts test/java-bookmark-import.test.ts test/java-bookmark-fixtures.test.ts
+npm test -- test/actions.test.ts test/outline-actions.test.ts test/embedded-goto.test.ts test/merge-embedded-links.test.ts
+npm test -- test/content-stamps.test.ts test/content-stamp-inventory.test.ts test/content-stamp-edits.test.ts
+npm test -- test/java-bookmark-export.test.ts test/java-bookmark-import.test.ts test/java-bookmark-fixtures.test.ts
 ```
+
+On 31 December 2026 these ten files passed alongside the
+[codec and loader checks](2026-12-17-codecs-standards-and-loaders.md)
+on Node.js 24.16.0. The combined run passed 404 tests in 25 files.
+The [review menu](#check-a-review-menu-after-stamp-removal) also ran
+against the TypeScript package entry point.
 
 ## Local links and URI actions
 
@@ -249,8 +257,10 @@ and reports `view-omitted`. A submission with `fields: []` must produce
 and annotation visibility.
 
 `n4mi.1` shipped in `ac453f4d` and `f1d050d8`. The [README example](../../../README.md#control-layer-and-annotation-visibility)
-reopens a field's validate trigger and prints `false 2`. The viewer is
-asked to show a field and a link. Reading the trigger changes neither.
+stores three actions on links and bookmarks. The field's validation
+trigger asks the viewer to show the field and the second link. Reading
+the trigger changes neither. [Check both saves](#check-a-review-menu-after-stamp-removal)
+to verify the order and identity of the targets.
 
 - In the [action tests](../../../test/actions.test.ts), compare the raw
   `/State` array with the reopened layer references. Two layers have the
@@ -268,6 +278,51 @@ asked to show a field and a link. Reading the trigger changes neither.
 
 When removing a layer, also check [surviving membership dictionaries](2026-12-19-layer-removal.md#inspect-a-shared-membership-dictionary).
 Action operands and page property mappings are separate references.
+
+### Check a review menu after stamp removal
+
+Run [`makeReview()`](../../../README.md#control-layer-and-annotation-visibility)
+and pass its bytes to [`removeDraft`](../../../README.md#check-actions-after-removing-a-draft).
+Open both outputs independently. The first is compressed. The second
+has one additional revision. Its first page extracts as `KEEP` and
+lists only the string ID `'7'`. The original also has `DRAFT` with
+numeric ID `7`. Inspect the remaining references on **both** saves.
+
+| Read on page 1 or under the `Menu` bookmark | Expected result |
+|---|---|
+| First link and first child | `preserveRB: false`. The `off` step uses two distinct `Notes` layers. The `on` step reuses the second. |
+| Second link and second child | `named` with command `NextPage`. |
+| Validation trigger on `city` | `hide: false`. The first target is the field name. The second target shares `Dict` with the second link. |
+| Third link and third child | `newWindow: false` and one attachment hop. Resolve each to page 2 with text `Results`. |
+
+Read the first three entries of `page.Annotations` as links after
+checking `instanceof LinkAnnotation`. Compare the layers by `Ref.num`
+in the reopened file. The observed arrays were `[[3, 4], [4]]`.
+The relationship between operands matters more than their specific
+numbers. For a negative check, pass a copy of the third action with
+`dest: { page: 3 }` to `ResolveEmbeddedDestination`. The one hop
+succeeds and the final lookup returns `destination-not-found` at step 1.
+Close each resolved appendix after checking its text.
+
+Each export without `allowLoss` withholds the XML. The three children
+all have title `Open`. Match paths to the omitted PDF actions in order.
+
+| Path | Action |
+|---|---|
+| `[1, 1]` | `/SetOCGState` |
+| `[1, 2]` | `/Named` |
+| `[1, 3]` | `/GoToE` |
+
+Repeat [Java export](../../../README.md#exchange-bookmarks-with-java)
+with `allowLoss: true` and import the XML into a new one-page PDF
+using the default import options. The result is `{ imported: 4, losses: [] }`.
+Reopening that PDF gives `Menu` and three title-only children. The
+import can only report losses from the XML it receives. Retain the
+original PDF and the export report when actions matter.
+
+To test a compressed attachment as well, save just the appendix
+[with Brotli](../../../README.md#save-streams-with-brotli). The two
+explicit resolutions still return `Results` from a PDF 2.0 child.
 
 ### Follow actions through a redaction
 
@@ -397,6 +452,15 @@ npm test -- test/annotation.test.ts test/annot-stamp.test.ts test/ap-font-key.te
 
 ## Verify page decoration
 
+For `krf2`, compare [typed decoration](../../../test/decorate-artifacts.test.ts),
+[scope removal](../../../test/artifact-remove.test.ts) and
+[recurrence detection](../../../test/watermark-detect.test.ts) on reopened
+PDFs. Check the content streams and the resources left on other pages.
+
+```sh
+npm test -- test/decorate test/artifact test/page-artifacts.test.ts test/watermark-detect.test.ts test/watermark-annotation.test.ts
+```
+
 For `h8s`, reopen the [three-page exhibit](../../../README.md#add-watermarks-headers-and-bates-numbers).
 Repeat with `pages: '3,1,3'`. Both inputs produce the same two stamped
 pages. Page 2 stays blank. Check the original `Body` text on page 1.
@@ -418,6 +482,100 @@ ends of a range. [TIFF uses the same selector](2026-12-18-raster-output.md#verif
   Pages 2 and 3 both show `9007199254740992` and the call returns
   `9007199254740994` (`vu2a`). For a sequence with `n` distinct pages,
   check `Number.isSafeInteger(start + step * n)` before stamping.
+
+### Remove one number from the exhibit
+
+For `krf2.1`, compare omitted `artifact` with `artifact: false`. The
+content bytes match. With `artifact: true` each stamp gets its own
+`/Artifact` scope. The three-page exhibit yields eight scopes and
+`FindWatermarks()` returns an empty list. Use [`listArtifacts`](../../../README.md#inspect-page-artifacts)
+to check the first page. Coordinates below are in points, rounded to
+three decimal places.
+
+| Content | Subtype | Attached edge | Measured bounds |
+|---|---|---|---|
+| DRAFT | Watermark | None | `[236.007, 381.3, 375.993, 423.3]` |
+| S-1 | Header | Top | `[36, 746, 51.56, 756]` |
+| 1 of 3 | Footer | Bottom | `[293.49, 36, 318.51, 46]` |
+| CASE-098 | Footer | Bottom | `[528.76, 36, 576, 46]` |
+
+Run [`removeExhibitNumber`](../../../README.md#remove-a-marked-decoration)
+and compare the saved text. Page 1 gives `S-1\nBody\nDRAFT\n1 of 3`.
+Page 2 stays empty. Page 3 keeps `CASE-100`. On a fresh copy,
+`RemoveArtifacts({ subtype: 'Footer' })` on page 1 returns 2.
+Test the counter separately at `top-left`, `bottom-right`, `center`
+and `diagonal`. The last two have neither a subtype nor an attached edge.
+
+### Check artifact identity after an edit
+
+For `krf2.2`, use the [removal fixtures](../../../test/helpers/build-artifact-remove-pdf.ts).
+
+- `buildArtifactRemovePdf()` opens a watermark in one page stream and
+  closes it in the next. Removing it on page 1 leaves the Form's header
+  there. Page 2 retains both scopes. Check `/F1` in the resources used
+  by `/Fm2`, which inherits the page dictionary.
+- In `buildNestedAcrossFormPdf()`, select `Page` alone, `Layout` alone
+  or both on fresh copies. The return counts are 1, 1 and 2. Selecting
+  the outer `Page` takes the inner `Layout` with it. Selecting only
+  `Layout` leaves the enclosing `Page` with no measured bounds.
+- `buildThreeArtifactsPdf()` draws three rectangles at different x
+  coordinates. After removing the first, the old second handle lands
+  on the third opening operator. The changed bounds trigger `RangeError`.
+
+For the equal-bounds case (`b05d`), pass the stream below to
+[`buildSimpleTextPdf`](../../../test/helpers/build-text-pdf.ts) with
+`{ baseFont: 'Courier' }`.
+
+```text
+/Artifact BMC BT /F1 10 Tf 20 80 Td (A) Tj ET EMC
+/Artifact BMC BT /F1 10 Tf 20 80 Td (B) Tj ET EMC
+/Artifact BMC BT /F1 10 Tf 20 80 Td (C) Tj ET EMC
+```
+
+All three boxes are `[20, 80, 26, 90]`. Capture the first two handles.
+Removing the first leaves `BC`. Calling `Remove()` on the old second
+handle deletes `C` and the saved page reads `B`. The metadata and box
+comparison cannot distinguish these labels. Obtain fresh handles after
+every removal or select all intended scopes with one filter.
+
+### Compare repeated draws with repeated lines
+
+For `krf2.3`, make five blank Letter pages and one `doc.NewTemplate(50, 20)`.
+Draw `Proof` at (0, 5) in the template. Place it at `[x, 10, 50, 20]`
+on pages 1–3 with x values 10, 11 and 13. On those pages draw
+`Page 1`, `Page 2` and `Page 3` respectively at (72, 50). Repeat the
+page 1 placement at its original position. Save and reopen.
+
+| Options | Pages in the text group | Pages in the Form group | Form draws |
+|---|---|---|---:|
+| Defaults | 1, 2, 3 | None | 0 |
+| `{ minPages: 2, tolerance: 0 }` | 1, 2, 3 | None | 0 |
+| `{ minPages: 2 }` | 1, 2, 3 | 1, 2 | 3 |
+| `{ tolerance: 3 }` | 1, 2, 3 | 1, 2, 3 | 4 |
+| `{ pages: '1,3,5' }` | 1, 3 | None | 0 |
+
+The first box is `[10, 10, 60, 30]`. At tolerance 2 the third page
+falls outside it even though its x differs by only 2 from page 2.
+The default threshold over five pages is three distinct pages.
+[`reviewRepeats`](../../../README.md#review-repeated-content-before-removal)
+uses two. Approve only that Form group and check that `removed` is 3.
+All three labels remain and only page 3 still contains `Proof`.
+In `buildRepeatedFormsPdf()` the first two pages have a transformed
+Form at `[16, 20, 36, 30]`. The last two draw inside an MCID and
+produce no group.
+
+Two cases need separate checks.
+
+- **Literal hash (`xjh4`).** Draw `Case #` and `Case 2` in 10-point
+  Courier at (20, 80) on separate pages. Both occupy `[20, 80, 56, 90]`.
+  Digit folding uses a literal `#` and groups these even at tolerance 0.
+- **Page membership (`2pnj`).** Add one shared image watermark at
+  `center` with width 72 across three Letter pages. Save, reopen and
+  retain the candidate. Scaling page 1 by 2 then removing through that
+  handle throws `RangeError` without changing the saved bytes. Starting
+  again with `Reorder([2, 3])` instead, the old handle reports three
+  removals for two live pages. With `Reorder([1, 1, 2, 3])` one copy
+  survives. Run detection again after changing the page list.
 
 ### Check a shared image watermark
 

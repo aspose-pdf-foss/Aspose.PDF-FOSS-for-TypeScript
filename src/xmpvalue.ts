@@ -8,7 +8,8 @@ import { isoInstant } from './pdfdate.js';
  *  simple values, URIs, Alt/Seq/Bag arrays, structs and qualifiers. Every
  *  converter is LENIENT: a value that does not read as the type asked for is
  *  `undefined`, never a throw, the posture `GetXmp` takes for a packet a
- *  producer wrote. Read-only; writing is `o6uu.8`. */
+ *  producer wrote. Read the property again after a SetXmpValue call.
+ *  The raw value describes the packet at the time of this read. */
 export class XmpValue {
   constructor(readonly raw: RdfValue) {}
 
@@ -56,8 +57,9 @@ export class XmpValue {
     return Number.isSafeInteger(n) ? n : undefined;
   }
 
-  /** A decimal real; no exponent, `NaN` or `Infinity` — those are
-   *  JavaScript's spellings, not XMP's. */
+  /** Read decimal text without exponent syntax. The literal strings NaN
+   *  and Infinity are rejected. Check Number.isFinite on the result because
+   *  an oversized decimal can overflow to infinity (xkgd). */
   asReal(): number | undefined {
     const t = this.scalar();
     if (t === undefined || !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(t)) return undefined;
@@ -69,7 +71,8 @@ export class XmpValue {
     return this.raw.kind === 'simple' && this.raw.uri ? this.raw.value : undefined;
   }
 
-  /** The items of a Seq, Bag or Alt. */
+  /** The values in a Seq, Bag or Alt. For language tags and qualifiers,
+   *  inspect `raw.items` after narrowing `raw.kind` to `'array'`. */
   asArray(): XmpValue[] | undefined {
     return this.raw.kind === 'array' ? this.raw.items.map((i) => new XmpValue(i.value)) : undefined;
   }

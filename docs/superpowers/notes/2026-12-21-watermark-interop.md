@@ -12,6 +12,10 @@ compare printed artwork with the annotation description. Keep the
 separate. An imported Watermark without a usable normal appearance
 remains attached when `Flatten()` returns `false`.
 
+`AddWatermark` writes page content. Use the [marked scope checks](2026-12-19-interactive-actions-and-stamps.md#remove-one-number-from-the-exhibit)
+or [repeated draw checks](2026-12-19-interactive-actions-and-stamps.md#compare-repeated-draws-with-repeated-lines)
+for that content. `FindWatermarks` does not search the annotation list.
+
 1. Create a 200 by 150 point TypeScript page. Add a Watermark annotation
    at `[40, 30, 160, 90]` with text `DRAFT`, contents `Review` and a custom
    dictionary entry `/ExtCheck 42`. Save the document.

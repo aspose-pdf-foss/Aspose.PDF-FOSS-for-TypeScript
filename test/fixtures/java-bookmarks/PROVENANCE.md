@@ -8,6 +8,10 @@ describes the expected append order and loss paths.
 The [attachment selector check](../../../docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
 builds two PDF bookmarks in memory to show what the page numbers in
 these XML files cannot express.
+For a second in-memory comparison, [export three siblings named Open](../../../docs/superpowers/notes/2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal).
+The TypeScript exporter distinguishes their actions by sibling path.
+The resulting headings exercise the same page-zero convention as
+`java-export.xml`. This check uses no additional Java output.
 
 These fixtures were generated with Oracle JDK 26 (build 26+35-2893) and the
 public Aspose.PDF FOSS for Java library at commit

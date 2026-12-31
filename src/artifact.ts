@@ -63,10 +63,10 @@ export interface PageArtifact {
    *  font, an /ExtGState), which `Save` then drops from the file. An artifact
    *  inside a Form XObject is removed from THIS page's copy of the form.
    *
-   *  The handle is checked first: removing anything from a page shifts the
-   *  addresses of what follows, so a handle taken before an earlier removal
-   *  may no longer name its artifact, and `Remove` throws `RangeError` rather
-   *  than cut something else. To remove several, use `page.RemoveArtifacts`. */
+   *  Refresh handles after every edit. Changed addresses, properties or
+   *  bounds can cause RangeError. Different marks with matching metadata
+   *  and bounds can pass the same check. To remove several scopes in one
+   *  operation, use `page.RemoveArtifacts`. */
   Remove(): void;
 }
 
@@ -76,9 +76,8 @@ export type ArtifactFilter =
   | ((artifact: PageArtifact) => boolean)
   | { readonly type?: string; readonly subtype?: string };
 
-/** A record with a `Remove` that cannot be confused with a field: the page and
- *  the fingerprint are PRIVATE, so `toEqual` and `Object.keys` see the same
- *  fields a plain record has. */
+/** The document and page are private. Enumeration exposes only the
+ *  artifact data, and Remove lives on the prototype. */
 class ArtifactRecord implements PageArtifact {
   type?: string;
   subtype?: string;
@@ -103,9 +102,8 @@ class ArtifactRecord implements PageArtifact {
   }
 }
 
-/** What a handle must still match to be trusted: everything the artifact says
- *  about itself and where its ink is. Two scopes alike in all of that draw the
- *  same thing, so removing either is the same removal. */
+/** Compare metadata and bounds at the recorded address. Equal-width labels
+ *  at the same origin can have different content and identical keys (b05d). */
 function fingerprint(a: Omit<PageArtifact, 'Remove'>): string {
   return JSON.stringify([
     a.properties ? new TextDecoder('latin1').decode(serializeObject(a.properties)) : null,

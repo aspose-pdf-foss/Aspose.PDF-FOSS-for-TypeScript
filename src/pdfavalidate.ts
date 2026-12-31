@@ -491,11 +491,9 @@ const iccBasedNRule: Rule = (ctx) => {
  * `'RGB '`, `'CMYK'`, `'GRAY'`, space-padded as the header stores it — or
  * undefined when there is no profile stream or its header will not parse.
  *
- * Read from the PROFILE rather than from the stream dict's `/N`, which is the
- * producer's claim about the object it wrapped; the header is the profile's
- * own statement, and `iccBasedNRule` already reports the two disagreeing about
- * component count. Two answers to "what space is this profile" is how a rule
- * comes to permit content its own error message says it refused.
+ * Use the first readable GTS_PDFA1 profile. A stream's `/N` can disagree
+ * with the header even when its value passes `iccBasedNRule`, which only
+ * checks numeric counts against 1, 3 and 4 (5fn8).
  */
 export function pdfaIntentColorSpace(ctx: BaseCtx): string | undefined {
   return memo(ctx, 'oics', () => {

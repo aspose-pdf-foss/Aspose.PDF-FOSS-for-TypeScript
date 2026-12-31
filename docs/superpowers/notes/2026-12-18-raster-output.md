@@ -213,6 +213,35 @@ discarded bits has no effect on the nine displayed pixels per row.
 The [Group 3 bitstream test](../../../test/tiff-compression-output.test.ts)
 also checks nonzero padding on a three-pixel row.
 
+## Follow the diffusion across rows
+
+For `kcap.3` use the [ramp fixture](../../../test/raster-mode.test.ts).
+Its nine gray values are 0, 32, 64, 96, 112, 136, 160, 192 and 255,
+repeated down four rows. With `Reorder([1, 1])`, run
+[`bilevelProofs`](../../../README.md#dither-bilevel-images) on both copies.
+Inspect the unpacked PNG scanlines with the test's `rawPng` helper.
+Each table entry is a pair of hex bytes, most significant bit first,
+with one for white.
+
+| Mode | Row 1 | Row 2 | Row 3 | Row 4 |
+|---|---|---|---|---|
+| Global cutoff 128 | `07 80` | `07 80` | `07 80` | `07 80` |
+| Floyd–Steinberg at 128 | `15 80` | `0b 80` | `2b 80` | `0a 80` |
+| Floyd–Steinberg at 160 | `0b 80` | `15 80` | `0b 80` | `2a 80` |
+
+The [renderer](../../../src/raster.ts) scans left to right. The next
+pixel receives 7/16 of the error. The next row receives 3/16, 5/16
+and 1/16 at the lower left, below and lower right. The next frame
+starts with zero error.
+
+Read both TIFF frames with `decodeTiff`. After [masking row padding](#check-row-padding),
+the two frames match the row sequence at 128 for `none`, `deflate`,
+`lzw`, `packbits`, `g3` and `g4` compression. The TIFF writer accepts
+one for black. The decoder normalizes that polarity for comparison.
+For a PNG thumbnail, set `maxSize: 9` to avoid scaling the ramp.
+Run the [Bradley checks](#bradley-thresholding) separately with no
+global threshold or error diffusion.
+
 ## Verify indexed TIFF frames
 
 For `beup.1`, the [indexed tests](../../../test/tiff-indexed.test.ts)

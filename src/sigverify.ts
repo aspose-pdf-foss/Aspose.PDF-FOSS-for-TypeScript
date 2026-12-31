@@ -111,7 +111,9 @@ export interface SignatureReport {
    *  slot. A later approval can leave both integrity and signature valid
    *  while this becomes false. Check docMDP separately for permissions. */
   coversWholeFile: boolean;
-  /** Objects added/modified in revisions appended after this signature. */
+  /** Object numbers with current offset entries written after the signed
+   *  revision, sorted by number. Can span several appends. This excludes
+   *  free entries and does not describe the sequence of edits. */
   modifications: Change[];
   /** Dictionary, byte-range, revision and trailing-data checks. Review these
    *  even when both `integrity` and `signature` are valid. */

@@ -12,9 +12,9 @@ npm test -- test/legacy-adobe-signatures.test.ts test/legacy-x509.test.ts test/l
 ```
 
 The [fixture record](../../../test/fixtures/legacy-adobe-signatures/PROVENANCE.md)
-documents how OpenSSL produced the four signed PDFs. Use each file in
-place of `archive.pdf` in the example and the adjacent `root.der` as the
-test anchor. The fixed date of 1 January 2027 UTC falls inside all the
+documents how OpenSSL produced the four signed PDFs. Pass the original
+bytes, the adjacent `root.der` and `new Date('2027-01-01T00:00:00Z')`
+to `verifyAdobeArchive`. This date falls inside all the
 fixture certificates' validity periods. The tests need no live services.
 
 | Fixture | Signer evidence | What to check |
@@ -32,6 +32,62 @@ also compare a missing anchor (`unchecked`) with an unrelated root
 (`untrusted`). Both leave the integrity and signature verdicts valid.
 See [host root selection](2026-12-17-secure-input-trust-and-output.md#h3-trust-and-discovery)
 for the precedence of configured roots.
+
+## Compare the field and the report
+
+Read `doc.Signatures[0]` on each opened fixture. Its `isSigned` flag
+records the presence of a signature value. For the verdicts, use
+`await doc.VerifySignatures({ trustAnchors: [root], at })`. The last
+two columns below count certificates and status rows, respectively.
+
+| File | Field `certificates` count | Field `cmsLength` in bytes | Report `certificatePath` | Report `revocationChecks` |
+|---|---:|---:|---:|---:|
+| `rsa-cert-string.pdf` | 1 | Absent | 2 | 1 |
+| `rsa-cert-array.pdf` | 2 | Absent | 3 | 2 |
+| `cms-attributes.pdf` | Absent | 2,147 | 3 | 2 |
+| `cms-no-attributes.pdf` | Absent | 2,032 | 3 | 2 |
+
+The path starts with the signer and ends at the configured test root.
+`trustSource` is `'configured'`. The root has no revocation row.
+All rows were `'unchecked'` in this run with no revocation material.
+Omitting the anchor and host provider left the path and trust source
+absent, with one unchecked signer row. Use [the trust tests](../../../test/legacy-adobe-signatures.test.ts)
+to compare an unrelated root and inspect the issuer passed to the callback.
+
+## Track metadata and rotation
+
+This check connects `m8ye.1` to `msdn.5`. Run [`recordArchiveReview`](../../../README.md#check-an-archive-after-an-append)
+on each original with the anchor and time above. Pass its `pdf` result
+to [`turnFirstPage`](../../../README.md#save-an-incremental-revision).
+Reopen the output of each operation. Compare each input with the
+same-length prefix of its output.
+
+| Fixture | Signed bytes | After metadata | After rotation |
+|---|---:|---:|---:|
+| `rsa-cert-string.pdf` | 8,720 | 8,874 | 9,134 |
+| `rsa-cert-array.pdf` | 10,346 | 10,502 | 10,764 |
+| `cms-attributes.pdf` | 7,101 | 7,255 | 7,515 |
+| `cms-no-attributes.pdf` | 7,101 | 7,255 | 7,515 |
+
+On these files the end of the signature's `byteRange`, computed as
+`range[2] + range[3]`, matches the original length. Each final
+`Revisions` list contains the three lengths in its row. Unedited
+default saves preserve the exact input. After the first append,
+`GetMetadata().custom.ArchiveStatus` reads `'Reviewed'` and object 8
+appears as `'added'`. After the second, the first page reads 90° and
+the change list reports object 3 as `'modified'` and 8 as `'added'`.
+
+On both outputs, integrity and signature remained valid, the chain
+was trusted at the test date and `coversWholeFile` was false. There
+were no structural findings. Both permission fields were `'n/a'`.
+For an example with an evaluated policy, [check a certified form](../../../README.md#check-a-form-edit-after-saving).
+
+For a second control, use `cms-attributes.pdf` and call `ClearMetadata()`
+after the first append in place of rotation. Both incremental `Save` and
+`SaveAsync` produced a 7,330-byte file with empty custom metadata.
+Object 8 was still listed as added since signing. The current trailer
+no longer referenced it. Inspect the current values separately from
+the [retained history](2026-12-18-incremental-save.md#compare-saved-objects).
 
 ## Interpret changed files
 

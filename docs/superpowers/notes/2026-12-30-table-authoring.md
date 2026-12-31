@@ -8,6 +8,9 @@ PDF user-space coordinates in points.
 
 ## Check the grid and the line breaks
 
+For cells that span both axes, [check every column covered by a wide cell](2026-12-18-authoring.md#check-a-wide-cell-below-a-row-span).
+A free starting column alone can hide a collision with a row span (`7l6p`).
+
 For `49l.1`–`49l.3`, change only `layout.width` in the measurement example.
 Inspect `metrics.cellLines[0][1]` before the page is touched.
 

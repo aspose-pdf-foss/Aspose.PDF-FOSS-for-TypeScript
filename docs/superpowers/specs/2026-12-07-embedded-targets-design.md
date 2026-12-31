@@ -1,5 +1,8 @@
 # Inspect embedded PDF destinations
 
+> [Resolve the same appendix from a link and a bookmark](../notes/2026-12-19-interactive-actions-and-stamps.md#check-a-review-menu-after-stamp-removal).
+> Check the page in the child, then request a missing final page at step 1.
+
 > `n4mi.2` shipped in `1b3461ab`. See [embedded destination checks](../notes/2026-12-19-interactive-actions-and-stamps.md#embedded-destinations) for passive reads, resolution and failure steps.
 > [Compare `/NM` and numeric positions](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-attachment-names-and-positions)
 > after removing a note. Both can resolve to page 1 in different files (`negd`).

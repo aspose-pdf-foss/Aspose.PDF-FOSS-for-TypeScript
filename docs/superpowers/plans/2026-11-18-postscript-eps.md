@@ -1,5 +1,10 @@
 ﻿# PostScript and EPS Import Implementation Plan
 
+> **Implemented (`lw8w.4`).** [Import a print job and EPS artwork](../../../README.md#import-postscript-or-eps)
+> and [check bounds and previews](../notes/2026-12-31-postscript-import.md#check-eps-bounds-and-previews).
+> The scanner accepts one implicit outer prolog closure before the trailer
+> and rejects a repeated outer closure (`lw8w.5`, `lw8w.8`).
+
 Use `superpowers:executing-plans` or `superpowers:subagent-driven-development`
 after the user reviews this plan and selects the execution method. Track task
 progress, verification and rulings in Beads. Repository instructions override

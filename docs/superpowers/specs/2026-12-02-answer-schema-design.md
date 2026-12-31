@@ -1,5 +1,9 @@
 # AcroForm answer schema
 
+> `iq3v.2` · [Validate and save an order](../../../README.md#validate-acroform-answers-with-json-schema).
+> [Compare with assignments](../notes/2026-12-31-form-contracts.md#compare-the-schema-with-assignments)
+> for duplicate keys, optional lists and inherited radio exports.
+
 `Document.ExportAnswerSchema()` returns a detached Draft 2020-12 schema for
 a JSON object keyed by fully qualified field names. Required editable fields
 must be present. Unknown keys are rejected. Read-only fields, pushbuttons,

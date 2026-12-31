@@ -3,8 +3,9 @@ import { isXmlNcName, RDF_NS, wellKnownNamespace, stripNonXmlChars, type RdfValu
 /** A typed XMP value for `doc.SetXmpValue` (`o6uu.8`): plain JavaScript for
  *  scalars, a tagged object for everything plain values cannot say — an
  *  ordered Seq and an unordered Bag are both "an array", and a URI and a
- *  string that looks like one are different values (`o6uu.2`). A leaf over
- *  `xmprdf.ts`; it never touches a `Document`. */
+ *  string that looks like one are different values (`o6uu.2`). A language
+ *  map replaces every translation of a property. A struct member uses
+ *  `namespace` for the URI that a read exposes as `ns`. */
 export type XmpValueInput =
   | string | number | boolean | Date
   | { seq: XmpValueInput[] } | { bag: XmpValueInput[] } | { alt: XmpValueInput[] }

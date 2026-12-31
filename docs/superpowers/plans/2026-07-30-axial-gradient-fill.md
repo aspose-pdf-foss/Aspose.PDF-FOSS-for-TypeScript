@@ -1,5 +1,10 @@
 # Axial Gradient Fills Implementation Plan
 
+> **Implementation history (`lqp5`).** The steps below cover the initial linear fill and shared stops.
+> Radial fills (`lqp5.2`) and luminosity masks (`lqp5.4`) supersede the early rejection cases.
+> [Fill a path with a gradient](../../../README.md#fill-a-path-with-a-gradient)
+> · [Compare colour and alpha stops](../notes/2026-12-18-authoring.md#compare-colour-and-alpha-stops)
+
 > `menf` · [Gradient strokes and independent opacity masks](../../../README.md#draw-a-gradient-stroke)
 > · [Current verification checks](../notes/2026-12-18-authoring.md#gradient-strokes)
 

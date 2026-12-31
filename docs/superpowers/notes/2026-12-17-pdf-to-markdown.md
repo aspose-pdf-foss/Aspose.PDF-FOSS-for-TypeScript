@@ -30,7 +30,7 @@ npm test -- test/markdown-export.test.ts test/markdown-roundtrip.test.ts test/ma
 
 ## Reproduce the README examples
 
-On 17 December 2026 both [export examples](../../../README.md#export-pdf-to-markdown)
+On 31 December 2026 the [export examples](../../../README.md#export-pdf-to-markdown)
 ran on Node.js 24.16.0. Use the `duplicated()` setup in the
 [asset tests](../../../test/markdown-assets.test.ts). It copies a page
 with a caption and a 1×1 picture into a second page and saves and reopens
@@ -46,6 +46,87 @@ the result. The image streams are distinct objects.
 3. Repeat with inline images. `ToMarkdownAssets()` should return the same
    text as `ToMarkdown()` and no files. Both copies contain the data URI.
    Only external mode makes file sharing visible.
+
+## Check image paths after parsing
+
+Use `duplicated()` again. Call `ToMarkdownAssets({ images: 'external', imageDir })`
+and [`saveMarkdownFile`](../../../README.md#export-pdf-to-markdown)
+with the same options. Read the resulting Markdown back and check
+`parseMarkdown(markdown, { gfm: true })`. The two caption paragraphs
+are text in every case. The other paragraphs should contain images.
+
+| `imageDir` | Asset path | Image nodes |
+|---|---|---:|
+| `'figures'` | `figures/img-1.png` | 2 |
+| `''` | `img-1.png` | 2 |
+| `'Review figures'` | `Review figures/img-1.png` | 0 |
+| `'fig(1'` | `fig(1/img-1.png` | 0 |
+
+All four runs wrote two files and returned the same PNG bytes.
+The [image serializer](../../../src/mdexport.ts) inserts the relative
+path directly into the destination. A space or unmatched parenthesis
+leaves literal text (`kgub`). Use a simple directory name and compare
+parsed destinations with the asset paths.
+
+For `'figures'`, compare the async document result to the synchronous
+result. A page call starts its own image numbering. Also compare
+[the same PDF after an XMP edit](2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet).
+A change to the catalog title leaves both captions and both image
+references intact.
+
+## Compare tagged and inferred blocks
+
+Pass this source to [`compareMarkdown`](../../../README.md#compare-tagged-and-untagged-markdown)
+with each tagging option. Check the returned text and the parsed
+block types independently.
+
+````md
+# Notes
+
+See [manual](https://example.org/manual) today.
+
+3. three
+4. four
+
+```
+a = 1
+b = 2
+```
+````
+
+Both outputs preserve the heading, the URI on `manual`, the first
+ordinal 3 and the two code lines. Expect `heading`, `paragraph`,
+`list` and `code_block`. For a local GoTo control, use the
+[link tests](../../../test/link-export.test.ts). Check the same words
+without a URI. Repeating the README bullet and task samples in
+isolation gives paragraphs without the original markers on untagged
+input. The [authoring guide](2026-12-17-markdown-authoring.md)
+explains how to create a tagged input.
+
+## Compare a table with its page export
+
+Use the following source on its own with `compareMarkdown`.
+
+```md
+| Item | Cost |
+| --- | --- |
+| Tea | 5 |
+```
+
+Both PDFs return one intact pipe table through
+`page.GetTables()[0].toMarkdown()`. The tagged PDF also exports that
+table via the document and page Markdown APIs with no image.
+On the untagged PDF the two asset exports instead show a 902 × 43 PNG
+and a paragraph reading `Tea 5` (`tzou`). Appending `| Coffee | 8 |`
+reproduces the split with two body paragraphs. The semantic HTML
+output also lacks a table on these untagged inputs.
+
+Inspect [figure detection](2026-12-19-reflow-figures.md) alongside
+[table reconstruction](../../../src/docmodel.ts). An inferred crop
+overlapping a grid can take precedence. Check that the generated PNG
+contains the header and that the table can still be recovered directly.
+Keep [cell escaping and span tests](../../../test/table-markdown.test.ts)
+separate from this page-level check.
 
 ## Inspect reconstruction separately from serialization
 

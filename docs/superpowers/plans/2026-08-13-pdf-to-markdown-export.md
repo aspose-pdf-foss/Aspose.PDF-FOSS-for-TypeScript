@@ -1,5 +1,8 @@
 # PDF to Markdown Export Implementation Plan
 
+> [Check external image references after parsing](../notes/2026-12-17-pdf-to-markdown.md#check-image-paths-after-parsing).
+> A valid file path can become ordinary Markdown text (`kgub`).
+
 > `btqp` · [FigureContent](../../../src/figurecontent.ts) now owns the shared
 > lookup by page and marked-content ID. See the [figure pairing checks](../notes/2026-12-19-semantic-figures-and-tables.md#tagged-figure-sources).
 

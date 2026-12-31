@@ -1,5 +1,8 @@
 # PDF/A: XMP properties must be predefined or described (o6uu.6)
 
+> [Check a custom literal and a Bag after conversion](../notes/2026-12-31-xmp-data-model.md#check-schema-and-value-repairs).
+> Use a separate rights statement to distinguish schema findings from value errors.
+
 Issue: `aspose-pdf-foss-for-ts-o6uu.6`, epic `o6uu` (XMP as a data model).
 
 ## Goal

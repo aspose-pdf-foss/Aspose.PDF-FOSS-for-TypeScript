@@ -2,6 +2,8 @@
 
 > **Current behaviour (kf8h.2).** The PNG options differ in whether they paint glyphs. Both work with form controls.
 > [HTML options](../../../README.md#choose-an-html-backdrop) · [Verification](../notes/2026-12-18-html-export.md#check-the-backdrops)
+> [Count glyph pixels](../notes/2026-12-18-html-export.md#compare-ink-and-spans) in decoded PNGs and
+> check the selection style separately, especially for fragments.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

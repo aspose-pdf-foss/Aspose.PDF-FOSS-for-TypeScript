@@ -227,6 +227,26 @@ HTML navigation labels.
    [rendering tests](../../../test/text-render-mode.test.ts) check that
    it contributes no fixed span.
 
+### Compare ink and spans
+
+For `kf8h.2` and `kf8h.3`, start with `Document.New(PageFormat.custom(200, 100))`.
+Call `page.AddText('Ink', 12, 40, { fontSize: 24 })` and
+`page.AddSquare({ rect: [130, 10, 170, 50], fill: [1, 0, 0] })`.
+Save, reopen and run [`compareHtmlLayers`](../../../README.md#compare-the-three-fixed-layers)
+on the first page. All three strings contain one `Ink` span at
+`left:12px` and `top:39.696px`. Inspect the backdrop separately.
+
+| Backdrop | Drawing | Text |
+|---|---|---|
+| `vector` | One inline SVG with the square | Visible span |
+| `raster` | Red pixel at (150, 70) | Visible span, 0 ink pixels in the PNG sample |
+| `page` | Red pixel at (150, 70) | Transparent span, 252 ink pixels in the PNG sample |
+
+Decode the two PNGs at scale 1. In the first 100 columns of all 100 rows,
+count pixels with red below 255. This excludes the square and tests the
+glyph ink independently of the HTML. With `fragment: true` the caller
+must supply the styles, including the `.sel>span` rule for the page PNG.
+
 ## Check widget conversion
 
 Run [`exportForm`](../../../README.md#export-fillable-html-forms) with
@@ -246,6 +266,40 @@ the control remains and the barcode appearance disappears. For a painted
 widget, compare pixels in its rectangle with conversion on and off.
 An empty appearance cannot demonstrate suppression.
 
+### Check control geometry and visibility
+
+On a Letter page, call `page.AddText('Order', 72, 730)` and
+`page.AddTextField({ name: 'code', rect: [72, 700, 222, 722], value: 'AB1234' })`.
+The label starts at `72px` and the input at `72pt`. Set
+`page.CropBox = [12, 20, 600, 772]`, save and reopen. Compare the CSS
+in fixed output with `forms: true` for each box and page rotation.
+
+| Box | Rotation | Page size (px) | Label left, top (px) |
+|---|---|---|---|
+| Crop | 0° | 588 × 752 | 60, 31.848 |
+| Media | 0° | 612 × 792 | 72, 51.848 |
+| Crop | 90° | 752 × 588 | 710, 60 |
+| Media | 90° | 792 × 612 | 730, 72 |
+
+All four inputs use `left:60pt;top:50pt;width:150pt;height:22pt`.
+This isolates the unit mismatch and the missing box and rotation changes
+(`dnqg`). Check the generated attributes before publishing a form.
+
+In a fresh `buildFormPdf()`, set `doc.Form.Get('name').Widgets[0].set('F', 2)`
+for Hidden, then repeat with 32 for NoView. After saving and reopening,
+`forms: true` emits an enabled input with value `Bob` even with
+`annotations: false` (`iwz1`). The appearance switch cannot hide that value.
+Use [`inspectChoices`](../../../README.md#check-the-exported-fields) to
+compare the saved choices with the markup. The custom city `Hull` is
+missing (`1s4y`). Both `Invoice` and `Manifest` carry `selected` but their
+`select` lacks `multiple` (`hrje`). These checks inspect the output locally
+without posting field data.
+
+Add two text fields with `value: 'abcd'` and `maxLen: 5`. Set
+`multiline: true` on the second. After reopening, both report `MaxLen`
+of 5. The single-line input carries `maxlength="5"` and the `textarea`
+omits the limit (`hwv2`).
+
 ## Check vertical writing
 
 Use the three-glyph fixture in the vertical writing tests. Compare the
@@ -254,3 +308,19 @@ offsets. The HTML top includes a font ascent adjustment. Check both the
 default and explicit vertical metrics, a changed font size and
 `fonts: 'embed'`. A correct character sequence alone cannot show whether
 the glyphs landed in a column.
+
+In [`verticalPage`](../../../test/vertical-writing.test.ts), use the
+300 × 300 page with Identity-V, default metrics and the following run.
+
+```text
+BT /F0 40 Tf 150 250 Td <000100020003> Tj ET
+```
+
+Read each of the three spans for `あいう`. Repeat with `20 Tf`.
+Compare mapped fonts with `fonts: 'embed'` and check for `@font-face`
+in the embedded version. Both give the same CSS coordinates.
+
+| Font size | Left (px) | Successive tops (px) |
+|---|---|---|
+| 40 | 130 | 51.36, 91.36, 131.36 |
+| 20 | 140 | 50.68, 70.68, 90.68 |

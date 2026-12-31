@@ -5,6 +5,10 @@ values after reopening, the payload a scanner would receive and the
 appearance a reader would see. Changing any one of these can leave the
 others unchanged. Measurements below use the implementation at `194e4a79`.
 
+For a service collecting new answers, [validate a flat answer object](2026-12-31-form-contracts.md#compare-the-schema-with-assignments)
+before filling. The schema describes editable field values. Form data
+exports can also contain file information and use export filters.
+
 ## Compare import results
 
 Run the [order example](../../../README.md#import-and-export-form-data-as-json)
@@ -104,6 +108,14 @@ and no input named `slip`. Check the painted modules as well. A
 recognised barcode should remain visible until annotations are hidden.
 An unreadable `/PMD` can leave an ordinary text field. Compare all
 [three HTML backdrops](2026-12-18-html-export.md).
+
+## Compare the HTML controls
+
+After a PDF round trip, [compare each choice with the generated options](../../../README.md#check-the-exported-fields).
+An editable combo can lose a custom value and a list box can lose its
+multiple-selection behaviour. Also [check hidden fields and placement](2026-12-18-html-export.md#check-control-geometry-and-visibility)
+before sharing HTML. Barcode widgets retain their appearance when
+annotations are enabled.
 
 ## Run the focused tests
 

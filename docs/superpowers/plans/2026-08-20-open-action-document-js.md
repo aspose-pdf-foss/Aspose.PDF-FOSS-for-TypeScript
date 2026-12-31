@@ -3,6 +3,7 @@
 > `w7ma.1` added [close, save and print bindings](../../../README.md#set-document-event-actions)
 > in catalog `/AA`. Check [conversion results](../../../README.md#check-scripts-after-conversion)
 > separately for each script location.
+> [Compare the opening entry, named scripts and print binding](../notes/2026-12-18-authoring.md#check-the-three-catalog-entries) after editing.
 
 > **Script handling (6t2v.2).** Opening the document leaves actions inert. Standard AForm calls, opt-in custom expressions and XFA events have separate evaluation rules.
 > [Current API](../../../README.md#choose-how-to-handle-document-scripts) · [Check the opening view after script removal](../notes/2026-12-18-migration-and-scope.md#check-a-review-copy)

@@ -2,6 +2,7 @@
 
 > **Implemented (lucg.1).** Use effective spans for both pagination and tagged cells.
 > [Span table rows and columns](../../../README.md#span-table-rows-and-columns) · [Verification](../notes/2026-12-18-authoring.md#table-spans)
+> A free starting column can hide a collision (`7l6p`). [Check the full span width](../notes/2026-12-18-authoring.md#check-a-wide-cell-below-a-row-span).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -151,10 +151,8 @@ describe('resolveSubstitute', () => {
     expect(hit.face.names.family).toBe('Silent');
   });
 
-  // THE SAFETY PROPERTY of RANGE_BITS being deliberately partial: a code point
-  // no row covers contributes NO bit, so the face is ADMITTED and the cmap
-  // decides. Without this the table would have to be complete before it could
-  // be trusted -- an omission would silently refuse a face that can draw.
+  // A sample entirely outside RANGE_BITS reaches cmap confirmation.
+  // Mixed samples also contain known bits and can be filtered out (ula8).
   //
   // **Measured, and it needs a code point OUTSIDE the table**: U+2E80 (CJK
   // Radicals Supplement) has no row. With a wanted set of only known points,

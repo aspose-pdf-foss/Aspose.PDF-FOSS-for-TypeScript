@@ -25,7 +25,9 @@ export interface GlyphRecoveryOptions {
    * total. Collection indices are zero-based. Include space if needed.
    * Recovery does not consult the host's fonts. */
   references: readonly { bytes: Uint8Array; characters: string; faceIndex?: number }[];
-  /** Maximum glyph-to-reference comparisons across one page read. Default 65536. */
+  /** Nonnegative safe integer per page read or search. Default 65,536.
+   *  Each new glyph ID in a font needs enough comparisons for all usable
+   *  reference shapes. Repeated IDs reuse the result within that font. */
   maxComparisons?: number;
   /** Receives decisions for this read only. Callback errors propagate. */
   onDecision?: (decision: GlyphRecoveryDecision) => void;

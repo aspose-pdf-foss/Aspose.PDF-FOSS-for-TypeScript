@@ -134,8 +134,9 @@ export class Table {
    *  Read fresh handles after editing. */
   Remove(): void { editDetectedTable(this); }
 
-  /** Fit a builder within the captured rectangle. Untagged tables retain
-   *  their angle. Supported tagged tables retain their reading position.
+  /** Fit a builder at the original top left and width in table coordinates.
+   *  Untagged tables retain their angle. Supported tagged tables retain their
+   *  reading position. The ruled grid can exceed the tagged text bounds.
    *  Ownership or redraw failures leave page and structure intact. */
   Replace(builder: TableBuilder): void {
     if (!builder) throw new TypeError('Replace requires a table builder');

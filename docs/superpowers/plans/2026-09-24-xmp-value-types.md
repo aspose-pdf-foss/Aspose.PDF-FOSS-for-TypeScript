@@ -1,5 +1,8 @@
 # XMP Value-Type Validation Implementation Plan
 
+> [Isolate a scalar rights statement](../notes/2026-12-31-xmp-data-model.md#check-schema-and-value-repairs)
+> from the identification pass, which also writes shared Info fields.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `ValidatePdfA` reports an XMP property whose value does not match its predefined or described type (`XmpValueType`, parts 1–3), and `ConvertToPdfA` repairs lossless shape mismatches.

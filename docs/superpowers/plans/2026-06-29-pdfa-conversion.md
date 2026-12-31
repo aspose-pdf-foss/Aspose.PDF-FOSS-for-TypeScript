@@ -1,5 +1,9 @@
 # PDF/A Conversion / Remediation Implementation Plan
 
+> The RGB repair (`ixxw.2`–`ixxw.4`) can rewrite images and spot alternates
+> throughout the document. Check [JPEG samples](../notes/2026-12-31-pdfa-colour.md#compare-cmyk-images)
+> and [spot plates](../notes/2026-12-31-pdfa-colour.md#check-the-spot-plates) after saving.
+
 > For the bundled substitutes added in `29z6.6`, [compare the conversion results](../notes/2026-12-14-font-unembedding.md#convert-after-removing-the-program)
 > with and without explicit widths. Check `FontEmbedded` in the action list.
 

@@ -94,7 +94,12 @@ bottom edge as well when the second glyph sits lower (`6zu3`).
 
 ## Search boundaries
 
-For `kprh.1–3`, compare [semantic matches and painted glyphs](2026-12-23-positioned-text.md#check-text-targets-before-and-after-editing).
+With `glyphRecovery` enabled, a narrower region can exclude the mapped
+control code that enables inference. [Compare both selections](2026-12-17-font-recovery-and-postscript.md#check-the-selection-and-budget)
+before diagnosing a missing character.
+
+For `kprh.1–3`, compare [semantic matches and painted glyphs](2026-12-23-positioned-text.md#compare-replacement-bounds)
+before [editing a single occurrence](2026-12-23-positioned-text.md#measure-one-edit-at-a-time).
 A replacement can cover several glyphs or several lines. Compare the
 `GetText` rectangle with the `Search` region on the same page.
 
@@ -640,7 +645,7 @@ the middle row and repeat. Both documents now yield three rows.
 
 ## Rotated grids
 
-For `kprh.6`, use the [edit checks](2026-12-19-semantic-figures-and-tables.md#verify-detected-table-edits)
+For `kprh.6`, use the [saved grid coordinates](2026-12-19-semantic-figures-and-tables.md#compare-three-replacements)
 after measuring the frame. Check marks in the unused corners as well as
 the replacement cells.
 

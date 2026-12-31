@@ -1,5 +1,9 @@
 # PDF/A conversion / remediation — design
 
+> The RGB repair (`ixxw.2`–`ixxw.4`) can rewrite images and spot alternates
+> throughout the document. Check [JPEG samples](../notes/2026-12-31-pdfa-colour.md#compare-cmyk-images)
+> and [spot plates](../notes/2026-12-31-pdfa-colour.md#check-the-spot-plates) after saving.
+
 **Date:** 2026-06-29
 **Status** — Implemented. The [original plan](../plans/2026-06-29-pdfa-conversion.md)
 covers parts 1–3. See [current version handling](../../../README.md#check-the-saved-pdfa-version)

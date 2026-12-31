@@ -296,13 +296,15 @@ export interface SplitOptions {
 
 export interface ExtractPagesOptions {
   /** Copy surviving tags in source reading order (default true).
-   *  Only the first occurrence of each selected page gets a mapping. */
+   *  Only the first occurrence of each selected page gets a mapping.
+   *  Skipped annotations can retain stale /StructParent keys (dhvu). */
   preserveStructure?: boolean;
 }
 
 export interface InsertPagesOptions {
   /** Import the source's tagged structure (default true). Setting false
-   *  leaves existing destination tags in place. */
+   *  leaves existing destination tags in place. A copied annotation can
+   *  retain a key belonging to an unrelated destination element (dhvu). */
   preserveStructure?: boolean;
 }
 
@@ -675,7 +677,9 @@ export class Document {
    *  PDF can have multiple sections for one logical document state.
    *
    *  On a regular append chain, bytes.subarray(0, revision.length) recovers
-   *  the corresponding prefix. Lengths can be estimates on damaged input.
+   *  the corresponding prefix. Check that the prefix opens without recovery
+   *  and ends at the expected xref offset. A comment containing %%EOF can
+   *  shorten the reported prefix (jm0o). Retain the source for exact sizes.
    *  New documents and files with rebuilt cross-references have an empty
    *  list. Object-level recovery can retain a readable chain.
    *
@@ -883,7 +887,9 @@ export class Document {
   }
 
   /** Split into one new single-page Document per page, in page order.
-   *  Use {@link ExtractPages} for one document with a chosen page sequence. */
+   *  A split page can retain a widget and its tag while losing the form
+   *  field (0gdj). Use {@link ExtractPages} with one page number for a
+   *  prepared field and check Form.Get before signing. */
   Split(options: SplitOptions = {}): Document[] {
     const policy = options.prunePolicy ?? defaultPrunePolicy();
     const preserve = options.preserveStructure ?? true;
@@ -1572,9 +1578,14 @@ export class Document {
     return result;
   }
 
-  /** Synchronously append a bounded PostScript/EPS job. Each call has its own
-   * interpreter and font registry. Horizontal `Identity-H` jobs with one
+  /** Synchronously append a bounded PostScript or EPS job from its original
+   * bytes. Returns only newly appended live pages. Plain PS may emit zero
+   * or more pages. EPS yields one page sized from the outer bounding box.
+   * Each call has a fresh interpreter and explicit font registry under
+   * this document's loadLimits. Horizontal `Identity-H` jobs with one
    * `CIDFontType 2` descendant may download glyphs via `GlyphDirectory`.
+   * Show strings use two bytes per CID. `GDBytes` describes the packed
+   * glyph IDs in `CIDMap` and does not change the show string width.
    * A failed job leaves the destination unchanged. */
   AddPostScript(bytes: Uint8Array, options: PostScriptOptions = {}): PostScriptResult {
     const job = runPostScriptImport(bytes, options, this.loadLimits);
@@ -1664,7 +1675,7 @@ export class Document {
     this.modified = false;
   }
 
-  /** Parse a fresh view of stored bytes under the original credentials and limits. */
+  /** Parse the stored bytes with the opening credentials and current load limits. */
   private reopen(bytes: Uint8Array, layout?: OpenLayout): Document {
     return Document.openBytes(bytes, { ...this.#openCredentials, limits: this.loadLimits }, layout);
   }
@@ -1747,14 +1758,20 @@ export class Document {
     return new Form(this);
   }
 
-  /** Export a detached, versioned description of every terminal AcroForm field.
-   *  Text entries include the current doNotSpellCheck and doNotScroll settings.
-   *  Export again after edits to read the new settings. Values are omitted. */
+  /** Describe every terminal AcroForm field in tree order, including read-only
+   *  fields and buttons. Version 1 includes effective flags, text limits and
+   *  choice labels and exports. The snapshot omits answers and stays usable
+   *  after Close(). Export again after template edits.
+   *  See {@link ExportAnswerSchema} for accepted answer types. */
   ExportFieldInventory(): FieldInventory {
     return collectFieldInventory(this);
   }
 
-  /** Export a Draft 2020-12 schema for collecting typed answers to editable fields. */
+  /** Export a detached JSON Schema Draft 2020-12 for editable AcroForm answers.
+   *  Keys are literal full names. The first matching field controls eligibility.
+   *  Required keys must be present. Editable no-export fields are included.
+   *  Check text length, validation actions and barcode capacity separately.
+   *  See {@link ExportFieldInventory} for labels and text settings. */
   ExportAnswerSchema(): AnswerSchema {
     return collectAnswerSchema(this.Form.Fields);
   }
@@ -1934,7 +1951,9 @@ export class Document {
   /** One XMP property as a typed value (`o6uu.4`), found by namespace URI and
    *  local name among the packet's top-level properties; `undefined` when
    *  there is no packet, the property is absent, or the packet will not parse.
-   *  Parsed under this document's `loadLimits`. */
+   *  Resource-limit errors propagate. Inspect an array's `raw.items`
+   *  for language tags and item qualifiers. `asArray()` returns the
+   *  values alone. */
   GetXmpValue(namespaceUri: string, propName: string): XmpValue | undefined {
     try {
       const bytes = this.xmpPacketBytes();
@@ -1945,13 +1964,13 @@ export class Document {
     }
   }
 
-  /** Write one top-level XMP property from a typed value (`o6uu.8`); `null`
-   *  deletes it. Everything the write does not name survives. The eight
-   *  properties /Info shares are mirrored through `SyncMetadata`'s own rules,
-   *  and a value /Info cannot represent deletes the /Info key rather than
-   *  leaving it describing the old one. Validated before anything is touched
-   *  (`TypeError`, `RangeError`), and the packet text is computed before /Info
-   *  is edited, so a refusal changes nothing. */
+  /** Write one top-level XMP property (`o6uu.8`). A null value deletes
+   *  the property. A language map replaces all alternatives. Use SetXmp
+   *  to edit only the default title or description. Unrelated properties
+   *  survive in a parseable packet. For a shared field the writer mirrors
+   *  the new value to /Info or removes the key if /Info cannot represent it.
+   *  Validation and serialization precede any /Info edit. A rejected
+   *  input (TypeError or RangeError) leaves both stores unchanged. */
   SetXmpValue(namespaceUri: string, propName: string, value: XmpValueInput | null, opts: XmpWriteOptions = {}): void {
     checkXmpWrite(namespaceUri, propName, value, opts);
     const existing = this.xmpPacketBytes();
@@ -1986,6 +2005,8 @@ export class Document {
   }
 
   /** Reconstruct all pages as one GFM string without page separators.
+   *  Export page content only. Read catalog metadata separately with
+   *  {@link GetXmpValue}. Use tags to retain drawn bullets and task states.
    *  Detected vector plots become PNG crops with their labels. Captions
    *  and surrounding prose outside successful crops remain editable.
    *  For figures without a crop, put caption text in a sibling paragraph
@@ -2007,7 +2028,8 @@ export class Document {
    *  With the default `images: 'inline'` this is `ToMarkdown` with an empty
    *  `images` list. With `images: 'external'` each distinct encoded image,
    *  including a detected plot crop, becomes one asset to write at
-   *  `asset.path` relative to the Markdown. See
+   *  `asset.path` relative to the Markdown. Each call starts a new
+   *  asset list. Use separate directories for independent exports. See
    *  `saveMarkdownFile` in the Node helpers for the file-writing form. */
   ToMarkdownAssets(options?: MarkdownExportOptions): MarkdownExportResult {
     return renderDocumentToMarkdownAssets(this, options);
@@ -2172,7 +2194,9 @@ export class Document {
    *  Fits the rotated CropBox (or MediaBox with `box: 'media'`) inside `maxSize` pixels,
    *  preserving aspect ratio subject to pixel rounding. The longest edge
    *  equals the bound, including enlargement. An empty document returns [].
-   *  Other image options follow `Page.ToImage`; this does not edit the PDF. */
+   *  Includes blank pages. After AddPlainText this covers the whole
+   *  document, including any pages present before the import. Other
+   *  image options follow `Page.ToImage`. This does not edit the PDF. */
   ToThumbnails(options: ThumbnailOptions): Uint8Array[] {
     return renderDocumentToThumbnails(this, options);
   }
@@ -2184,7 +2208,9 @@ export class Document {
     return renderDocumentToThumbnailsAsync(this, options);
   }
 
-  /** Render selected pages as one labeled PNG contact sheet. */
+  /** Render a nonempty selection as one RGB PNG in the requested order,
+   *  including repeats. Captions use the source page label or number.
+   *  maxCanvasPixels covers the whole grid, including margins. */
   ToContactSheet(options: ContactSheetOptions = {}): Uint8Array {
     return renderContactSheet(this, options, Document.New);
   }
@@ -2303,6 +2329,8 @@ export class Document {
   }
 
   /** Check the supported PDF/A rules without editing the document.
+   *  Device colour checks use the first readable PDF/A intent profile.
+   *  An unreadable header can leave the colour space unverified.
    *  Part 4 targets are '4', '4e' and '4f'. Inspect Warnings even when
    *  Passed is true. At '4', embedded file conformance is unverified.
    *  At '4f', a missing /Names /EmbeddedFiles entry is an error. */
@@ -2453,6 +2481,10 @@ export class Document {
   /** Apply repairs in place and revalidate. Review applied and unresolved
    *  even after a failed conversion. Reopen a standalone save and call
    *  {@link ValidatePdfA} to check warnings and the serialized PDF.
+   *  With an RGB intent, detected DeviceCMYK can trigger a document-wide
+   *  RGB rewrite, including JPEG re-encoding. A signature field or
+   *  `preserve: ['deviceColor']` skips that pass.
+   *  For PDF/A-1 the default repairs can remove an inert page group.
    *
    *  The catalog version is 1.4 for part 1, 1.7 for parts 2 and 3, and
    *  2.0 for part 4. Even a matching input header needs the correct
@@ -2768,7 +2800,9 @@ export class Document {
 
   /** Export titles, hierarchy and one-based page numbers in Java
    *  PdfBookmarkEditor XML. Headings use page zero. The result omits `xml`
-   *  on conversion loss. Inspect `losses` before retrying with `allowLoss: true`. */
+   *  on conversion loss. Inspect `losses` before retrying with `allowLoss: true`.
+   *  Use sibling paths to distinguish repeated titles. Importing the
+   *  resulting XML cannot report actions already omitted on export. */
   ExportJavaBookmarkXml(options?: JavaBookmarkXmlOptions): JavaBookmarkXmlExportResult {
     return exportJavaBookmarkXml(this, options);
   }
@@ -2825,6 +2859,8 @@ export class Document {
 
   /** Follow a GoToE action through in-memory attachments under this document's
    *  load limits. A resolved result carries the target document and page view.
+   *  Read the one-based page number against that document. A parent hop
+   *  can return an already open document.
    *  An unresolved result gives the zero-based step and reason, including
    *  `external-file` when the action names an external file. A missing final
    *  destination has step `action.target.length`. Invalid actions and load
@@ -3187,8 +3223,9 @@ export class Document {
    *  intact. Only differing fields are written; when the sides already agree
    *  nothing is touched and the document is NOT marked modified, so a later
    *  `Sign()` keeps its incremental path. `'infoToXmp'` never creates /Info
-   *  and edits the packet in place, so foreign schemas survive. A source date
-   *  that does not read leaves its target alone and is named in `skipped`.
+   *  and preserves unrelated properties in a parseable packet. A present
+   *  but unreadable field leaves its target alone and appears in `skipped`.
+   *  Examples include invalid dates and empty creator arrays.
    *
    *  `'xmpToInfo'` can create /Info when a write is needed. ISO 19005-4
    *  permits /Info only beside a catalog `/PieceInfo`, and then holding
@@ -3468,7 +3505,10 @@ export class Document {
   /** Return the complete PDF. For an ordinary unsigned input, the default
    *  is a standalone rewrite. Pass `incremental: true` to append changes to
    *  the opened bytes. This includes edits through live dictionaries.
-   *  Reopen the result to advance the baseline and inspect {@link Revisions}.
+   *  Saving twice uses the same opened baseline. Reopen the first output
+   *  before saving a second revision and inspecting {@link Revisions}.
+   *  An explicit append with no edits to an ordinary unsigned input can
+   *  add a cross-reference section without writing any objects.
    *
    *  Reopened signed and AppendOnly inputs normally preserve earlier bytes
    *  by default. An untouched input on this path retains its exact bytes.
@@ -3726,12 +3766,15 @@ export class Document {
    * Register a recursive search folder for name-based loading and embedding.
    * The first lookup indexes names and styles using partial reads. The
    * process caches each (path, sniff) index, including empty results.
+   * Use absolute paths if the working directory can change. Relative
+   * paths can reuse another directory's metadata at load time.
    *
    * Candidates include `.ttf`, `.otf`, `.ttc`, `.otc`, `.pfb`, `.pfa`,
    * `.dfont` and filenames without a dot. The walk skips symlinks.
    * `sniff: true` opens other regular files too. It widens an existing
    * registration without changing its position. Use {@link AddFontFile}
-   * for WOFF or WOFF2, which the folder index does not decode.
+   * for WOFF or WOFF2, which the folder index does not decode. For a
+   * collection above 1,021 faces, load the desired index directly too.
    *
    * For rendering substitutions use {@link RegisterRenderFontFolder}.
    */
@@ -3750,14 +3793,15 @@ export class Document {
   }
 
   /**
-   * Search `dir`, recursively, when RENDERING a font the document did not
-   * embed.
+   * Search `dir` recursively for substitutes when rendering a non-embedded font.
+   * After any handler and rules, matching tries the PostScript name, then
+   * family and style, then sampled Unicode coverage. A matching name can
+   * win even when some glyphs are missing. Composite substitutes need a
+   * Unicode mapping for each character.
    *
-   * Opt-in, and that is the whole design: with no folder registered the
-   * renderer uses only the bundled substitute faces and a page looks the same
-   * on every machine, which is what keeps the render goldens meaningful. A
-   * document that registers one renders a non-embedded CJK font in a real face
-   * instead of placeholder boxes.
+   * For reproducible previews, register known files or use {@link AddRenderFont}.
+   * Compare raster output with and without the source. SVG text uses the
+   * viewer's fonts.
    *
    * This list is separate from {@link RegisterFontFolder}. Registering
    * fonts for authoring or embedding leaves render substitutions unchanged.
@@ -3856,13 +3900,15 @@ export class Document {
    * did not embed — for a face that ships as a bundled asset, or comes out of an
    * archive, with no path to point {@link RegisterRenderFontFolder} at.
    *
-   * WOFF, WOFF2, `.ttc`/`.otc`, `.dfont` and Type 1 are all accepted, since
-   * `parseSfnt` already unwraps them; `faceIndex` picks a face of a collection.
+   * Accepts TrueType, OpenType, WOFF, WOFF2, TTC, OTC, Macintosh dfont
+   * and Type 1 programs. `faceIndex` is zero-based and defaults to 0.
+   * Call once per desired collection face. Parsing happens immediately,
+   * so unreadable bytes or invalid indexes can throw PdfParseError.
    *
-   * THROWS on bytes it cannot read, and the asymmetry with
-   * {@link LoadFontByName} — which answers `undefined` — is deliberate: that one
-   * is a SEARCH, where a machine lacking a face is an ordinary outcome, while a
-   * caller handing explicit bytes named this font and wants to be told.
+   * Byte faces precede folder faces in a tie. Registration adds a candidate.
+   * Use a substitution rule to request a specific name. For Type 1 bytes,
+   * prefer the PostScript name because family and coverage metadata can
+   * be incomplete (bovn).
    *
    * Rendering only, exactly as {@link RegisterRenderFontFolder} is: this face is
    * never reachable from `LoadFontByName`, is never embedded in the document,
@@ -4115,7 +4161,8 @@ export class Document {
    * Optional faces must match their slot's slant and weight range. Bold
    * starts at 600, so Semibold can fill `bold` even if a request for 700
    * would report `exact: false`. Unavailable slots are omitted. Handles
-   * are shared with {@link LoadFontByName}.
+   * are shared with {@link LoadFontByName}. The matcher selects each index.
+   * Use {@link AddFontFile} to load a specific faceIndex.
    */
   LoadFontFamily(
     family: string | string[], opts: Omit<AddFontOptions, 'shaper'> = {},
@@ -4195,9 +4242,12 @@ export class Document {
    *  returns the finished bytes. Leave `encrypt` unset on that save.
    *  After a full signing rewrite, save and reopen before appending
    *  another signature, validation data or a document timestamp.
-   *  Use `fieldName` to fill a prepared signature field. A new field is
-   *  invisible unless you supply an appearance. The appearance page index
-   *  starts at zero and the rectangle uses opposite corners.
+   *  Use the full `fieldName` of an unsigned, single-widget signature
+   *  field. An unknown name creates a new field, invisible by default.
+   *  A supplied appearance must match the prepared widget's zero-based
+   *  page index and rectangle (opposite corners). Inspect its seed and
+   *  lock via Signatures. Check certificate constraints yourself.
+   *  An unmet binding seed condition can raise `SeedValueError`.
    *
    *  Protected PDFs require an encrypted incremental append. If signing would
    *  require a rewrite, save and reopen the PDF with its credential first.
@@ -4219,7 +4269,9 @@ export class Document {
   /** Add a *certification* (author) signature with a DocMDP transform: the
    *  signature carries a `/Reference` DocMDP entry and the catalog gains
    *  `/Perms /DocMDP` pointing at it, declaring which later changes are
-   *  permitted (`opts.permissions`, default `no-changes`). A document may be
+   *  permitted. A prepared field's seed can supply omitted permissions
+   *  or require a particular certification level. A stricter field lock
+   *  takes precedence. The fallback is `no-changes`. A document may be
    *  certified only once and only before any approval signature; otherwise
    *  throws {@link UnsupportedFeatureError}. Otherwise identical to
    *  {@link Sign} (same credentials, write paths, optional visible appearance). */
@@ -4762,7 +4814,9 @@ export class Document {
   /** Verify approval and certification signatures in the opened or newly signed
    *  bytes. Returns one {@link SignatureReport} per field with signature data.
    *  The historical `adbe.x509.rsa_sha1` and `adbe.pkcs7.sha1` formats are
-   *  verification-only. Evidence comes from the signed revision, even when
+   *  verification-only. Both report the PDF digest as sha1 and omit
+   *  padesLevel. Check integrity alongside signature for encapsulated
+   *  digests. Evidence comes from the confirmed signed revision, even when
    *  a later update replaces a field. Each report identifies byte-range
    *  integrity, signature validity, certificate trust and revocation separately.
    *  Encrypted revision reads reuse the opening credential and load limits.
@@ -5353,6 +5407,9 @@ export class Document {
   }
 
   /** Approval and certification fields, including empty signature fields.
+   *  A historical RSA field can supply signer-first certificates from /Cert.
+   *  This inventory describes the live model. After an append reopen the
+   *  saved PDF to inspect the populated field and its byte range.
    *  Use {@link VerifySignatures} for verdicts on the stored bytes and
    *  {@link DocumentTimestamps} for standalone timestamps. */
   get Signatures(): SignatureField[] {
@@ -5851,8 +5908,9 @@ export class Document {
    *  counterclockwise, followed by the x and y offsets in default user space.
    *
    *  By default the tile supplies its own colours. With `uncolored: true`
-   *  omit colour and gradient setters in the callback and supply an RGB
-   *  triple to each `setFillPattern` or `setStrokePattern` call. */
+   *  avoid colour, gradient and pattern selections in the callback and supply
+   *  a complete RGB triple at each use. Keep the handle in its creating
+   *  document. A foreign reference can select an unrelated object (zxqd). */
   NewTilingPattern(
     width: number, height: number, draw: (g: VectorGraphics) => void,
     opts?: TilingPatternOptions & { uncolored?: false },
@@ -6270,6 +6328,8 @@ export class Document {
    *  Regions and exclusions use the second page's coordinates, falling
    *  back to the first for a trailing deletion. Set `image: true` for
    *  PNG differences. Each pair must pass its own changed-area allowance.
+   *  Ignored pixels can remain visible in the faded PNG. Check totalPixels
+   *  for coverage even if identical is true.
    *  @see {@link CompareText} for the words that changed. */
   CompareRendering(other: Document, options?: RenderingCompareOptions): RenderingComparison {
     return compareRendering(this, other, options);
@@ -6440,7 +6500,8 @@ export class Document {
     resizeByRules(this, pages, margins, 'expand');
   }
 
-  /** Place prepress marks on selected pages after checking every page's layout. */
+  /** Check all selected layouts, then place marks in ascending page order.
+   *  Return annotation handles or an empty array in content mode. */
   AddPrinterMarks(options: DocumentPrinterMarksOptions = {}): PrinterMarkAnnotation[] {
     const pages = this.Pages;
     const selected = resolvePages(options.pages, pages.length).map((n) => pages[n - 1]);
@@ -6479,14 +6540,15 @@ export class Document {
     return addBatesNumbering(this, opts);
   }
 
-  /** Find likely watermarks: UNTAGGED content repeated across pages -- the
-   *  same Form or image XObject drawn at the same place, or the same text at
-   *  the same place, digit runs matching any digits (`Page 3 of 10`). Content
-   *  inside an `/Artifact` or a tagged sequence is never a candidate; remove
-   *  an artifact with `page.RemoveArtifacts`. By default something must
-   *  appear on at least half the pages in scope, and never fewer than two.
-   *  An XObject candidate's `Remove()` deletes every occurrence; a text
-   *  candidate is reported only. Reading changes nothing. */
+  /** Find repeated top-level Form or image draws and text lines outside
+   *  artifacts and sequences with an MCID. Digit runs can vary between
+   *  lines. The default threshold is half the selected pages rounded up,
+   *  with a minimum of two distinct pages.
+   *
+   *  Review each group before removing artwork. Ordinary letterheads can
+   *  qualify. Only XObject candidates support Remove(), which returns the
+   *  number of draws removed. Search again after changing pages or content.
+   *  Use `page.RemoveArtifacts` for explicitly marked decorations. */
   FindWatermarks(opts: FindWatermarksOptions = {}): WatermarkCandidate[] {
     return findWatermarks(this, opts);
   }

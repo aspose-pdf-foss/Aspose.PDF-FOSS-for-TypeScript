@@ -103,9 +103,11 @@ export interface StampOptions extends DecorationOptions {
   language?: string;
   /** Four printable ASCII characters per OpenType tag, for example
    *  `{ onum: true, liga: false }`. Enable shaping on an embedded font
-   *  and pass the same map to MeasureText. The built-in shaper ignores
-   *  unavailable features. Request `curs: true` for cursive anchor
-   *  positioning in fonts that provide it. Run direction controls spacing.
+   *  and pass the same map to MeasureText. A rich span inherits block
+   *  features by tag. Set a tag to false to turn it off for that span.
+   *  The built-in shaper ignores unavailable features. Request `curs: true`
+   *  for cursive anchor positioning in fonts that provide it. Run direction
+   *  controls spacing.
    *  The lookup's RIGHT_TO_LEFT flag selects the vertical attachment parent. */
   features?: ShapeOpts['features'];
   /** Draw this stamp beneath existing page content instead of on top of it.

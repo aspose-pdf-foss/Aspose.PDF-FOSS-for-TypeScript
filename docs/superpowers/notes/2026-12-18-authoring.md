@@ -567,6 +567,107 @@ A tagged auto-paginated table has one `Table` with a `TR` for each reprinted
 header. [Inferring structure from existing pages](2026-12-18-accessible-structure.md)
 has separate rules for repeated headers.
 
+### Check a wide cell below a row span
+
+For `lucg.1` create a three-column table with a one-point border.
+In the first row put A, B with `rowSpan: 2` and C. In the next
+row put D with `colSpan: 2`. Place it at (50, 720) with width 300
+and `tagged: true`. Reopen the file and inspect the rectangle
+operators in `page.Contents`.
+
+| Cell | Grid columns (zero-based) | Rectangle |
+|---|---|---|
+| B | 1 | `150 683.2 100 36.8 re` |
+| D | 0 and 1 | `50 683.2 200 18.4 re` |
+
+[The grid](../../../src/tablespan.ts) skips occupied starting columns.
+It can miss an occupied column inside a wider cell (`7l6p`). The
+rectangles overlap for 100 × 18.4 points even though extraction
+returns all four labels. As a control, put separate cells on either
+side of B. Also [check the row heights and breaks](2026-12-30-table-authoring.md#check-the-grid-and-the-line-breaks)
+when a spanning cell contains wrapped text.
+
+## Sample two gradient fills
+
+Run [`gradientSample`](../../../README.md#fill-a-path-with-a-gradient) for
+`lqp5`. Use [`decodePng`](../../../test/helpers/decode-png.ts) on the
+returned PNG. At scale 1, the 200 × 100 image uses a top-left origin.
+The filled rectangles meet at row 50. Sample away from that boundary.
+
+| Pixel (x, y) | RGB | Check |
+|---|---|---|
+| (0, 25) | 253, 3, 1 | Upper band starts nearly opaque red. |
+| (100, 25) | 192, 255, 192 | The middle green stop has 25% opacity over white. |
+| (199, 25) | 255, 255, 255 | The blue endpoint fades away. |
+| (90, 75) | 248, 0, 7 | Lower band starts near the displaced focus. |
+| (100, 75) | 165, 0, 90 | The circle's centre lies partway along the ramp. |
+| (119, 75) | 4, 0, 251 | Just inside the rim. |
+| (120, 75) | 255, 255, 255 | The outer colour stops at the circle. |
+
+For `lqp5.1` and `lqp5.2` open `pdf` and resolve `/Resources /Pattern`.
+Both patterns have `/PatternType 2`. Check the enclosed shading
+dictionaries separately.
+
+| Shading | `/ShadingType` | `/Coords` | `/Extend` |
+|---|---:|---|---|
+| Axial | 2 | `[0 0 200 0]` | `[true true]` |
+| Radial | 3 | `[90 25 0 100 25 20]` | `[false false]` |
+
+The radial focus uses the supplied `fx` and inherits `cy` for `fy`.
+For a separate full-page rectangle with `cx: 100, cy: 50, r: 40`,
+try `fx: 140` and `fx: 160`. Both produce the inner circle
+`[139.96 50 0]`. A zero radius, coincident axial endpoints or a single
+stop yields a solid fill without a pattern.
+
+### Compare colour and alpha stops
+
+For `lqp5.3`, use an opaque linear ramp across the same 200-point
+width. Compare [the stop functions](../../../test/gradient.test.ts)
+with the reopened PDF and the RGB at row 50.
+
+| Colours and offsets | Function | Sample |
+|---|---|---|
+| Red 0, blue 1 | Type 2 | At x = 100, `[127, 0, 128]` |
+| Red 0.25, blue 0.75 | Type 3 with bounds `[0.25, 0.75]` | Pure red at x = 49 and pure blue at 150 |
+| Red 0 and 0.5, blue 0.5 and 1 | Type 3 with one bound `[0.5]` | Pure red at x = 99 and pure blue at 100 |
+| Red 0, green 0.8, blue 0.3 | Type 3 with one bound `[0.8]` | `[1, 254, 0]` at x = 159 and pure blue at 160 |
+
+The last offset advances to 0.8. The original stop order determines
+the two sides of the discontinuity. With both stops at opacity 0.5,
+the first example instead gives `[191, 128, 191]` at x = 100. Inspect
+`ca` alone for a uniform translucent fill and `CA` alone for a stroke.
+
+For `lqp5.4`, return to the upper band of `gradientSample`. Resolve
+the `gs` resource and follow `/SMask /G` to its transparency group.
+Check `/S /Luminosity` on the mask, both alpha constants at 1 and the
+group box `[0 0 200 100]`. The group's gray ramp and the RGB ramp
+share coordinates, `/Bounds [0.5]` and `/Encode [0 1 0 1]`.
+The untransformed example gives an identity group matrix. Repeat
+[with a transform](../../../test/graphics-gradient-render.test.ts)
+to check the inverse matrix keeps the two ramps aligned.
+
+For a mask lifetime check, fill the upper half with an axial ramp
+from transparent red to opaque blue. Paint solid green below it.
+Restoring state between fills gives `[0, 255, 0]` at (100, 75).
+Deferring `restore()` until after the second fill gives
+`[127, 255, 127]`. Compare the [stroke case](#check-the-stroke-after-a-fade).
+
+### Check gradient inputs
+
+Use a fresh document for each case. Compare saved bytes before and
+after a rejected setter. [Builder tests](../../../test/graphics.test.ts)
+exercise empty stop lists and invalid values. The mask conflict has
+a [separate allocation check](#check-resources-after-a-mask-conflict).
+
+- **Finite offsets outside the domain (`ycuc`).** Set three offsets to
+  `[0, 1.2, 1.6]` or `[-0.7, -0.5, 1]`. The writer emits `/Bounds [1.2]`
+  or `/Bounds [-0.5]` for `/Domain [0 1]`. Keep offsets within the domain.
+- **Sparse arrays (`5cv3`).** In JavaScript, try `color: [1, , 0]` or
+  `extend: Array(2)` with the two-stop linear example. The setter and
+  `apply()` accept these values. `Save()` throws `TypeError` when it
+  encounters the missing element. Supply all three RGB components
+  and both booleans when specifying `extend`.
+
 ## Gradient strokes
 
 For `menf`, run the [two-pass example](../../../README.md#draw-a-gradient-stroke)
@@ -667,6 +768,33 @@ or `/PatRGB CS`. Use a [separately built PDF](2026-12-18-page-rendering.md#tile-
 to test the reader. Both previews can lose the colour even with that
 resource present (`tw9i`).
 
+### Check tile resources
+
+For `lucg.2` create an 8 × 6 coloured tile containing a 4 × 4
+rectangle. Use `{ xStep: 12, yStep: 10, x: 3, y: 7, rotation: 90 }`.
+Inspect the pattern stream. Expect `/BBox [0 0 8 6]`, steps 12 and 10
+and a matrix approximately `[0 1 -1 0 3 7]`. Fill and stroke with the
+same handle on a page. Check for one pattern reference reused by both
+operators. Tile-local resources belong to the pattern.
+
+Use a fresh document for each negative case. Check the object count
+as well as the saved bytes.
+
+- **Ownership (`zxqd`).** A first pattern allocated in `Document.New()`
+  can have reference `3 0 R`. On a new Letter document that reference
+  resolved to its page. A pattern handle cannot be transferred safely.
+- **Shape-only callbacks (`19g1`).** A direct colour setter throws in
+  an uncoloured callback. A nested `setFillPattern` with a coloured
+  handle can still emit `/Pattern cs` and `/P0 scn` inside the tile.
+- **RGB validation (`yos1`).** Select an uncoloured tile with
+  `[1, , 0]` in JavaScript. After filling and reopening, inspect
+  `1 NaN 0 /P0 scn`. A value of `[1, 7, 0]` throws but leaves a page
+  pattern entry even without calling `apply()`. Repeat for stroke.
+- **Callback failure (`a22n`).** On a fresh Letter document, call
+  `setOpacity(0.5)` then `setFillColor([1, 0, 0])` inside an uncoloured
+  tile. The setter throws. The internal object count grew from three
+  to four while both saved files were 356 bytes.
+
 ## Template placement
 
 In the [badge example](../../../README.md#place-a-reusable-template) compare
@@ -675,6 +803,19 @@ the two pages' `XObject` references. Both point to the same form. Containing
 The first placement has a `Figure` with alt text “Review copy”. The second
 is an artifact at half opacity. Accessing `badge.page` after placement must
 throw. Create a second template to test a different drawing.
+
+For `lucg.3` repeat the first placement with `rotation: 90`. The
+matrix becomes `0 1.25 -1.25 0 25 700 cm`. With the default stretch
+fit it becomes `0 1.25 -2 0 40 700 cm`. The 15-point centring offset
+turns with the artwork. Use a fresh template for each rejection test.
+
+In JavaScript, a 20 × 20 template with text and a placement rectangle
+`[, 0, 20, 20]` produced `NaN 0 0 1 NaN 0 cm` and froze the template
+(`crdp`). Validate all coordinates before placement. Also compare
+[placements across documents](#check-two-placements-of-one-svg) (`0z9c`).
+A page reference retained before freezing can still accept edits.
+The original content stays in the form. A subsequent placement detects
+a changed content length and throws.
 
 ## A tagged contents page and its print copy
 
@@ -841,6 +982,25 @@ first reports `dest`. A GoTo action targeting the same page reopens as
 `action`. Replacing `init` leaves one script, `var total = 10;`. Removing
 the opening action leaves the named script available. Removing `init`
 twice returns `true` then `false`.
+
+### Check the three catalog entries
+
+For `lucg.4` start with one Letter page. Set an opening destination
+for page 1, add scripts named `z` then `a` and use
+`SetDocumentActions({ WP: 'var p = 1;' })`. Save and reopen after
+each row. Inspect the entries without executing the scripts.
+
+| Change | Opening entry | Named scripts | Before print |
+|---|---|---|---|
+| Initial setup | `dest` with `Fit` | `a` then `z` | `var p = 1;` |
+| `SetOpenAction({ type: 'goto', page: 1 })` and remove both names | `action` with `goto` and `Fit` | Empty | `var p = 1;` |
+
+Compare `kind` as well as the page number. A GoTo action has `/S`
+and `/D`. A bare destination or a supported destination wrapper
+with only `/D` takes the destination path. See [the catalog reader](../../../src/docaction.ts)
+and [stream script cases](../../../test/docjs.test.ts).
+
+### Check event and conversion behaviour
 
 For `w7ma.1`, run `npm test -- test/document-actions.test.ts test/docaction.test.ts test/docjs.test.ts test/sanitize.test.ts`.
 The [event example](../../../README.md#set-document-event-actions)

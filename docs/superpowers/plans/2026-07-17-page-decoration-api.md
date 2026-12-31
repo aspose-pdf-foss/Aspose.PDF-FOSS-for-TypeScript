@@ -5,6 +5,12 @@
 > Include repeated pages, a rotated image placement, typed artifacts and
 > a safe continuation value. Only a Bates template expands `{bates}`.
 
+> **Removable decoration (`krf2`).** [Remove a marked stamp](../../../README.md#remove-a-marked-decoration)
+> or [review recurring artwork](../../../README.md#review-repeated-content-before-removal).
+> Compare [two footers on one page](../notes/2026-12-19-interactive-actions-and-stamps.md#remove-one-number-from-the-exhibit)
+> and [repeated draws across pages](../notes/2026-12-19-interactive-actions-and-stamps.md#compare-repeated-draws-with-repeated-lines).
+> The original API below predates typed removal.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `doc.AddWatermark` / `doc.AddHeaderFooter` / `doc.AddBatesNumbering` — an ergonomic layer that repeats a text or image stamp across a page range with `{page}`/`{total}`/`{bates}` tokens resolved, positioning presets, opacity, and rotation.

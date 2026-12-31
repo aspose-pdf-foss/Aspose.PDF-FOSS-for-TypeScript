@@ -1,5 +1,10 @@
 ﻿# PostScript and EPS public import
 
+> **Implemented (`lw8w.4`).** [Import a print job and EPS artwork](../../../README.md#import-postscript-or-eps)
+> and [check bounds and previews](../notes/2026-12-31-postscript-import.md#check-eps-bounds-and-previews).
+> The scanner accepts one implicit outer prolog closure before the trailer
+> and rejects a repeated outer closure (`lw8w.5`, `lw8w.8`).
+
 Issue `aspose-pdf-foss-for-ts-lw8w.4`. Design approved by the user on
 2026-11-18.
 
@@ -17,9 +22,8 @@ Both are included. Reuse the bounded interpreter and PDF emitter; retain vector
 content, images, reusable resources and extractable text wherever the engine
 already supports them. Do not render previews instead of executing the program.
 
-The user approved the complete design, including the agent-proposed policies
-below, on 2026-11-18. The broader Ghostscript/producer oracle corpus remains
-lw8w.5; language compatibility follow-up lw8w.6 remains separate.
+The original design was approved on 2026-11-18. See the [independent
+references](../notes/2026-12-31-postscript-import.md#check-the-independent-references) for later comparisons.
 
 ## Approaches
 

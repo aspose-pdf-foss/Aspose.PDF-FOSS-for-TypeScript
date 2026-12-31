@@ -1,6 +1,8 @@
 # Tagged table editing
 
 > `kprh.7` · [Compare the structure tree and the residual grid](../notes/2026-12-19-semantic-figures-and-tables.md#empty-grid-after-removal).
+> [Compare tagged and ruled bounds](../notes/2026-12-19-semantic-figures-and-tables.md#compare-three-replacements)
+> before testing an oversized replacement.
 
 The approved design for kprh.7 keeps the table's reading-order position on replacement. The builder supplies the new rows, cells, and header scopes. Removal releases the table's content identifiers and detaches its structure. References from surviving elements to disappearing cells must fail before publication.
 

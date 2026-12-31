@@ -1,5 +1,8 @@
 # PDF/A XMP Extension-Schema Validation Implementation Plan
 
+> [Check a custom literal and a Bag after conversion](../notes/2026-12-31-xmp-data-model.md#check-schema-and-value-repairs).
+> Use a separate rights statement to distinguish schema findings from value errors.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `ValidatePdfA` (parts 1–3) reports XMP properties that are neither predefined nor described in `pdfaExtension:schemas`, and malformed descriptions; `ConvertToPdfA` and `ConvertToPdfUa` write the descriptions they can state truthfully.

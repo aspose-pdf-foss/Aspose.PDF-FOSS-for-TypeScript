@@ -1,5 +1,10 @@
 # Independent PostScript and EPS oracle fixtures
 
+> **Verified corpus (`lw8w.5`).** [Thirteen inputs](../../../test/fixtures/postscript-oracle/PROVENANCE.md)
+> produced thirteen PDFs and fifteen direct PNG references. [Check the generator](../notes/2026-12-31-postscript-import.md#check-the-independent-references)
+> with host-specific path delimiters (`lw8w.7`). The [loop comparison](../notes/2026-12-31-postscript-import.md#compare-fractional-loop-limits)
+> records the separate compatibility decision (`lw8w.6`).
+
 Issue `aspose-pdf-foss-for-ts-lw8w.5`. Complete design approved by the user
 on 2026-11-19 (yes). Branch `feat/lw8w.5-postscript-oracles`.
 
@@ -11,9 +16,9 @@ graphics, text and EPS tests hold literal expectations and saved/reopened output
 but their visual checks use this library. They explicitly do not establish
 independent visual agreement. `qpdf --check` establishes structure only.
 
-This issue supplies that missing evidence for a bounded fixture set. It does
-not claim general PostScript conformance or complete the separate fractional
-integer-`for` investigation, `lw8w.6`.
+These measurements cover the committed sources and selected regions.
+The separate fractional `for` comparison explains four accepted
+differences from Ghostscript 10.07.1.
 
 ## Approaches
 

@@ -6,6 +6,100 @@ After a full save and reopen, the decoded normal appearance streams and the rend
 
 The targeted tests also cover the positive leader direction, clipping of plain and rich text, regeneration with an imported font encoding, and full and incremental saves from PDF 1.4. Separate page-information tests exercise content and annotation output, page selection, shared appearance dictionaries, and validation before the first selected page is modified.
 
+## Trace the parent links
+
+Run [`reviewSpan`](../../../README.md#follow-a-review-thread) for
+`k4h1.1` and `k4h1.2`. On the reopened page, compare each child with
+its immediate parent using `child.InReplyTo?.Dict === parent.Dict`.
+The public getters may create new wrappers around the same dictionary.
+
+| Name | Parent | Relationship | State on this record |
+|---|---|---|---|
+| `span` | None | None | Absent |
+| `anchor` | `span` | Group | Absent |
+| `question` | `span` | R | Absent |
+| `ok` | `span` | R | Ada, Review, Accepted |
+| `done` | `ok` | R | Ada, Review, Completed |
+| `no` | `span` | R | Bea, Review, Rejected |
+
+Change `done.StateModel` to `'Marked'` and expect `'Unmarked'`.
+Set `done.State = 'Completed'` to restore `'Review'`. Clearing just
+`State` now gives `'None'`. Clear `StateModel` and check that both
+entries disappear. These edits leave `ok` intact. Check invalid
+authors and mismatched imported states with the [state tests](../../../test/annotation-state.test.ts).
+
+Repeat on a copy with `Reorder([1, 1])`. Each `done` should refer
+to its own page's `ok`. Removing a parent clears the immediate
+incoming links. See the [reply tests](../../../test/annotation.test.ts)
+for inline dictionaries, removed attachments and shared widgets.
+Check the [exchange results](2026-12-21-review-consolidation.md#check-names-and-review-history)
+separately. XFDF can lose the group type (`4uf3`) and states (`nz08`).
+
+### Check the version on older input
+
+Set byte 7 of a fresh [one-page fixture](../../../test/helpers/build-text-pdf.ts)
+to `0x33` for PDF 1.3. On separate copies add a text note, then try
+each edit below. Compare `Document.Version` after reopening both a full
+and an incremental save. Inspect the catalog override as well as the
+original eight header bytes.
+
+| Edit | Observed effective version | Feature minimum |
+|---|---|---|
+| `AddReply` with implicit R | 1.3 | [1.5 for /IRT](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/pdfreference1.6.pdf#page=605) |
+| Set the reply's `ReplyType` to `'Group'` | 1.3 | [1.6 for /RT](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/pdfreference1.6.pdf#page=606) |
+| `AddStateReply` with `Accepted` | 1.3 | [1.5 for annotation states](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/pdfreference1.6.pdf#page=607) |
+| Add printer marks | 1.4 | 1.4 |
+| Add a measured line | 1.7 | 1.7 |
+
+The first three edits leave the version too low (`8ygz`). Test each
+in isolation. A measured line in the same file hides the difference.
+
+## Check a calibrated line
+
+For `k4h1.3` run [`measureSpan`](../../../README.md#set-annotation-measurements)
+on a 300 × 300 page. Save and reopen. Check the first X factor, both
+distance formats in order, and the origin. Change a returned snapshot
+and read `Measure` again. Only assignment should change the dictionary.
+The [codec tests](../../../test/annotation-measure.test.ts) cover separate
+axes, indirect formats, label encoding and invalid replacements.
+
+Call `ResizePages([1], [0, 0, 600, 600])` and reopen again. The line
+changes from `[36, 36, 144, 36]` to `[72, 72, 288, 72]`. The origin
+stays at `[36, 36]` and the X factor stays at 1/72. The same span
+now indicates 3 feet instead of 1.5 (`x6r5`). If the drawing still
+represents the original object, review its calibration before delivery.
+Check [data-file exchange](2026-12-21-review-consolidation.md#check-names-and-review-history)
+separately from resizing.
+
+## Compare printer mark layers
+
+For `k4h1.4` open `buildMultiPageTextPdf([''])`, set `TrimBox` to
+`[12, 12, 288, 288]` and `BleedBox` to `[6, 6, 294, 294]`. Pass the
+saved bytes to [`comparePrinterMarks`](../../../README.md#compare-printer-mark-output).
+Both modes give a media box of `[-21.25, -28, 321.25, 321.25]`.
+The explicit finished and bleed boxes stay in place.
+
+| Expand crop | Compared grid | All appearances | With `annotations: false` |
+|---|---|---:|---:|
+| Yes | 343 × 349 | 0 changes | 1,724 changes |
+| No | 300 × 300 | 0 changes | 16 changes |
+
+The original crop still includes a narrow margin around the bleed.
+Inspect `hidden.pages[0].image` for the surviving marks. For an
+[implicit finish](2026-12-19-composition-and-navigation.md#print-boundaries-after-adding-marks)
+compare the actual dictionary keys before relying on box getters.
+
+In annotation mode expect four of each `MarkName` value, `TrimMark`,
+`BleedMark`, `RegistrationTarget` and `ColorBar`. Check the normal
+appearance and the Print and ReadOnly flags. In content mode inspect
+the artifact scopes and page-local forms. The [mark tests](../../../test/printermarks.test.ts)
+also move a mark into the finished area to check PDF/X rejection.
+
+On three pages try `pages: [3, 1, 3]` and `kinds: ['registration', 'registration']`.
+The result has eight handles, four on each selected page. In a
+[contact sheet](2026-12-18-page-rendering.md#measure-a-contact-sheet)
+the same page list gives three tiles, including two copies of page 3.
+
 ## Repeat the proof
 
 For `4qhc.5`, use the [review styling options](../../../README.md#style-review-annotations)

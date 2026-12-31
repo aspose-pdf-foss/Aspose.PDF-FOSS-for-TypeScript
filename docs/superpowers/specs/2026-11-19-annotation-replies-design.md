@@ -1,5 +1,8 @@
 # Annotation reply threads
 
+> [Follow the six linked annotations](../notes/2026-11-24-review-prepress-verification.md#trace-the-parent-links)
+> through a save and a repeated page. Check `ReplyType` separately from the parent link.
+
 Beads issue `k4h1.1` brings typed PDF annotation replies and grouping to the existing live annotation handles. Review states are covered by `k4h1.2`.
 
 ## API

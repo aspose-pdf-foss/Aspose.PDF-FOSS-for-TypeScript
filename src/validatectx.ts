@@ -228,12 +228,9 @@ function resolveSpaceFamily(ctx: Ctx, resDict: PdfDict | undefined, csName: stri
  * intent. Until `ixxw.3` the scan looked at operators and inline images alone,
  * and such a page reported no device colour at all.
  *
- * Three shapes reach here. A direct device name; a NAME into the page's
- * `/Resources /ColorSpace`, which is the route the `cs` operator already
- * takes; and an inline array, where only `/Indexed` delegates — its BASE is
- * what is actually painted, while every other family (`/ICCBased`,
- * `/Separation`, the CIE spaces) is device-INDEPENDENT and permitted under
- * any intent, so reporting one would fail a conformant document.
+ * Direct device names and names resolving to device names count. For an
+ * explicit Indexed array we check its base. Resource lookup returns only
+ * the family name, so it loses the base of a named Indexed array (lf1c).
  *
  * `depth` bounds the Indexed recursion. A base may not itself be Indexed, so
  * a file that nests them is malformed and this must not follow it forever.

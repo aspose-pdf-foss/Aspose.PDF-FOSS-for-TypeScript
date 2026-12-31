@@ -1,5 +1,8 @@
 # Plain-text Loader Implementation Plan
 
+> [Compare section and line breaks](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-text-sections-and-previews).
+> Use the saved page count for empty sections and text positions for blank lines.
+
 > See the [current public guide](../../../README.md#render-plain-text)
 > and [verification record](../notes/2026-12-17-codecs-standards-and-loaders.md).
 

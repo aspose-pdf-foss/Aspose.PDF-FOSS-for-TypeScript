@@ -1,5 +1,11 @@
 # Document Thumbnails Implementation Plan
 
+> [Fit a rotated page and two portrait pages](../notes/2026-12-17-codecs-standards-and-loaders.md#compare-text-sections-and-previews).
+> Compare both PNG dimensions at 128 and 256 pixels, including the blank page.
+
+> For one labelled PNG of selected pages (`kcap.2`), [check the contact sheet](../notes/2026-12-18-page-rendering.md#measure-a-contact-sheet).
+> Its pixel budget includes the captions, margins and empty cells.
+
 > `8v1q.2` adds per-call renderers with private snapshots and bounded RGBA output.
 > See the [saved preview comparison](../notes/2026-12-17-image-placement-and-raster-tools.md#compare-the-preview-with-the-saved-pages).
 

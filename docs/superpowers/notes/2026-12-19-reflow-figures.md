@@ -1,5 +1,10 @@
 # Vector figures in editable exports
 
+For a control without a plot, [export a two-column table](2026-12-17-pdf-to-markdown.md#compare-a-table-with-its-page-export).
+On the untagged input the 902 × 43 PNG contains the shaded header,
+including `Item` and `Cost`. Compare the direct table with the
+remaining paragraphs in both Markdown and semantic HTML (`tzou`).
+
 Epic `6q7v` covers detection and export. Start with the
 [two-bar example](../../../README.md#keep-plots-in-editable-exports).
 The reopened source draws two filled rectangles with a label inside one

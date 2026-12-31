@@ -11,14 +11,21 @@ import type { PsBudget } from './psbudget.js';
 import { PsFault } from './psvalue.js';
 import { PdfParseError, rethrowLimit } from './errors.js';
 
-/** Explicit job-local font program; no ambient font lookup is performed. */
+/** Job-local Type 1 or TrueType program. Give the alias without the leading
+ *  PostScript slash. Names must be nonblank and unique in the job. */
 export interface PostScriptFont { name: string; bytes: Uint8Array }
 export interface PostScriptOptions {
+  /** Default 'auto'. An EPSF header on the first physical line selects EPS.
+   *  An explicit format that contradicts the header raises PdfParseError. */
   format?: 'auto' | 'ps' | 'eps';
-  /** Initial plain-PS device size; incompatible with EPS. */
+  /** Initial plain-PS size in points (default 595 × 842). Source PageSize
+   *  changes can override it. Supplying this for EPS raises TypeError. */
   pageSize?: PageFormat;
+  /** Explicit aliases for this call. No system or document font lookup. */
   fonts?: readonly PostScriptFont[];
 }
+/** Newly appended live pages in order. An empty PS job adds none.
+ *  A valid EPS job adds one page even if the source makes no marks. */
 export interface PostScriptResult { pages: Page[] }
 
 /** Execute and finalize a detached job. Publication belongs to Document. */

@@ -2,6 +2,9 @@
 
 > **Current behaviour (kf8h.1).** Recognised barcode widgets retain their appearance. Review field values and the POST destination.
 > [HTML options](../../../README.md#export-fillable-html-forms) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
+> [Check exported choices](../../../README.md#check-the-exported-fields) and
+> [compare control placement and visibility](../notes/2026-12-18-html-export.md#check-control-geometry-and-visibility)
+> before sharing a form. Hidden and NoView fields can become visible inputs.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -20,7 +23,7 @@
 - **`forms` absent must be byte-identical to today**, in all three backdrops. Task 6 is the fence.
 - **`htmlforms.ts` is pure.** No renderer, no sink, no content stream, no ink. It may read the `Document` object graph. If you find yourself importing `pagerender.ts` or `svgrender.ts` there, stop — the shape is wrong.
 - **`page.ToImage` and `ImageOptions` do not change.** New rasterizer capability goes on the internal entry.
-- **The spec says `choiceEntries`; that function does not exist.** The real API is `parseOptions(doc, fieldDict): NormalizedOption[]` and `displayOf(o): string`, both in `choiceopt.ts`. `CLAUDE.md` also names `choiceEntries` and is stale — Task 7 fixes it.
+- Use `parseOptions(doc, fieldDict)` and `displayOf(o)` from `choiceopt.ts`. Task 7 records the correction to the original helper name.
 - Run `npm run typecheck` and `npm test` before closing. Target one file with `npx vitest run test/<name>.test.ts`.
 - Commit messages end with `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
 
@@ -141,8 +144,8 @@ describe('pageFormControls — text', () => {
   });
 
   it('positions it absolutely, in points, from /Rect', () => {
-    // Fixed mode places everything in pt; a control that is not positioned
-    // lands at the top of the page rather than on its field.
+    // Controls use pt. Check alignment with the page's px coordinates
+    // separately (dnqg).
     expect(controls()).toMatch(/left:[\d.]+pt;top:[\d.]+pt;width:[\d.]+pt;height:[\d.]+pt/);
   });
 });

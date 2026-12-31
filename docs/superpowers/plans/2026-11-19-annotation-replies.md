@@ -1,5 +1,8 @@
 # Annotation Reply Threads Implementation Plan
 
+> [Follow the six linked annotations](../notes/2026-11-24-review-prepress-verification.md#trace-the-parent-links)
+> through a save and a repeated page. Check `ReplyType` separately from the parent link.
+
 **Goal** Add `InReplyTo`, `ReplyType`, and `AddReply` to live annotations for `k4h1.1`.
 
 **Architecture** Reuse the annotation model, page membership checks, and text-note builder. Store `/IRT` as an indirect reference and `/RT` as a PDF name.

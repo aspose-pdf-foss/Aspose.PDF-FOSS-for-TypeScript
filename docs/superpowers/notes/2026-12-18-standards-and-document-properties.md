@@ -109,6 +109,12 @@ map is empty. The [Info writer](../../../src/metadata.ts) applies
 custom keys last. On this fixture `SyncMetadata('xmpToInfo')` reports
 `changed: ['title']` and restores `Sales` to Info.
 
+[Compare sync with PDF/A conversion](2026-12-31-xmp-data-model.md#compare-synchronization-directions)
+for two additional cases. Without the space in `Doe,Jane`, sync can
+report a change on every call (`egqs`). Even with the space, the
+identification pass can turn both creators into one entry (`3wmn`).
+Compare the typed sequence after reopening.
+
 ### XMP-only edits on PDF/A-4
 
 Open [`buildPdfaPdf({}, 4)`](../../../test/helpers/build-pdfa-pdf.ts)
@@ -135,6 +141,9 @@ including `fr`. Updating the default text of an existing property
 preserves the other languages.
 
 ## Check the saved PDF/A version
+
+Check [colour repairs](2026-12-31-pdfa-colour.md) on the same saved copy. An RGB intent
+can leave a CMYK image unresolved even when the version is correct.
 
 Issue `5rx` surfaced after an in-memory PDF/A-1 conversion passed.
 The saved file started with `%PDF-1.7`. Keep the matching-header case

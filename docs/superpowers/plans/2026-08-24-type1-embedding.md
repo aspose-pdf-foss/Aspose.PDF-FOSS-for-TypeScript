@@ -2,6 +2,9 @@
 
 > **Implemented (l1my.5).** For a `.t1` file use direct loading or register its folder with `sniff: true`.
 > [Embedding a font (arbitrary Unicode)](../../../README.md#embedding-a-font-arbitrary-unicode) · [Verification](../notes/2026-12-18-font-sourcing.md#isolate-discovery-from-loading)
+> [Check the Type 1 character map](../notes/2026-12-18-font-sourcing.md#check-the-type-1-character-map)
+> before using the [two-label example](../../../README.md#check-a-type-1-font-before-drawing).
+> The Nimbus Sans fixture lacks the converted mapping for `etatonos` (`cf07`).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

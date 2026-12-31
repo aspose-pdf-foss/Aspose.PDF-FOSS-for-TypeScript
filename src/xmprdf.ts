@@ -3,8 +3,9 @@ import { PdfParseError } from './errors.js';
 import { LoadLimits } from './loadlimits.js';
 
 // The XMP data model: RDF/XML parsed into namespace-resolved properties, and
-// written back in one canonical form (`o6uu.1`). Internal — `o6uu.3` puts it
-// under `readXmp`/`buildXmp`, `o6uu.2` adds qualifiers and URI values.
+// written back in one canonical form (`o6uu.1`). Typed reads and packet
+// edits use this model, including qualifiers and URI values (`o6uu.2`).
+// Use GetXmpRaw for the original decoded packet bytes.
 
 export const RDF_NS = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 const X_NS = 'adobe:ns:meta/';

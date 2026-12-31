@@ -21,7 +21,9 @@ export interface MarkdownExportOptions extends OperationControlOptions {
    *  with `ToMarkdownAssets`. The string methods reject it with `TypeError`. */
   images?: 'inline' | 'external';
   /** Relative directory for external files. Defaults to `'images'`.
-   *  Use an empty string for files alongside the Markdown. */
+   *  Use an empty string for files alongside the Markdown. Prefer simple
+   *  directory names. A space or unmatched parenthesis can turn an image
+   *  reference into plain text (kgub). */
   imageDir?: string;
 }
 
@@ -41,9 +43,9 @@ export interface MarkdownExportResult { markdown: string; images: MarkdownAsset[
  *  assets an external render accumulated.
  *
  *  **Invariant:** identity is the ENCODED BYTES, hashed — not the PdfStream
- *  object. A merged document holds distinct stream objects with identical
- *  content, and keying on identity would encode each of them and, in external
- *  mode, write the same picture to several files. */
+ *  object. Separate streams in a merged document can encode to the
+ *  same bytes. This cache shares their destination and, in external
+ *  mode, the returned file. Encoding occurs before this lookup. */
 interface ImageCtx {
   mode: 'inline' | 'external';
   dir: string;

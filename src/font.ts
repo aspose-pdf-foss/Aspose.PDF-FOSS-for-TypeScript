@@ -147,7 +147,7 @@ export function runDisplacement(
  * wrong amount too. Both scales come from here.
  */
 export interface Type3Data {
-  /** Glyph space -> text space. Defaults to 1/1000 only when the font omits it. */
+  /** Glyph space -> text space. Missing or malformed matrices use 1/1000. */
   readonly fontMatrix: Matrix;
   /** The font's own `/Resources`; undefined means "inherit the showing stream's". */
   readonly resources?: PdfDict;

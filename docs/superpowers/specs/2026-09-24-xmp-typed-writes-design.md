@@ -1,5 +1,8 @@
 # Typed XMP writes: `doc.SetXmpValue` (o6uu.8)
 
+> [Check namespace bindings and typed decimal reads](../notes/2026-12-31-xmp-data-model.md#check-typed-inputs-and-decimal-reads).
+> Test the reserved namespace URI (`ujoe`) independently of the chosen prefix.
+
 Issue: `aspose-pdf-foss-for-ts-o6uu.8`, epic `o6uu` (XMP as a data model). The
 write half of `o6uu.4`'s read-only `GetXmpValue`.
 

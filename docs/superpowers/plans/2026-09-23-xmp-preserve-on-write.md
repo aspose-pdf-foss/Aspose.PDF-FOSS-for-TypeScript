@@ -1,5 +1,8 @@
 # Preserve Unknown XMP Through SetXmp — Implementation Plan
 
+> [Check the default title and other languages after editing](../notes/2026-12-31-xmp-data-model.md#edit-a-report-with-an-existing-packet).
+> A typed language map replaces all alternatives. A summary title edit retains translations.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `SetXmp` and `SetMetadata` edit the parsed packet instead of rebuilding it, so anything the library does not model survives a metadata write. That covers History, qualified identifiers, custom namespaces, PDF/A extension schemas and non-default language items.

@@ -19,6 +19,8 @@
 
 > **Current behaviour (kf8h).** Semantic export uses the shared document model. Fillable controls require fixed mode.
 > [HTML options](../../../README.md#export-pdf-to-html) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
+> [Compare tagged text with page reads](../../../README.md#compare-semantic-html-with-page-text)
+> before using semantic HTML to check an edit.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

@@ -60,7 +60,8 @@ npm test -- test/encoding.test.ts test/encoding-names.test.ts
 npm test -- test/type3-render.test.ts test/type1 test/embed-fonts-type1.test.ts test/optimize-type1.test.ts test/font-program-widths.test.ts test/pdffunction.test.ts test/psfunc.test.ts test/raster-shading.test.ts test/grayshading.test.ts test/colorsep.test.ts test/readme-api.test.ts
 ```
 
-On 17 December 2026, 179 tests in 16 files passed on Node.js 24.16.0.
+On 31 December 2026, these 16 files passed all 179 tests on Node.js
+24.16.0 as part of a run with the [form contract tests](2026-12-31-form-contracts.md).
 
 | Issue | What to check | Evidence |
 | --- | --- | --- |
@@ -90,7 +91,74 @@ observed at the default scale.
   (248, 0, 7) at x = 6, 100 and 194 on row 100. At the same positions,
   `type4SeparationPdf()` gives white, green and white.
 
+## Compare advances with painted glyphs
+
+These checks use the README's `inspectLegacy` at scale 1. For `imxw.1`
+and `imxw.4` start with `type3Pdf()`. Keep the two letters and change
+one setting at a time. Compare the fragment with the two path origins
+in `ToSvg()` and the geometry in `ToHtml({ mode: 'fixed' })`.
+
+| Change to the fixture | Fragment for `aa` | Painted horizontal spans in SVG |
+|---|---|---|
+| None | `[20, 20, 120, 70]` | 20–70 and 70–120 |
+| `extra: { 6: '<< >>' }` clears `/CharProcs` | `[20, 20, 120, 70]` | Neither square paints. Pixel (95, 155) is white. |
+| `fontMatrix: '0.01 0 0 0.01 0.2 0'` | `[20, 20, 120, 70]` | 30–80 and 80–130 |
+| `widths: '[160]'` and change the first `d1` operand to 160 | `[20, 20, 180, 70]` | 20–70 and 100–150 |
+
+The last case changes the advance to 80 and retains the 50-unit
+square. In the [recursion case](../../../test/type3-render.test.ts),
+count fills. A single visible rectangle cannot distinguish one paint
+from repeated paints in the same position. The active procedure's
+dictionary identifies the cycle.
+
+For `imxw.2` and `imxw.4` pass the [Nimbus Sans Type 1 bytes](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regulart1--nimbussans-regularafm)
+to `buildType1Pdf` with `text: 'AA'` and `size: 50`. Both copies report
+`program: 'Type1'`. At each x, count the column as painted if any pixel
+has a red channel below 128.
+
+| `omitWidths` | Advance per A | Fragment | Painted columns, inclusive |
+|---|---|---|---|
+| `true` | 667 / 1000 × 50 = 33.35 | `[10, 20, 76.7, 70]` | 11–41 and 44–75 |
+| `false` | 1000 / 1000 × 50 = 50 | `[10, 20, 110, 70]` | 11–41 and 61–91 |
+
+Check the AFM's `WX` for A independently. The [real program tests](../../../test/type1-real.test.ts)
+compare 855 named widths and compare outline bounds with the sibling
+OpenType face. Use the [synthetic width tests](../../../test/font-program-widths.test.ts)
+for a partial array. With only A stated at 900, B gets 333 from the
+program. Adding `/MissingWidth 0` makes B advance zero.
+
+## Compare calculator results
+
+For `imxw.3` reuse the [function test helper](../../../test/pdffunction.test.ts)
+with `/Domain [0 1]` and `/Range [0 1]`. Evaluate
+`{ dup 0 eq { pop add } if }` at 0.25, 0, 0.75 and 0, in that order.
+Expect 0.25, 0.5, 0.75 and 0.5. The zero branch underflows. Repeating
+the fault checks the cached result. An unterminated outer brace gives
+the midpoint on every call. Unknown operators are skipped.
+
+For an end-to-end comparison, replace `prog` in `type4ShadingPdf`.
+Keep the three unit ranges and recompute `/Length` from each program.
+Sample row 100 of the PNG. The following observations on 2026-12-31
+include two open defects.
+
+| Program | RGB at x = 6 | RGB at x = 194 |
+|---|---|---|
+| `{ dup .5 lt { pop add } if 0 0 }` | (128, 128, 128) | (248, 0, 0) |
+| `{ dup .5 lt { pop 1 0 div 0 gt {1} {0} ifelse } if 0 0 }` | (255, 0, 0) | (248, 0, 0) |
+| `{ pop 1 32 bitshift 0 0 }` | (255, 0, 0) | (255, 0, 0) |
+| `{ pop 1 16 bitshift 16 bitshift 0 0 }` | (0, 0, 0) | (0, 0, 0) |
+
+In the second row, the comparison consumes infinity before the output
+check (`6geo`). In the third, a single 32-bit shift wraps to a shift
+by zero (`gn1w`). Keep the fourth row as a control. Compare the
+[operator implementation](../../../src/psfunc.ts) with the
+[range and cache handling](../../../src/pdffunction.ts).
+
 ## Related paths
+
+[Check the Type 1 character map](2026-12-18-font-sourcing.md#check-the-type-1-character-map)
+when using the same program for authoring. A glyph accessible by name
+in a PDF can still be missing from the converted Unicode map (`cf07`).
 
 [Type 1 authoring](../specs/2026-08-24-type1-embedding-design.md)
 converts standalone programs to OpenType-CFF via `AddFont`. See the

@@ -182,6 +182,8 @@ function eachFace<T>(
   // A collection is indexed face by face, IN PLACE: reading names needs no
   // extraction, so the partial-read cost model survives one level deeper.
   // `extractTtcFace` runs only when a face is actually loaded.
+  // This prefix fits 12 header bytes and at most 1,021 face offsets.
+  // Larger collections can still load through AddFontFile (7z6e).
   const offsets = ttcFaceOffsets(readAt(fd, 0, 4096));
   if (offsets) {
     for (let i = 0; i < offsets.length; i++) push(i, faceAt(offsets[i], 0, i));

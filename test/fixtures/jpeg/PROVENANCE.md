@@ -302,6 +302,10 @@ root. [The test](../../jpeg-real.test.ts) compares `decodeJpeg` output
 with all 9,028 interleaved C, M, Y, K bytes in the headerless source.
 The first pixel must match `[32, 96, 160, 64]` exactly on both paths.
 
+The [PDF/A comparison](../../../docs/superpowers/notes/2026-12-31-pdfa-colour.md#compare-cmyk-images)
+uses the same two JPEGs. It measures the RGB samples before and after
+conversion, including the extra JPEG encoding step.
+
 | Comparison | Measured mean absolute error | Measured maximum | Test limits |
 |---|---:|---:|---|
 | Plain CMYK (transform 0) against source | 0.062 | 3 | Mean < 0.5 and maximum ≤ 6 |

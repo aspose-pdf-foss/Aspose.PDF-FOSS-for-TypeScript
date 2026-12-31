@@ -1,5 +1,8 @@
 # /Info ↔ XMP synchronisation and typed XMP reads (o6uu.4)
 
+> [Compare author entries before and after synchronization](../notes/2026-12-31-xmp-data-model.md#compare-synchronization-directions).
+> An empty creator array is skipped. Comma spacing can cause repeated writes (`egqs`).
+
 Issue: `aspose-pdf-foss-for-ts-o6uu.4`, epic `o6uu` (XMP as a data model).
 
 ## Goal

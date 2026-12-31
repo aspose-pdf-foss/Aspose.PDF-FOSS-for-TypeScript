@@ -825,13 +825,13 @@ export function addPushButton(doc: Document, init: PushButtonInit): ButtonField 
  *  background keys come from FieldStyle; with neither colour stated the box
  *  gets a thin grey border so an empty field is visible on the page. */
 export interface SignatureFieldInit extends FieldInit {
-  /** The seed value (`/SV`): what a signature in this field should — or,
-   *  for entries named in `required`, must — look like. Written as an
-   *  indirect object, as the specification requires. */
+  /** Signature constraints in an indirect `/SV` dictionary. See
+   *  {@link SeedValue} for required entries and certificate checks.
+   *  Omit both seedValue and lock for a standalone timestamp. */
   seedValue?: SeedValue;
-  /** The fields a signature in this field freezes (`/Lock`). Carried into the
-   *  signature as a FieldMDP transform when the field is signed, and checked
-   *  by `VerifySignatures` (`fieldMDP`). */
+  /** Signing carries `/Lock` into a FieldMDP transform. VerifySignatures
+   *  reports later field changes via fieldMDP. PDF 2.0 permissions can
+   *  also give an approval a document-level verdict in docMDP. */
   lock?: FieldLock;
 }
 

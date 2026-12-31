@@ -8,11 +8,15 @@ covers the shared progress and cancellation contract. Run the following
 from the repository root with development dependencies installed.
 
 ```sh
-npm test -- test/jbig2-encode.test.ts test/optimize-jbig2.test.ts test/pdfa-flatten-transparency.test.ts test/shape-features.test.ts test/rich-run-features.test.ts test/feature-consumers.test.ts test/brotli- test/plaintext test/thumbnails.test.ts test/raster-backend.test.ts test/readme-api.test.ts
+npm test -- test/jbig2-encode.test.ts test/optimize-jbig2.test.ts test/pdfa-flatten-transparency.test.ts test/pdfa-flatten-vertical.test.ts
+npm test -- test/shape-features.test.ts test/rich-run-features.test.ts test/feature-consumers.test.ts test/brotli-
+npm test -- test/plaintext test/thumbnails.test.ts test/raster-backend.test.ts test/readme-api.test.ts
 ```
 
-On 17 December 2026, 281 tests in 14 files passed on Node.js 24.16.0.
-The examples below also ran against the TypeScript package entry point.
+On 31 December 2026, the 15 files above passed together with the
+[interactive editing checks](2026-12-19-interactive-actions-and-stamps.md#run-locally)
+on Node.js 24.16.0 (404 tests in 25 files across the two guides).
+The README examples also ran against the TypeScript package entry point.
 The saved PDFs were reopened with this library. Those checks exercise
 integration and provide no independent certification of conformance.
 
@@ -31,6 +35,25 @@ optimizer writes.
 
 [Design](../specs/2026-11-11-jbig2-lossless-design.md) · [Encoder](../../../src/jbig2encode.ts) · [Eligibility](../../../src/bilevelopt.ts) · [Packed rows](../../../test/jbig2-encode.test.ts) · [Optimization](../../../test/optimize-jbig2.test.ts)
 
+### Compare JBIG2 and Brotli in both orders
+
+Save `buildBilevelDoc().doc` using the default options. Start twice
+from those bytes. Run [`compressScans`](../../../README.md#compress-bilevel-scans-with-jbig2)
+and [`saveWithBrotli`](../../../README.md#save-streams-with-brotli)
+in the orders below, passing the first output bytes into the second
+function. Inspect `jbig2` on the optimization result each time.
+
+| First operation | Second operation | Result for image 4 |
+|---|---|---|
+| Optimize | Save with Brotli | 513 × 128 JBIG2 image, 8,200 stream bytes saved |
+| Save with Brotli | Optimize | No rewrite, zero savings, `unsupported filter BrotliDecode` |
+
+Both final PDFs reopened at version 2.0. Compare the first PNG from
+`ToThumbnails({ maxSize: 128 })` with the original. Both matched byte
+for byte. The stream savings describe just the JBIG2 pass. Compare file
+lengths separately if choosing an output by size. Neither combination
+is intended for [PDF/A-1](../../../README.md#flatten-transparency-for-pdfa-1).
+
 ## nh1t.2 — PDF/A-1 transparency
 
 Run [`prepareArchiveCopy`](../../../README.md#flatten-transparency-for-pdfa-1)
@@ -44,6 +67,9 @@ initial design.
 
 [Design](../specs/2026-11-11-pdfa1-transparency-design.md) · [Pass selection](../../../src/pdfaconvert.ts) · [Page replacement](../../../src/pdfaflatten.ts) · [Saved pages, guards and cancellation](../../../test/pdfa-flatten-transparency.test.ts)
 
+[Check a previously Brotli-encoded input](#check-the-catalog-after-replacing-brotli-streams)
+to separate page replacement from filter and catalog validation.
+
 ## nh1t.3 — OpenType feature selection
 
 Run [`typesetInvoice`](../../../README.md#choose-opentype-features)
@@ -54,6 +80,26 @@ Use the synthetic lookups to verify the selected glyphs, kerning, precedence,
 wrapping and the case where two strings share an outline.
 
 [Design](../specs/2026-11-12-opentype-features-design.md) · [Shaping](../../../src/shape.ts) · [Lookups](../../../test/shape-features.test.ts) · [Rich spans](../../../test/rich-run-features.test.ts) · [Tables and Flow](../../../test/feature-consumers.test.ts)
+
+### Compare feature selection and text extraction
+
+Use `setup()` in the [rich span tests](../../../test/rich-run-features.test.ts)
+with `{ onum: true, liga: true }` at block level. Draw the three spans
+in one block. Save twice from the same document, once with defaults
+and once with `streamFilter: 'BrotliDecode'`. Open both outputs and
+decode `page.Contents`. The operands below belong to this synthetic font.
+
+| Span | Run features | Hex string before `Tj` |
+|---|---|---|
+| `1fi` | `{ liga: false }` | `<000d000a000b>` |
+| `1fi` | `{}` | `<000d0014>` |
+| `1` | `{ onum: false }` | `<0006>` |
+
+Both files extract as `1fi1fi1`. The second span keeps the old-style
+digit and combines the two letters. The last restores the default digit.
+Check positioning separately with the [pair adjustment test](../../../test/shape-features.test.ts).
+For `AB`, disabling `kern` gives an advance of 1,100 font units. Enabling
+`ss01` as well gives 1,080.
 
 ### Built-in shaping and cursive attachment
 
@@ -570,6 +616,39 @@ and PDF/X reports still name unsupported streams.
 
 [Design](../specs/2026-11-12-brotli-stream-filter-design.md) · [Byte filters](../../../src/filters.ts) · [Declaration](../../../src/serializer.ts) · [Bounds](../../../test/brotli-filter.test.ts) · [Output modes](../../../test/brotli-save.test.ts) · [Standards](../../../test/brotli-conformance.test.ts)
 
+### Check the catalog after replacing Brotli streams
+
+Use [`constantAlphaPdf()`](../../../test/helpers/build-transparency-fixtures.ts).
+For the two-page version, open a fresh copy, call `AddPlainText('opaque')`
+and save. For each input use [Brotli output](../../../README.md#save-streams-with-brotli),
+reopen and call `ConvertToPdfA('1b', { flattenTransparency: true })`.
+Compare `report.unresolved` with `ValidatePdfA('1b').Errors` after
+another ordinary save and reopen. Repeat without flattening.
+
+| Input | Default conversion findings | With rasterization |
+|---|---|---|
+| Transparent square only | One `Brotli`, two `Transparency` | None |
+| Square and opaque text page | Two `Brotli`, two `Transparency` | One `Brotli` |
+
+Rasterization replaces the transparent page's content. The opaque page
+retains its filter. [Conversion](../../../src/pdfaconvert.ts) does
+not generally transcode Brotli streams. An ordinary save also retains
+the original filters when no pass replaces those streams.
+
+**Stale declaration (`twje`).** In the first row with rasterization,
+`report.passed` and the reopened validation's `Passed` are both true.
+The PDF reports version 1.4, yet the catalog still carries
+`/Extensions /PDFa` with `/BaseVersion /2.0`, `/ExtensionLevel 1` and
+the Brotli extension URL. Compare with the [output declaration](../../../src/serializer.ts)
+and the [extension preservation tests](../../../test/brotli-save.test.ts).
+
+To isolate the catalog from rasterization, start with `Document.New()`
+and `AddPlainText('opaque')`. Save with Brotli, reopen, save with
+`streamFilter: 'RunLengthDecode'` and reopen again. Convert to `'1b'`
+with default options. The ordinary save has the same declaration
+and passing results without any remaining `BrotliDecode` stream.
+Keep an input from before the Brotli rewrite for archival conversion.
+
 ## nh1t.5 — Literal text
 
 Use the [`convertNotes` example](../../../README.md#render-plain-text) with
@@ -580,6 +659,29 @@ with `overwrite: false`. Check BOM precedence, malformed input, unsupported
 glyphs and cancellation in the separate file and in-memory tests.
 
 [Design](../specs/2026-11-13-plain-text-loader-design.md) · [Layout](../../../src/plaintext.ts) · [File helper](../../../src/node.ts) · [Pages](../../../test/plaintext.test.ts) · [Files](../../../test/plaintext-file.test.ts)
+
+### Compare text sections and previews
+
+Pass `'alpha\f\fbeta'` to [`previewNotes`](../../../README.md#preview-the-pages-of-a-text-import).
+The 400 × 600 point pages include an empty middle section. Only the last
+page turns 90°. Pass the saved PDF to `Document.Open` and run
+[`renderPreviews`](../../../README.md#render-page-thumbnails) too.
+Read the PNG IHDR width and height at byte offsets 16 and 20 as
+unsigned big-endian integers.
+
+| Page | `GetText()` | `maxSize: 128` | `maxSize: 256` |
+|---|---|---|---|
+| 1 | `'alpha'` | 85 × 128 | 171 × 256 |
+| 2 | `''` | 85 × 128 | 171 × 256 |
+| 3 | `'beta'` | 128 × 85 | 256 × 171 |
+
+Saving with Brotli before reopening also preserved the three strings
+and the 128-pixel sizes. For a contrast within one page, call
+`AddPlainText` with default settings on two empty documents. Both
+`'X\nY'` and `'X\n\nY'` extract as `'X\nY'`. The page instructions
+advance 12 pt once in the first case and twice in the second, with
+an empty `() Tj` between advances. Inspect layout or the rendered page
+when checking blank lines.
 
 ## nh1t.6 — Thumbnails
 

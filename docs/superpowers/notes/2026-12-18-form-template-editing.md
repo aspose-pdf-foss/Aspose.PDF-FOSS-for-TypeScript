@@ -6,6 +6,8 @@ For a new template, [compare page and form creation](2026-12-30-field-creation.m
 and [verify partial border edits](2026-12-30-field-creation.md#compare-border-updates).
 For a hybrid PDF, inspect the [native dataset](2026-12-18-xfa-data-and-events.md)
 separately. AcroForm edits leave those packets alone.
+After editing a template, [export both contracts again](2026-12-31-form-contracts.md#check-the-inventory-walk)
+to pick up new names, options and flags.
 
 For [record filling](2026-12-19-interactive-forms-and-xfa.md), check the
 snapshot before the generator advances and retained widgets after merging.

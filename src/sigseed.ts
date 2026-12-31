@@ -3,8 +3,8 @@
  *
  *  A pure LEAF over `types.js` and `metadata.js`'s text-string codec, taking
  *  `resolve` as an argument, so every rule is drivable from hand-built dicts
- *  with no PDF built. This module WRITES and READS; it attaches no meaning.
- *  Enforcing a seed value when signing is a separate decision (`puep.3`).
+ *  with no PDF built. The codec reads and writes the constraints.
+ *  planSeedValue applies them to a signing request (`puep.3`).
  *
  *  The vocabulary is transcribed rather than recalled. The `/Ff` bits are
  *  PDFBox's `PDSeedValue.FLAG_*` (bits 1-7) and pyHanko's `SigSeedValFlags`
@@ -35,8 +35,11 @@ export type SeedRequirement =
   | 'filter' | 'subFilter' | 'v' | 'reasons' | 'legalAttestation'
   | 'addRevInfo' | 'digestMethod' | 'lockDocument' | 'appearanceFilter';
 
-/** A signature field seed value. Every entry is optional and ADVISORY unless
- *  named in `required`, which is written as the `/Ff` bits. */
+/** Signature field constraints. The `required` names encode `/Ff` flags.
+ *  `mdp` always binds when present. `timestamp.required` controls signature
+ *  timestamps independently. The caller evaluates `cert` constraints.
+ *  A supported digest or subfilter can supply an omitted signing option
+ *  even when advisory. */
 export interface SeedValue {
   /** `/Filter`: the signature handler to use (e.g. `Adobe.PPKLite`). */
   filter?: string;
@@ -46,7 +49,8 @@ export interface SeedValue {
   digestMethod?: SeedDigestMethod[];
   /** `/V`: the minimum seed-value processor capability required. */
   v?: number;
-  /** `/Reasons`: acceptable reasons for signing, stored verbatim. */
+  /** `/Reasons` stores exact strings. A required empty list or a single
+   *  '.' forbids a reason. Other required lists demand a listed reason. */
   reasons?: string[];
   /** `/LegalAttestation`: acceptable legal attestations. */
   legalAttestation?: string[];
@@ -81,7 +85,8 @@ export type KeyUsageName =
 export type SeedCertRequirement = 'subject' | 'issuer' | 'subjectDN' | 'keyUsage' | 'url';
 
 /** A certificate seed value (`/Cert`, `/Type /SVCert`, 32000-1 Table 235).
- *  Every entry is ADVISORY unless named in `required`, its own `/Ff`.
+ *  `required` records the certificate dictionary's own `/Ff` flags.
+ *  The caller checks all certificate requirements before signing.
  *
  *  `/OID` — certificate-policy OIDs — is deliberately NOT modelled: the spec
  *  says "byte strings containing OIDs" without saying whether that is DER or

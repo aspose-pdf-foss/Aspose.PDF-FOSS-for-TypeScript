@@ -1,5 +1,8 @@
 # Rectilinear annotation measurements
 
+> Use [the calibrated line](../notes/2026-11-24-review-prepress-verification.md#check-a-calibrated-line)
+> to check scale and origin after resizing (`x6r5`) and [XFDF exchange](../notes/2026-12-21-review-consolidation.md#check-names-and-review-history) (`i5q4`).
+
 Beads issue `k4h1.3` adds read and write support for PDF rectilinear `/Measure` metadata on line, polyline, and polygon annotations. The annotation builders accept `measure`, and their live handles expose writable `Measure`. `undefined` removes the dictionary. [PDF 32000-1, Tables 175, 178 and 261–263](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf).
 
 `RectilinearMeasure` has a `scaleRatio` display string and the required `xAxis`, `distance`, and `area` number-format arrays. `yAxis`, `angle`, `slope`, `origin`, and `yToX` represent the optional PDF entries. Each `MeasureNumberFormat` carries a `unit` label and `conversionFactor` plus optional fractional formatting, separators, and label placement. Order matters when a value uses multiple units.

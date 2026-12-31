@@ -2,16 +2,15 @@
 
 > **Current behaviour (kf8h.1).** Recognised barcode widgets retain their appearance. Review field values and the POST destination.
 > [HTML options](../../../README.md#export-fillable-html-forms) · [Verification](../notes/2026-12-18-html-export.md#check-widget-conversion)
+> [Check exported choices](../../../README.md#check-the-exported-fields) and
+> [compare control placement and visibility](../notes/2026-12-18-html-export.md#check-control-geometry-and-visibility)
+> before sharing a form. Hidden and NoView fields can become visible inputs.
 
-`doc.ToHtml({ mode: 'fixed' })` reproduces a page's appearance, and an AcroForm
-widget currently reaches it the same way every other annotation does: `interpret`
-composites its `/AP` stream, so a text field arrives as painted pixels and a
-`<span>` of its value. Nothing in `html*.ts` knows a widget from a stamp.
-
-This makes them real controls. It is the last of `kf8h`'s capability gaps after
-`kf8h.2`; the reference is Go's `html_export_forms.go`, whose README bar is
-"real fillable HTML controls", explicitly contrasted with Aspose rendering them
-as static pictures.
+By default, fixed HTML draws widget appearances with other annotations.
+With `forms: true`, a converted widget becomes an HTML control and the
+renderer skips its appearance on all three backdrops. A widget without
+an appearance can still produce a control. Check the control attributes
+separately from the drawing.
 
 ## Option surface
 
@@ -99,19 +98,17 @@ they stack above the backdrop and the text and can actually be clicked.
 
 | PDF field | HTML |
 |---|---|
-| text | `<input type="text">`, `type="password"` when `/Ff` Password, `<textarea>` when Multiline; `maxlength` from `/MaxLen` |
+| text | `<input type="text">` or `type="password"` with `maxlength` for a positive `/MaxLen`. Multiline fields produce a `<textarea>` without `maxlength` (`hwv2`). |
 | checkbox | `<input type="checkbox" value="ExportName">`, checked from `/AS` else `/V` |
 | radio | one `<input type="radio">` per widget, sharing the field's `name`; `value` is that widget's non-`Off` `/AP /N` key |
-| choice | `<select>` with an `<option>` per entry; an editable combo (`/Ff` Edit) becomes `<input>` + `<datalist>` |
+| choice | `<select>` with one option per entry. Custom editable combo values outside `/Opt` disappear (`1s4y`). Multi-select lists lack `multiple` (`hrje`). |
 | pushbutton | `<button type="submit">` or `type="reset"` **only** when `/A` parses as SubmitForm or ResetForm; any other push button keeps its appearance and is not in `converted` |
 | signature | `<input type="text" disabled>` — see below |
 
-**Invariant:** `/Opt` is read through `choiceopt.ts`'s `choiceEntries`, never
-inline. An entry may be a plain string or an `[export, display]` pair, `/V` holds
-the **export**, and `CLAUDE.md` records that every consumer which re-derived that
-grammar got one of the two halves wrong — a list box highlighting nothing, a
-combo drawing the export value. The `<option>`'s `value` is the export and its
-text is the display.
+[`parseOptions` and `displayOf`](../../../src/choiceopt.ts) handle plain
+strings and `[export, display]` pairs. Use the export string for the
+option's `value` and for matching `/V`, including array values. Use the
+display string as the visible label.
 
 **Invariant:** a radio widget's `value` comes from its own `/AP /N` key set,
 never from `synthOnState`. That helper guesses an on-state for documents we did
@@ -158,8 +155,10 @@ would submit a fragment of the field set.
 
 ## Styling
 
-Suppressing `/AP` removes the field's painted border and background, so the
-control supplies them:
+Controls use the unrotated CropBox and CSS points. The fixed page
+uses CSS pixels and follows the selected box and rotation (`dnqg`).
+When conversion suppresses `/AP`, the control supplies the border and
+background.
 
 | source | CSS |
 |---|---|

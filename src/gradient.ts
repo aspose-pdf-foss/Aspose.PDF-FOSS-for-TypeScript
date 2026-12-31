@@ -5,7 +5,8 @@
 // shares nothing with this.
 import { name, type PdfDict, type PdfObject } from './types.js';
 
-/** One gradient stop. `offset` is in [0, 1]; `opacity` defaults to 1. */
+/** Supply a finite offset, RGB components and optional opacity in [0, 1].
+ *  Opacity defaults to 1. Callers must bound offsets before authoring. */
 export interface GradientStop {
   offset: number;
   color: [number, number, number];
@@ -21,9 +22,8 @@ export const clamp01 = (n: number): number => (n < 0 ? 0 : n > 1 ? 1 : n);
 
 const dict = (entries: [string, PdfObject][]): PdfDict => new Map<string, PdfObject>(entries);
 
-/** Prepare stops for a PDF function: offsets forced non-decreasing, then a stop
- *  added at 0 and at 1 when the list does not already reach them (repeating the
- *  adjacent colour). That makes /Domain [0 1] exact.
+/** Make offsets non-decreasing and repeat adjacent colours and opacities
+ *  at missing endpoints. This assumes offsets already lie in [0, 1] (ycuc).
  *
  *  Doubled offsets are KEPT — they are what turns into a hard colour edge. The
  *  zero-width interval they create is dropped later, in stopsFunction, which is
@@ -94,8 +94,8 @@ export function stopsFunction(stops: GradientStop[], pick: StopPick = RGB): PdfD
   ]);
 }
 
-/** Every stop carrying the same alpha, else null. Uniform alpha folds exactly
- *  into /ca + /CA; a varying one needs a luminosity soft mask. */
+/** Return the common opacity, or null for a varying ramp. PageGraphics
+ *  uses /ca for uniform fill alpha and /CA for uniform stroke alpha. */
 export function uniformOpacity(stops: GradientStop[]): number | null {
   if (stops.length === 0) return 1;
   const a = stopOpacity(stops[0]);
@@ -117,8 +117,9 @@ export interface LinearGradient {
   extend?: [boolean, boolean];
 }
 
-/** A radial gradient: the ramp runs from the focal point out to the circle
- *  (cx, cy, r). `fx`/`fy` default to the centre. */
+/** The ramp starts at (fx, fy), defaulting to (cx, cy), and ends at the
+ *  circle of radius r. A focus on or outside the rim moves to 0.999 * r
+ *  from the centre. A zero radius selects the final stop. */
 export interface RadialGradient {
   kind: 'radial';
   cx: number;
@@ -158,11 +159,9 @@ function checkExtend(e: [boolean, boolean] | undefined): void {
     throw new TypeError('gradient extend must be [boolean, boolean]');
 }
 
-/** Validate a gradient completely, throwing TypeError on the first fault.
- *
- *  **Invariant:** this runs to completion before anything is allocated, so a
- *  rejected call leaves the document byte-identical — the same rule
- *  formcreate.ts follows for field creation. */
+/** Check geometry and stop values before allocating gradient resources.
+ *  Offsets are checked for finiteness only. Array iteration skips holes
+ *  (5cv3). A later soft-mask conflict can leave a pattern behind (mgq9). */
 export function validateGradient(g: Gradient): void {
   if (typeof g !== 'object' || g === null)
     throw new TypeError('gradient must be an object');

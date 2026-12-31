@@ -77,7 +77,7 @@ describe('non-embedded composite font', () => {
     // itself is a valid Latin codepoint: CID 0x41 -> U+4E00, which Helvetica has
     // no glyph for. A build that fell through would draw a confident `A` where a
     // Japanese character belongs — the exact failure that makes substituting by
-    // CID unsafe, and the one lqcs.2 will lean on when real CJK faces arrive.
+    // CID unsafe. The registered CJK cases below use the same mapping.
     const cjk = inkCount(render(buildType0Pdf(show([0x41]), bfrange(0x41, 0x41, 0x4e00))));
     const realA = inkCount(render(buildSimpleTextPdf('BT /F1 48 Tf 20 100 Td (A) Tj ET')));
     expect(cjk).not.toBe(realA);

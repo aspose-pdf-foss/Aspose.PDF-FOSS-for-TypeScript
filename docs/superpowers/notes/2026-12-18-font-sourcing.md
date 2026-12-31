@@ -282,9 +282,10 @@ before and after supplying a face that covers the missing characters.
 
 1. Run [`labelPage`](../../../README.md#embedding-a-font-arbitrary-unicode)
    with `LiberationSans.dfont` bytes and index 1. Repeat with
-   `LiberationSans-Regular.woff2` and `NimbusSans-Regular.t1` at index 0.
+   `LiberationSans-Regular.woff2` and `NimbusSans-Regular.otf` at index 0.
    Reopen each result with `Document.Open(bytes)`. Check `Fonts` for an
-   embedded face and `Pages[0].GetText()` for “Café prices”.
+   embedded face and the two pages for “Café prices” and “Δοκιμή”.
+   [Check the Type 1 version separately](#check-the-type-1-character-map).
 2. Run [`makeHeading`](../../../README.md#find-a-font-by-family-name).
    The first available family is Liberation Sans. Weight 700 and italic
    select index 3 with `exact: true`. Reopen `pdf` and check for
@@ -294,6 +295,31 @@ before and after supplying a face that covers the missing characters.
    Reopen the result and count four distinct embedded names in `Fonts`.
    Check the returned `FontFamily` slots separately for a partial family.
    Markdown can display the same text even if a slot is missing.
+
+### Compare family and weight requests
+
+Run [`checkFace`](../../../README.md#check-which-face-reached-the-pdf)
+on `test/fixtures/fonts` with `['Report Sans', 'Liberation Sans']`.
+The first family is absent. In the second, the slant pass leaves
+Italic and Bold Italic. Compare the results across the weight boundary.
+
+| Requested italic weight | Chosen weight | `faceIndex` | `exact` | Reopened `Fonts[0].name` |
+|---|---:|---:|---|---|
+| 400 | 400 | 2 | true | `LiberationSans-Italic` |
+| 500 | 400 | 2 | false | `LiberationSans-Italic` |
+| 501 | 700 | 3 | false | `LiberationSans-BoldItalic` |
+| 700 | 700 | 3 | true | `LiberationSans-BoldItalic` |
+
+For `['Nimbus Sans', 'Liberation Sans']` at 700 italic, the first
+family has only an upright regular face in the default index. Expect
+index 0, `exact: false`, `NimbusSans-Regular` and `CIDFontType0C`.
+All cases draw `Proof`. Check the font name as well as the text.
+
+For `l1my.3`, [style matching tests](../../../test/font-match.test.ts)
+also remove the bold italic face and exercise the intermediate weights.
+Compare that selection with `LoadFontFamily`. The Markdown slots are
+filtered after matching. A missing bold italic slot can lead Markdown
+to draw bold even when an italic face wins the style request.
 
 ## Isolate discovery from loading
 
@@ -310,6 +336,99 @@ then compares weights. `exact` describes style. It cannot certify glyph
 coverage or a successful load. Indexing reads metadata, while loading reads
 the selected program. Check for `undefined` at both steps.
 
+### Check file selection
+
+For `l1my.1` and `l1my.4`, keep each file in its own new folder.
+Register the folder without options. Resolve, register again with
+`{ sniff: true }` and resolve again. A third registration without
+options preserves the wider scan. Use the
+[font builders](../../../test/helpers/build-sfnt.ts) for Alpha Sans
+and Beta Serif. Use the repository fixtures for the other three faces.
+
+| File | Default scan | Wider scan | Saved program after drawing `A` |
+|---|---|---|---|
+| Alpha Sans named `face` | Found | Found | TrueType |
+| Alpha Sans named `.hidden` | Miss | Found | TrueType |
+| Two-face collection named `packet.OTC` | Beta Serif at 1 | Same | TrueType |
+| `NimbusSans-Regular.t1` | Miss | Found | CIDFontType0C |
+| The same bytes named `face.pfb` | Found | Found | CIDFontType0C |
+| `LiberationSans-Regular.woff2` | Miss | Miss | TrueType through `AddFontFile` |
+
+`RegisterSystemFonts()` appends platform directories to this document's
+authoring search. Check [directory selection](../../../src/fontsource.ts)
+separately from these fixtures. On Windows it includes the Windows
+Fonts directory and, when available, the local user's Microsoft Fonts
+directory. On macOS it includes the system, shared and user Library
+Fonts directories. Other platforms use `/usr/share/fonts`,
+`/usr/local/share/fonts`, `~/.local/share/fonts` and `~/.fonts`.
+[Rendering substitutions](2026-12-30-font-management.md#substitution-checks)
+have their own registration list.
+
+### Check folder cache identity
+
+For `4j7i`, use a separate Node process and two working directories,
+each containing `fonts/face.ttf`. Write `buildNamedFont({ family: 'Alpha Sans' })`
+in the first and `buildNamedFont({ family: 'Beta Serif', bold: true })`
+in the second. In each directory, use a fresh document and register
+the relative path `fonts`. Resolve both names and draw `A` with
+`LoadFontByName('Alpha Sans')`.
+
+| Working directory | Alpha Sans | Beta Serif | Saved name |
+|---|---|---|---|
+| First | Match | Miss | `AlphaSans` |
+| Second | Match | Miss | `BetaSerif` |
+
+The process cache uses the supplied path and scan mode. The second
+lookup reuses the first file's metadata but opens the relative path
+in the new directory. Use absolute paths from registration onward.
+A new document alone cannot refresh the shared index. Within one
+document, repeated loads of a path and index share a handle.
+
+### Compare collection and suitcase indexes
+
+For `l1my.2`, store `buildTtc([alpha, beta])` in `packet.OTC`, using
+the same two fonts. `ResolveFontByName('Beta Serif')` gives index 1,
+weight 700 and `exact: false` for the default 400 request. Loading
+that face and drawing `A` yields `BetaSerif`. Check that the
+[standalone extraction](../../../test/ttc.test.ts) omits its sibling.
+A collection's table offsets start at the file origin. Suitcase
+offsets start at each resource.
+
+To reproduce `7z6e`, repeat Alpha Sans and keep Beta Serif last.
+Use a fresh folder per count. The current [folder reader](../../../src/fontsource.ts)
+passes 4,096 bytes to [`ttcFaceOffsets`](../../../src/ttc.ts).
+The offset array needs 12 header bytes plus four per face.
+
+| Faces | Bytes needed | Indexed Beta Serif | Direct `AddFont` |
+|---|---:|---|---|
+| 1,021 | 4,096 | Index 1,020 | Index 1,020 loads |
+| 1,022 | 4,100 | Miss | Index 1,021 loads |
+
+### Check the Type 1 character map
+
+When supplying Type 1 bytes to `AddRenderFont`, also
+[compare family, PostScript name and coverage](2026-12-30-font-management.md#check-coverage-before-and-after-filtering).
+A readable character map can still be skipped during render matching (`bovn`).
+
+For `l1my.5`, use the [Nimbus Sans Type 1 program](../../../test/fixtures/fonts/PROVENANCE.md#nimbussans-regulart1--nimbussans-regularafm).
+The [single-label example](../../../README.md#embed-a-web-font) accepts
+this path too. `Café prices` measures 91.026 points at size 18 and
+reopens with `NimbusSans-Regular` and `CIDFontType0C`.
+
+The two-label example fails during `MeasureText` on the Greek label
+with `fallbackFonts: []` (`cf07`). Compare `Type1Font.gidForName`,
+`glyphPath` and the converted `type1ToCff(bytes).unicode` map.
+
+| Name | Code point | Original glyph ID | Path length | Converted glyph ID |
+|---|---|---:|---:|---|
+| `eta` | U+03B7 | 561 | 14 | 562 |
+| `etatonos` | U+03AE | 598 | 21 | Missing |
+
+Both source advances are 556 units. [Glyph name resolution](../../../src/encoding.ts)
+returns `undefined` for `etatonos`. The OTF and WOFF2 versions both
+reopen with `Δοκιμή`. The [Type 1 reader checks](2026-12-17-legacy-fonts-and-functions.md)
+exercise an existing PDF's encoding separately from this authoring path.
+
 ## Verify the suitcase
 
 The follow-up fixture landed in `2a9aa199`. FontForge wrapped the four
@@ -319,3 +438,16 @@ is needed for the tests. Keep the constructed suitcases too. They vary
 resource IDs and offsets that happen to be regular in the committed file.
 A suitcase face has its own table offset base. Collection table offsets
 are relative to the start of the collection.
+
+For `l1my.6` and `l1my.7`, load all four slots of `LoadFontFamily('Liberation Sans')`
+in one document. Draw a separate label with each handle. On reopening,
+expect `LiberationSans`, `LiberationSans-Bold`, `LiberationSans-Italic`
+and `LiberationSans-BoldItalic`, each with a TrueType program.
+The regular handle is also the default `LoadFontByName` result.
+Passing `faceIndex: 3` to that name lookup still selects Regular.
+`AddFontFile(path, { faceIndex: 3 })` selects Bold Italic directly.
+
+The [independent fixture](../../../test/dfont-real.test.ts) contains
+1,633,529 bytes. FontForge places `sfnt` first. The constructed fixtures
+in [`dfont.test.ts`](../../../test/dfont.test.ts) also place other
+types first to check type-count decoding and selection by tag.

@@ -1,5 +1,9 @@
 # AcroForm answer schema implementation plan
 
+> `iq3v.2` · [Validate and save an order](../../../README.md#validate-acroform-answers-with-json-schema).
+> [Compare with assignments](../notes/2026-12-31-form-contracts.md#compare-the-schema-with-assignments)
+> for duplicate keys, optional lists and inherited radio exports.
+
 Implement [the approved design](../specs/2026-12-02-answer-schema-design.md)
 under Beads issue `iq3v.2`.
 
