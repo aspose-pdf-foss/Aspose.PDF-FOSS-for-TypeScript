@@ -1,5 +1,8 @@
 # Optional Content Groups (Layers / OCG) — Design
 
+> For current behavior after `q1g2`, [compare painting and extraction](../notes/2027-01-01-optional-content.md#compare-painting-and-extraction).
+> The original scope below predates rendering and extraction support.
+
 > For `ac0`, see [default and named visibility](../notes/2026-12-19-layer-removal.md#default-and-named-visibility)
 > and the [preset example](../../../README.md#change-layer-visibility).
 > A preset's base state also applies to groups added later.

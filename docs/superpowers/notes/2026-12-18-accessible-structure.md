@@ -3,6 +3,8 @@
 For an explicitly authored tree, start with [the tagged PDF checks](2026-12-24-tagged-pdf.md)
 (`pjx`). They cover role resolution, parent links, typed attributes,
 page copies and PDF/UA findings independently of layout inference.
+For `pwi`, [check the underlying page content](2027-01-01-tag-existing-content.md)
+before comparing inferred roles and continuations.
 
 Epic `blmd` connects [inferred roles](../../../README.md#infer-and-review-reading-order)
 to marked page content, joins [continued tables](../../../README.md#check-tables-across-page-breaks)

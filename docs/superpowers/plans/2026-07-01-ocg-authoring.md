@@ -1,5 +1,8 @@
 # OCG Authoring (hz2) Implementation Plan
 
+> For `q1g2`, [compare usage events with named presets](../notes/2027-01-01-optional-content.md#compare-an-event-with-a-preset)
+> before [flattening the selected view](../../../README.md#flatten-the-default-view).
+
 > [Reopen both authored views](../../../README.md#check-nested-layers-after-saving).
 > Check the panel tree separately from the flat layer list and
 > [inspect property references](../notes/2026-12-19-layer-removal.md#check-authored-layers)

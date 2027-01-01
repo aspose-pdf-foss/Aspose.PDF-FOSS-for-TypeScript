@@ -1,5 +1,8 @@
 # AutoTag inference corpus verification
 
+For `pwi`, first [check headings, paragraphs and figures](2027-01-01-tag-existing-content.md#check-inferred-text-and-figures)
+on the small fixtures. Compare the reopened content with its structure owner.
+
 For the later `blmd` checks, see [inferred roles, continued tables and
 logical XML](2026-12-18-accessible-structure.md). The corpus below predates
 those additions.

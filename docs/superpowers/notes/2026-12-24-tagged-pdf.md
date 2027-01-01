@@ -10,6 +10,11 @@ npm test -- test/structvalidate.test.ts test/pdfua1-identification.test.ts test/
 npm test -- test/pdfua2-signature-alt.test.ts test/signature-field-create.test.ts
 ```
 
+For existing tags, [compare edits before and after saving](2027-01-01-structure-edits-and-pdfua.md#compare-logical-and-page-text).
+Check [Form-owned content and indexed IDs](2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers)
+on a fresh copy. [Whole-document merging](2026-12-19-whole-document-merge.md#check-merged-structure)
+can retain page text while dropping logical content.
+
 ## Reading and writing tags
 
 For `pjx.1` and `pjx.3`, inspect [the tree](../../../README.md#read-the-structure-tree)
@@ -31,6 +36,8 @@ For [vector content](../../../test/struct-write.test.ts), verify the
 `BDC` and `EMC` operators as well as the slot allocated by `NextMcid`.
 For [existing content across streams](../../../test/struct-mark-content.test.ts),
 check every new slot even though `MarkContent` returns only the first.
+The [manual selection example](2027-01-01-tag-existing-content.md#check-a-manual-selection)
+checks two slots on a single heading and a separate paragraph.
 For an annotation, follow `/StructParent` through `ElementForObject`
 and inspect the element's `objr` item. [Flattening and removal](2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields)
 change that relationship in different ways.
@@ -106,6 +113,11 @@ root lacked the class definition. Both spacing values disappeared.
 Check the [resolved fields](../../../src/structattr.ts) on each output.
 
 ## PDF/UA reports
+
+Compare [the rules for each part](2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+before conversion and [validate the saved result](2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes)
+afterward. The identification claim alone cannot tell you whether the
+conversion succeeded.
 
 For `pjx.5`, compare [the report](../../../README.md#check-pdfua-findings)
 with the [part 1 rules](../../../test/structvalidate.test.ts) and

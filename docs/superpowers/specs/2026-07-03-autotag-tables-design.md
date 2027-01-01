@@ -1,5 +1,9 @@
 # Accessibility Auto-tagging: Tables
 
+> For `pwi.3`, [inspect the saved cells](../notes/2027-01-01-tag-existing-content.md#check-inferred-table-cells)
+> with rows painted in reverse order. Check header scope and text ownership
+> alongside the PDF/UA table rule.
+
 > `6g6o` · Semantic HTML builds a [tagged table](../../../README.md#export-a-tagged-table-to-html)
 > from its element. Its cells can supply the only page references.
 

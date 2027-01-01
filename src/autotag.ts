@@ -30,8 +30,9 @@ export interface AutoTagOptions {
   lang?: string;
   /** Set the document title and enable DisplayDocTitle. */
   title?: string;
-  /** Alt text for an image; when it returns undefined the image is marked
-   *  /Artifact instead of tagged as a Figure. */
+  /** Describe a visible, unmarked top-level image placement. Omitting the
+   *  callback or returning undefined marks it as an artifact. Return a
+   *  meaningful description for each Figure. */
   alt?: (image: ImageEvent) => string | undefined;
   /** Detect and tag tables via GetTables. Default true. A rectangle
    *  alone leaves its text available for ordinary reading-order analysis.
@@ -62,7 +63,9 @@ export interface AutoTagOptions {
   watermark?: (text: string) => boolean;
 }
 
-/** Counts for this pass, including additions to an existing tree when forced. */
+/** Counts for this pass, including additions to an existing tree when forced.
+ *  Check the saved tree for reading order and cell text. A role count alone
+ *  cannot tell whether the right content belongs to each element. */
 export interface AutoTagReport {
   headings: number;
   paragraphs: number;

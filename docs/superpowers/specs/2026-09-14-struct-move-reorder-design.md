@@ -1,5 +1,9 @@
 # Moving and reordering structure elements (`q7hc.3`)
 
+> [Verify the saved
+> order](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-logical-and-page-text) with
+> `GetStructTree()!.GetText()`. `Page.GetStructuredText()` continues to follow page geometry.
+
 ## The gap this closes
 
 Reading order **is** the structure tree's order. `q7hc.1` made an element's type

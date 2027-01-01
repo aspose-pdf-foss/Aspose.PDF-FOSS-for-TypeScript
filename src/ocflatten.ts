@@ -1,12 +1,11 @@
 // Flatten optional content: keep only what the configuration SHOWS, then take
 // the vocabulary away (`q1g2.6`, `doc.FlattenLayers()`).
 //
-// Hidden marked-content spans are DELETED from the content streams they sit in
-// rather than merely unreferenced, hidden XObject draws and hidden annotations
-// go with them, every surviving `/OC` wrapper and `/OC` key is removed, and
-// `/OCProperties` is deleted — leaving an ordinary PDF that renders exactly as
-// the configuration rendered and from which a reader cannot get the hidden
-// content back.
+// The rewrite drops resolved hidden spans, hidden XObject draws and hidden
+// annotations, unwraps visible sections and deletes /OCProperties. Unresolved
+// sections can survive. Dropping every op in a hidden span can also discard
+// state needed by visible content, such as a text advance or a clip (tvaw).
+// Compare the saved page with the original rendering.
 //
 // **Note the direction against `ocg.ts`'s `RemoveLayer`**, whose excision looks
 // the same and is not: that one takes ONE layer's content out and leaves the
@@ -49,12 +48,9 @@ import { budgetFor } from './decodebudget.js';
 
 /** What {@link Document.FlattenLayers} did. */
 export interface FlattenLayersReport {
-  /** Pages whose content, annotations or resources changed.
-   *
-   *  A page counts when anything it reaches changed — its own content, a form
-   *  XObject, a tiling pattern, a Type 3 glyph procedure, a soft-mask group or
-   *  an annotation appearance — so a form shared by two pages marks both, even
-   *  though it is rewritten once. */
+  /** Pages with recorded content-stream or annotation changes, including
+   *  edits to nested streams. A resource-only edit such as clearing a
+   *  visible Form's `/OC` can leave this count at zero (10nw). */
   pagesChanged: number;
   /** Marked-content spans deleted because the configuration hid them. */
   hiddenSections: number;

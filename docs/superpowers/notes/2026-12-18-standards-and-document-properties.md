@@ -286,6 +286,10 @@ Compare the right-hand pixel after a full save. It starts white.
 | `FlattenLayers()` first, then `'3'` | None | White |
 | `'4'` with defaults | None | White |
 
+This example checks a single hidden drawing. For mixed visible and hidden
+content [compare text advances and clipping](2027-01-01-optional-content.md#compare-the-flattened-page)
+after flattening and before conversion.
+
 On the first two runs, [conversion](../../../src/pdfxconvert.ts)
 deletes `/OCProperties`, the only entry inspected by the
 [optional content rule](../../../src/pdfxvalidate.ts). The original

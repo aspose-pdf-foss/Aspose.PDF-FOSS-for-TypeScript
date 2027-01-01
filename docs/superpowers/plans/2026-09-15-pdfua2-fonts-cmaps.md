@@ -1,5 +1,9 @@
 # PDF/UA-2: font and CMap rules (`q7hc.4.3`) Implementation Plan
 
+> [Compare font checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+> with the [saved packing list](../../../README.md#convert-and-recheck-a-pdfua-copy). Its two
+> Standard 14 font findings survive part 2 conversion.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ISO 14289-2 clause 8.4.5 — 15 new PDF/UA-2 rules over fonts, CMaps and

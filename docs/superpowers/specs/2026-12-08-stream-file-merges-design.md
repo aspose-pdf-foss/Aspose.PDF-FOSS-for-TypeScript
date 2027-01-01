@@ -1,5 +1,9 @@
 # Stream eligible PDF file merges
 
+> [Check publication and
+> reopening](../notes/2026-12-19-whole-document-merge.md#check-publication-and-reopening) with
+> exclusive output and separate input and output limits.
+
 > `qgqh.6` · [File thresholds and fallback options](../../../README.md#merge-pdf-files-on-disk)
 > · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#large-file-checks)
 > · [Repeated input at the 64 MiB boundary](../notes/2026-12-19-whole-document-merge.md#merge-the-same-file-twice)

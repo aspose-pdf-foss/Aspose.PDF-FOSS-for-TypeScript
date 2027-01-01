@@ -1,5 +1,9 @@
 # XFA page-master merge implementation plan
 
+> [Inspect the reopened answer paths and bound
+> widgets](../../../README.md#merge-compatible-xfa-forms) before comparing page geometry and
+> repeated header values.
+
 > `qgqh.7` · [XFA compatibility and layout](../../../README.md#merge-compatible-xfa-forms)
 > · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#xfa-bindings-and-page-masters)
 

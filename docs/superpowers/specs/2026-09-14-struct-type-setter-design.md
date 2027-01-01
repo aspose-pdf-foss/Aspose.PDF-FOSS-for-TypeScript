@@ -1,5 +1,10 @@
 # A writable structure type, validated against the RoleMap (`q7hc.1`)
 
+> [Current role edits](../../../README.md#correct-roles-and-reading-order) include [namespace
+> and Form stream
+> cases](../notes/2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers) where
+> validation or ownership differs from this design (`0gy6`, `6lm2`).
+
 ## The gap this closes
 
 `AutoTag` is documented as "a starting point a human refines", and `q7hc` exists

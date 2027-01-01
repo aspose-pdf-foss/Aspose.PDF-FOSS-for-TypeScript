@@ -1,5 +1,9 @@
 # PDF/UA-2: annotation and form rules (`q7hc.4.2`)
 
+> [Current coverage](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+> includes `SignatureGraphicAlt` (`q7hc.4.6`). [Check signature descriptions and painted
+> graphics](../../../README.md#check-pdfua-findings) independently.
+
 ## The gap this closes
 
 `ValidatePdfUa(2)` answers the structure tree (`q7hc.4`, `q7hc.4.1`) and says

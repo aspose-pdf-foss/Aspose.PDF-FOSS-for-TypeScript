@@ -975,12 +975,10 @@ export class OptionalContent {
    * `/Intent` and `/ListMode` into `/D`. The preset itself is untouched and
    * stays in `/Configs` to be chosen again.
    *
-   * **A WRITE into `/D`, deliberately, rather than an in-memory selection.**
-   * This library has one notion of "the current state" and `/D` is it — the
-   * one rendering, extraction, `ApplyUsage` and every export all read — so a
-   * configuration that were merely *selected* would be a second answer to the
-   * same question. It follows that `/D`'s previous state is overwritten:
-   * {@link SaveConfiguration} is how a caller keeps it.
+   * Rendering and page text extraction use the new default immediately.
+   * Save the previous state with {@link SaveConfiguration} before applying
+   * a preset. To evaluate an event as well, call {@link LayerConfig.ApplyUsage}
+   * on the resulting default. The preset name triggers no event.
    *
    * `/D`'s own `/Name` and `/Creator` survive, since they identify the
    * default configuration rather than describe its state.
@@ -996,8 +994,9 @@ export class OptionalContent {
    * Snapshot the current `/D` as a named preset in `/Configs` and return it.
    *
    * The counterpart to {@link ApplyConfiguration}, which overwrites `/D`. It
-   * is a SNAPSHOT: later edits to `/D` do not reach it, because every
-   * container is cloned rather than shared (see `cloneConfigValue`).
+   * copies configuration state, including `/AS`, independently of later edits
+   * to `/D`. The layers themselves remain shared. Changing a layer's name
+   * or replacing its `/Usage` affects every preset referring to that layer.
    *
    * Names are not unique, exactly as {@link AddConfig} leaves them — a caller
    * wanting overwrite semantics removes the old preset first.

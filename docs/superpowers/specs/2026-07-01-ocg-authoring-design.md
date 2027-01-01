@@ -1,5 +1,8 @@
 # OCG Authoring (hz2) — Design
 
+> For `q1g2`, [compare usage events with named presets](../notes/2027-01-01-optional-content.md#compare-an-event-with-a-preset)
+> before [flattening the selected view](../../../README.md#flatten-the-default-view).
+
 > [Adding a layer after applying a preset](../notes/2026-12-19-layer-removal.md#add-a-layer-after-applying-a-preset)
 > checks the assumption below that the default base state is ON.
 > With OFF, set `layer.Visible = true` explicitly after creation (`x40f`).

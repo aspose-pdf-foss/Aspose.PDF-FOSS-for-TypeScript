@@ -1,5 +1,9 @@
 # PDF/UA Validation Rules Implementation Plan
 
+> [Compare both PDF/UA
+> parts](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks). Identification
+> now runs as a warning on both paths (`q7hc.4.5`).
+
 > Implemented (`pjx.5`). See the [README example](../../../README.md#check-pdfua-findings) and
 > [verification checks](../notes/2026-12-24-tagged-pdf.md#pdfua-reports).
 > The validator defaults to part 1. Inspect warnings even when there are no errors.

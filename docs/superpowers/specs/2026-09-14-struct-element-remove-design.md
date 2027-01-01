@@ -1,5 +1,10 @@
 # Removing a structure element, and the content it marked (`q7hc.2`)
 
+> [Verify removal](../../../README.md#remove-a-tag-without-deleting-the-drawing) on a fresh
+> copy. [Check Form owners and indexed
+> IDs](../notes/2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers) even
+> with zero unreachable entries (`kx1i`, `o7hd`).
+
 > Removing a structure element preserves its annotations. For the reverse
 > operation (`hob8`) or flattening (`4dqa`), see the [saved structure checks](../notes/2026-12-19-form-removal-and-flattening.md#tagged-annotations-and-fields).
 

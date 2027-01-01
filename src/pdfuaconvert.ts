@@ -10,6 +10,8 @@ import { PDF20_NS } from './structns.js';
 import type { ConvertAction, ConversionReport } from './conversion.js';
 import { describeXmpPackets } from './pdfaextfix.js';
 
+/** Settings for in-place repair. Identification is written even when the
+ *  selected part still has validation errors. Review the saved document. */
 export interface PdfUaConvertOptions extends OperationControlOptions {
   /** Embed compatible fonts from registered folders. Default false. */
   embedFonts?: boolean;
@@ -17,9 +19,9 @@ export interface PdfUaConvertOptions extends OperationControlOptions {
   part?: PdfUaPart;
   /** Catalog /Lang (e.g. 'en-US'); resolves NaturalLanguage. Never fabricated. */
   lang?: string;
-  /** Fallback /Info /Title, used only when no title is already present. */
+  /** Fallback title when both Info and XMP lack a nonblank title. */
   title?: string;
-  /** Custom-role -> standard-type mappings added to /StructTreeRoot /RoleMap. */
+  /** Map used, unresolved custom roles to PDF 1.7 standard types. */
   roleMap?: Record<string, string>;
 }
 
@@ -133,10 +135,8 @@ const pdfaExtensionPass: Pass = (ctx) => {
  *  headerVersion() reads the catalog /Version (invariant 909q), so this is the
  *  whole of writing a 2.0 header.
  *
- *  **Note, a DELIBERATE DIVERGENCE:** there is NO version rule in the anchor's
- *  90, so we write this and validate nothing for it — adding a validator rule
- *  veraPDF does not carry would make our report disagree with it on a
- *  conformant file. The shape `72nc.1` records for psXObjectRule. */
+ *  The 91 profile files reviewed for q7hc contain no separate version rule.
+ *  Check the reopened version independently of the validation report. */
 const versionPass: Pass = (ctx) => {
   if (ctx.part !== 2) return [];
   const cur = ctx.R(ctx.catalog.get('Version'));
@@ -208,8 +208,8 @@ const PASSES: Pass[] = [
   identificationPass, pdfaExtensionPass,
 ];
 
-/** Remediate `doc` toward PDF/UA-1, then re-validate. The facade supplies the
- *  catalog (mirrors validatePdfUa). Mutates the live model in place. */
+/** Apply repairs for the selected part and revalidate the live document.
+ *  The facade supplies the catalog. Only errors enter `unresolved`. */
 export function convertToPdfUa(doc: Document, catalog: PdfDict, opts: PdfUaConvertOptions = {}): ConversionReport {
   return runOperation('ConvertToPdfUa', opts, (context) => convertToPdfUaSteps(doc, catalog, opts, context));
 }

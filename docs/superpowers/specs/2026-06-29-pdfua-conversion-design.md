@@ -1,5 +1,9 @@
 # PDF/UA conversion / remediation — design
 
+> [Recheck the saved
+> copy](../notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes). Conversion
+> now accepts either part and can write identification even with unresolved errors.
+
 **Date:** 2026-06-29
 **Status:** Approved (design); plan pending
 **Scope:** Conversion/remediation counterpart to the PDF/UA validator

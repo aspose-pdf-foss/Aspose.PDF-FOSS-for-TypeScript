@@ -570,10 +570,10 @@ function rectsIntersect(a: Rect, b: Rect): boolean {
 /** One stream's op span, plus how many hits produced it. */
 interface StreamSpan { streamIndex: number; min: number; max: number; count: number }
 
-/** The top-level op span in EVERY content stream whose glyph/image boxes fall in
- *  `region`, in stream order; empty when the region has no top-level content.
- *  Content inside Form XObjects (addr.path non-empty) is ignored — a documented
- *  AutoTag limitation.
+/** Find the first and last top-level operations whose glyph or image boxes
+ *  intersect `region` in each stream, including hidden operations. Ignore
+ *  draws inside Forms. The range can cross an existing `/OC` boundary
+ *  (hi7o). AutoTag assigns individual draws in autotagpaint.ts instead.
  *
  *  **Invariant:** every covered stream is reported, not just the busiest one.
  *  A page's `/Contents` is an ARRAY as often as not — `page.AddText` splices a
@@ -664,7 +664,9 @@ export function markContentRegion(
   return first;
 }
 
-/** What a retag reached, and what it could not.
+/** Counts of rewritten BDC tags and unaddressed marked-content items.
+ *  A page and its Forms can reuse one MCID. In that case the rewrite
+ *  can reach multiple owners and still report zero unreachable (6lm2).
  *
  *  `unreachable` counts marked-content items whose BDC the content walk cannot
  *  address: an item whose /Pg does not resolve to a page, and a BDC inside a
@@ -680,8 +682,8 @@ export interface StructRetagResult { retagged: number; unreachable: number }
  *  operand's /MCID and compares the tag only against /Artifact), so it must not
  *  cost the caller the retag they asked for. /S is written either way.
  *
- *  **Invariant:** only this element's own content items. Children carry their
- *  own types and their own BDCs.
+ *  Only this element's own items supply the requested MCIDs. Their stream
+ *  identity is lost when grouping by page below (6lm2).
  *
  *  **Invariant:** every address is collected BEFORE any edit, which is sound
  *  only because the rewrite REPLACES an op and never inserts or deletes one —

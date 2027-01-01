@@ -1,5 +1,9 @@
 # Offset-aware file output implementation plan
 
+> [Check publication and
+> reopening](../notes/2026-12-19-whole-document-merge.md#check-publication-and-reopening).
+> Verify the ten-digit object offset limit separately from the final `startxref` position.
+
 > `qgqh.5` · [File output and buffering](../../../README.md#write-a-pdf-to-disk)
 > · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#large-file-checks)
 

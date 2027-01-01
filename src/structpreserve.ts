@@ -256,7 +256,10 @@ function markKeep(srcDoc: Document, num: number, keep: Set<number>): void {
   }
 }
 
-/** Clone a kept element + its kept descendants; rebuild /K in source order. */
+/** Clone a kept element and its kept descendants in source order.
+ *  Check Form /MCR owners separately (jwcv). Copying an element's /NS
+ *  and /ID here does not rebuild /Namespaces or /IDTree on the destination
+ *  root (x802, 24me). */
 function cloneElem(
   outDoc: Document, srcDoc: Document, srcNum: number,
   pageMap: Map<number, number>, keep: Set<number>, cache: Map<number, PdfRef>,

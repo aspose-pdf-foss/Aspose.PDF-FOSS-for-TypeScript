@@ -1,5 +1,9 @@
 # PDF/UA validation rules — design
 
+> [Compare both PDF/UA
+> parts](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks). Identification
+> now runs as a warning on both paths (`q7hc.4.5`).
+
 > `hdsx` · The [current check](../notes/2026-12-18-authoring.md#painted-paths-and-pdfua) also covers fills and strokes.
 > The MCID must resolve through the parent tree. A page can have a
 > warning even when `Passed` is true.

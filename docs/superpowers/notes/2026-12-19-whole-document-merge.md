@@ -166,6 +166,30 @@ As a separate check, clear the first chapter before `Document.Merge`.
 The result has no XMP even though the second chapter still has a title.
 For a print copy, [check the declarations after clearing](2026-12-18-standards-and-document-properties.md#clear-metadata-on-a-print-copy).
 
+## Check merged structure
+
+For `qgqh.1`, inspect the [structure destination fixture](../../../test/merge-structure-destination.test.ts).
+Follow the bookmark's `/SE`, the GoTo action's `/SD` and the renamed
+destination to the copied tree for each input. A successful navigation
+check alone cannot establish that the tree retained every marked sequence.
+
+For a positive control merge two copies of the [packing list](../../../README.md#create-a-tagged-pdf).
+Run [inspectMergedTags](../../../README.md#check-tags-after-merging) on the
+saved bytes. Expect four pages, two top-level `Document` elements and
+two repetitions of the three lines in logical text. Check the following
+cases separately with `Document.Merge(input, input)`, a full save and a
+fresh `Document.Open`.
+
+| Source | Observed result | Beads |
+|---|---|---|
+| [Form stream fixture](../../../test/struct-form-stream.test.ts) | Set `doc.catalog().set('MarkInfo', new Map([['Marked', true]]))` on `taggedPage()`, save and reopen the source before merging. Both output pages still read `old abc`. Only the page-level `P` containing `abc` survives in each copy. Two top-level children per input disappear. | `jwcv` |
+| `root.Append('Aside', { ns: PDF20_NS })` with marked text | Both copied elements retain `Namespace`. The destination root reports `Namespaces` as an empty array. | `x802` |
+| [Two indexed footnotes](2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers) | The four notes carry `fn-1`, `fn-2`, `fn-1`, `fn-2`. The destination root has no `/IDTree`. | `24me` |
+
+Also compare [named class attributes](2026-12-24-tagged-pdf.md#class-attributes-after-copying)
+with direct attributes (`mlnw`). Inspect [structure copying](../../../src/structpreserve.ts)
+separately from bookmark and attachment name collision handling.
+
 ## XFA bindings and page masters
 
 For `qgqh.3`, merge the [hybrid fixtures](../../../test/merge-xfa.test.ts)
@@ -239,6 +263,33 @@ bookmarks named `intro` and `intro_2` as their respective targets.
 the same progress phases, so progress alone cannot establish which
 readers were used. Compare [TIFF selection](2026-12-18-raster-output.md#verify-selected-frame-order),
 which collapses repeated page numbers.
+
+## Check publication and reopening
+
+Use the [file merge example](../../../README.md#merge-pdf-files-on-disk)
+to check the full operation, including closing the readers.
+
+1. For a single regular file, `OpenFile` selects positional reads at
+   64 MiB. For two or more regular paths totaling at least 64 MiB, the
+   eligible merge path opens **each** input with a zero size threshold.
+   Use an output distinct from every input. An alias, a password including
+   `''`, recipient credentials, encryption, compression, linearization or
+   a stream filter selects buffering. `encrypt: false` permits streaming.
+2. Keep inputs unchanged until the promise settles. The source uses a
+   64 KiB window and reads at most 1 MiB per chunk. A classic `WriteTo`
+   has no minimum size. Count pending output bytes in object offsets.
+   The largest classic in-use offset is 9,999,999,999. Check the final
+   `startxref` position independently. Budget for objects, decoded data
+   and recovery even when the stream bytes stay on disk.
+3. With `overwrite: false`, expect `EEXIST` on collision and compare the
+   existing bytes. Cancel before publication and check for leftover
+   staging files. Check that the input files can be replaced afterward.
+4. `maxFileBytes` defaults to 1 GiB and applies to each input. Choose a
+   separate limit when reopening the combined file, then close that
+   reader. An opening limit error after publication leaves the output
+   in place. Check page order and compare extracted image bytes. The
+   [December repeat measurement](2026-12-08-stream-file-merge.md#repeat-measurement)
+   records those checks with qpdf 12.3.2 on a 2,147,484,831-byte output.
 
 ## Focused tests
 

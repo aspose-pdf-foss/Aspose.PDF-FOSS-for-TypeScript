@@ -1,5 +1,9 @@
 # Moving and reordering structure elements (`q7hc.3`) Implementation Plan
 
+> [Verify the saved
+> order](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-logical-and-page-text) with
+> `GetStructTree()!.GetText()`. `Page.GetStructuredText()` continues to follow page geometry.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** `StructElement.MoveTo(parent, index?)` and `ReorderChildren(order)` —

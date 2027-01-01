@@ -82,10 +82,10 @@ async function readPdfFile(path: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(path));
 }
 
-/** Apply one set of credentials and limits to every input. Limits also
- *  govern the merged document. Save options describe a full write.
- *  Incremental output is unsupported. Use overwrite: false for exclusive
- *  publication at an unused path. */
+/** Apply one set of credentials and limits to each input. Limits also
+ *  govern the merged document. Allow for the combined file size when
+ *  reopening the output. Use `overwrite: false` for exclusive publication.
+ *  Save options describe a full write. Incremental output is unsupported. */
 export interface MergePdfFileOptions extends OpenOptions, Omit<SaveOptions, 'incremental'>, FileOutputOptions {}
 
 const mergeOptionNames = {
@@ -136,8 +136,9 @@ async function eligibleMergePaths(inputs: readonly string[], output: string): Pr
  *  Repeated paths contribute pages and input size once per occurrence.
  *  With at least two inputs totalling 64 MiB or more and a distinct output,
  *  ordinary full writes copy unchanged streams directly from open files.
- *  An output alias, input credentials, compression, linearization, encryption
- *  or stream filtering selects the buffered path. Keep inputs unchanged until
+ *  An output alias, a supplied password (even an empty string), recipient
+ *  credentials, compression, linearization, output encryption or stream
+ *  filtering selects the buffered path. Keep inputs unchanged until
  *  the promise settles. The helper owns and closes its readers.
  *
  *  Optional recalculation runs once on the combined form. Publication is

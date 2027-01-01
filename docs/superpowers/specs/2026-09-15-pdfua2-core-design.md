@@ -1,5 +1,10 @@
 # PDF/UA-2: the part selector, namespaces and type vocabularies (`q7hc.4`)
 
+> [Current part selection and
+> coverage](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks) account for
+> 91 profile files. Identification is a warning in both parts. [Check the version after
+> conversion](../notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes).
+
 ## The gap this closes
 
 `ValidatePdfUa` and `ConvertToPdfUa` stop at part 1. `pdfuaconvert.ts` writes

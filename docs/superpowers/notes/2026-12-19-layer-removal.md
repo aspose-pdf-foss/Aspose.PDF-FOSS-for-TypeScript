@@ -5,6 +5,8 @@ references. Start with [removing one layer](../../../README.md#remove-a-layer-an
 The example reopens with only `Final` in the layer list and one path even
 when the path reader includes hidden content. For a visibility-only
 change, keep the layer and set `Visible` instead.
+To discard the controls for every layer, [check the flattened view](2027-01-01-optional-content.md#compare-the-flattened-page).
+Compare later text positions and clips even when every operand resolves.
 
 The QR example only tests the symbol. Run the [EAN-13 control](2026-12-18-authoring.md#barcode-layer-removal)
 to check the separate caption (`l2x9`). An empty image list does not

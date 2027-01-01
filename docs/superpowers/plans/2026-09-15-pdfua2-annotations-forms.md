@@ -1,5 +1,9 @@
 # PDF/UA-2: annotation and form rules (`q7hc.4.2`) Implementation Plan
 
+> [Current coverage](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+> includes `SignatureGraphicAlt` (`q7hc.4.6`). [Check signature descriptions and painted
+> graphics](../../../README.md#check-pdfua-findings) independently.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ISO 14289-2 clauses 8.9 and 8.10 — 25 new PDF/UA-2 rules over

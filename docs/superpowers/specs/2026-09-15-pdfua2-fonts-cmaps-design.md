@@ -1,5 +1,9 @@
 # PDF/UA-2: font and CMap rules (`q7hc.4.3`)
 
+> [Compare font checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+> with the [saved packing list](../../../README.md#convert-and-recheck-a-pdfua-copy). Its two
+> Standard 14 font findings survive part 2 conversion.
+
 ## The gap this closes
 
 `ValidatePdfUa(2)` answers the structure tree (`q7hc.4`, `q7hc.4.1`) and the

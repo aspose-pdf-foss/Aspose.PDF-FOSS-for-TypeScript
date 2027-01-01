@@ -1,5 +1,9 @@
 # Accessibility Auto-tagging: Foundation + Text Structure
 
+> For `pwi.1` and `pwi.2`, [compare manual and automatic tagging](../notes/2027-01-01-tag-existing-content.md).
+> Manual selection now assigns one MCID per affected stream. Automatic
+> tagging assigns visible operations individually.
+
 > `btqp` · The alt callback can read `ImageEvent.stream` for an image
 > XObject. Inline images have no such stream. See how [semantic HTML pairs
 > each image with its description](../../../README.md#keep-figures-and-descriptions-together-in-html).

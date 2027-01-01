@@ -153,6 +153,10 @@ reopening to check that the structure and content still agree.
 | `c3t7.8` | Compare bold, italic, combined emphasis and both script directions. Check half-open `line.styles` offsets against the assembled string, including inferred spaces. | [Shared model](../../../src/docmodel.ts), [style tests](../../../test/docmodel-style.test.ts) and [export tests](../../../test/export-emphasis.test.ts) |
 | `c3t7.10` | Each affected stream gets its own balanced marked sequence and MCID under one element. `MarkContent` returns the first MCID or `-1` for no qualifying content. | [Region writer](../../../src/structwrite.ts), [MarkContent tests](../../../test/struct-mark-content.test.ts) and [AutoTag tests](../../../test/autotag.test.ts) |
 
+When a range spans an existing marked section, [check layer visibility](2027-01-01-optional-content.md#check-a-region-across-a-layer-boundary)
+as well as MCID ownership. A matching pair of new operators can still
+change which content an existing layer hides (`hi7o`).
+
 For a failure confined to one output, compare [semantic HTML](../../../src/htmlsemantic.ts),
 [Markdown escaping](../../../src/mdescape.ts) and the [structure checks](2026-12-18-accessible-structure.md#check-ownership-and-order).
 

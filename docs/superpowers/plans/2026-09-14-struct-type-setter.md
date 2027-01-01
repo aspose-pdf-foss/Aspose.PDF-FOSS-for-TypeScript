@@ -1,5 +1,10 @@
 # Writable structure type (`q7hc.1`) Implementation Plan
 
+> [Current role edits](../../../README.md#correct-roles-and-reading-order) include [namespace
+> and Form stream
+> cases](../notes/2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers) where
+> validation or ownership differs from this design (`0gy6`, `6lm2`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make `StructElement`'s structure type writable, validate every type

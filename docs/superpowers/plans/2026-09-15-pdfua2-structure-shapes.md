@@ -1,5 +1,10 @@
 # PDF/UA-2: per-type structure shape rules (`q7hc.4.1`) Implementation Plan
 
+> [Current structure
+> checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks) cover 21
+> profile files here, including the shared `IllustrationAlt` check. [Recheck the wrapped root
+> after conversion](../notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The ISO 14289-2 8.2.5 clause in full — 20 new PDF/UA-2 rules over the

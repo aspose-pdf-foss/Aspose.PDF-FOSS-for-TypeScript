@@ -164,6 +164,13 @@ WCS ICC goldens, `gen:dfont`'s FontForge-written Macintosh suitcase,
 Some require headless Chrome, `mscms.dll`, FontForge, Windows `tar.exe` and
 PowerShell, or network access to fetch pinned pdf.js sources.
 
+For `q1g2`, [check layer visibility](docs/superpowers/notes/2027-01-01-optional-content.md)
+with `npm test -- test/optional-content- test/ocg.test.ts test/ocusage.test.ts`.
+Compare the render, extracted positions and a reopened flattened copy.
+For `pwi`, [verify existing content and inferred tags](docs/superpowers/notes/2027-01-01-tag-existing-content.md)
+with `npm test -- test/struct-mark-content.test.ts test/autotag`. Inspect
+the saved MCIDs and cell text alongside the PDF/UA findings.
+
 For [PDF to Markdown](README.md#export-pdf-to-markdown), follow the
 [no93 verification guide](docs/superpowers/notes/2026-12-17-pdf-to-markdown.md).
 Check tagged and untagged sources separately. Use two different streams
@@ -318,6 +325,9 @@ Apply on one copy and inspect the other before applying document-wide.
 
 For whole-document merge changes, [check reopened inputs and outputs](docs/superpowers/notes/2026-12-19-whole-document-merge.md).
 Compare destination keys, attachment payloads and leading catalog settings.
+For tagged inputs, [check the copied tree](docs/superpowers/notes/2026-12-19-whole-document-merge.md#check-merged-structure)
+independently of navigation. Include Form-owned content (`jwcv`), namespace
+declarations (`x802`), indexed notes (`24me`) and named classes (`mlnw`).
 For XFA, render each input separately before comparing both merge orders.
 Test file dispatch on both sides of 64 MiB. The [large merge benchmark](docs/superpowers/notes/2026-12-08-stream-file-merge.md#reproduction)
 requires qpdf and 4.25 GiB of free temporary space.
@@ -986,6 +996,12 @@ Run [the authored tree checks](docs/superpowers/notes/2026-12-24-tagged-pdf.md)
 before testing inference. Compare the marked flag, parent-tree links,
 physical order and logical text. Recheck typed attributes on a copy
 and inspect warnings as well as errors from both PDF/UA parts.
+For [structure edits](docs/superpowers/notes/2027-01-01-structure-edits-and-pdfua.md) (`q7hc`),
+compare `GetStructTree()!.GetText()` with page geometry after a move.
+For role changes inspect the emitted `BDC` tags. Check separate streams
+that reuse MCIDs and look up indexed IDs after editing or removing them.
+[Reopen conversions](docs/superpowers/notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes)
+and validate with the requested part. A written claim can coexist with errors.
 
 ### Accessible structure and logical XML (blmd)
 
@@ -7928,8 +7944,9 @@ Source (`src/`):
   every consumer that must see what the file CONTAINS is safe BY CONSTRUCTION
   rather than by anybody having remembered it: `redact.ts` removes content,
   `inlineimage.ts` removes it, `textedit.ts`'s edit entries rewrite it,
-  `structwrite.ts` marks it, `structvalidate.ts` audits it, and `artifact.ts`
-  and `autotag.ts` report it. A walker that skipped by default would make
+  `structwrite.ts` marks it, `structvalidate.ts` audits it and `artifact.ts` reports it. Automatic text
+  and image tagging selects visible draws in `autotag.ts` and `autotagpaint.ts`.
+  A walker that skipped by default would make
   `RedactText` silently remove LESS than it was asked to and hand that same
   trap to the next consumer added. READ APIs opt in instead, through the
   PUBLIC `ExtractOptions.includeHidden`, whose default is the opposite —
@@ -7937,11 +7954,9 @@ Source (`src/`):
   rather than one, because each states its own layer's default honestly.
   **Invariant (`q1g2.3`):** `hidden` suppresses the glyph EVENT and never the
   ADVANCE. A show operator occupies its width whether or not anybody sees it,
-  so gating the CALL — which is what `pagerender.ts` does, tracked separately —
-  leaves the pen where the hidden run began and misplaces every visible glyph
-  after it in the same text object: a quad that is WRONG rather than absent,
-  which is worse than the defect being fixed. **Note the fixture cannot be a
-  fragment comparison:** `fragmentsFromGlyphs` MERGES the two adjacent
+  and `pagerender.ts` preserves that advance too (`q1g2.7`). Skipping the
+  call moves the next visible glyph in the same text object.
+  **Compare individual glyphs.** `fragmentsFromGlyphs` merges the two adjacent
   same-font runs, so under `includeHidden` they are one fragment starting at
   the original pen and the comparison measures nothing. It reads glyph events.
   **Invariant (`q1g2.3`):** `Do` is gated at ONE site covering both subtypes,
@@ -9786,18 +9801,15 @@ Source (`src/`):
   own scope. The same Form can need full and filtered copies on one page.
   `Document.savePageLayer` finalizes pending fonts in a private object map
   and writes one unencrypted page without annotations or /OCProperties.
-- **ocflatten.ts** — `doc.FlattenLayers()` (`q1g2.6`): keep only what the
-  configuration SHOWS, then take the vocabulary away. Hidden marked-content
-  spans are DELETED from the streams they sit in, hidden XObject draws and
-  hidden annotations go with them, every surviving `/OC` wrapper and `/OC` key
-  is removed, and `/OCProperties` is deleted.
-  **Note the direction against `ocg.ts`'s `RemoveLayer`**, whose excision looks
-  the same and is not: that one takes ONE layer's content out and leaves the
-  machinery standing, so the document keeps its other layers and their toggles.
-  This takes the MACHINERY out and leaves one rendering behind — which is also
-  what makes PDF/A-1 conversion honest, since `pdfaconvert.ts`'s
-  `optionalContentPass` deletes `/OCProperties` alone and so makes every hidden
-  group unconditionally VISIBLE.
+- **ocflatten.ts** — `doc.FlattenLayers()` (`q1g2.6`) deletes resolved hidden
+  spans, hidden XObject draws and hidden annotations, unwraps visible
+  sections and removes `/OCProperties`. Any signature field blocks it,
+  including a blank one (`57ig`). `RemoveLayer` preserves the other layers.
+  For PDF/A-1, dropping the catalog entry alone can reveal hidden artwork.
+  [Compare the saved output](docs/superpowers/notes/2027-01-01-optional-content.md#compare-the-flattened-page)
+  before conversion. A deleted span can take text advances and clips with it
+  (`tvaw`). Clearing a visible XObject binding alone can leave `pagesChanged`
+  at zero (`10nw`).
   **Invariant:** `flattenOcOps` is PURE — the two visibility questions arrive
   as CALLBACKS (the `colorimage.ts` seam) — so every rewriting rule is drivable
   from hand-built op lists with no PDF built.
@@ -10979,8 +10991,11 @@ Source (`src/`):
   For `4qhc.3` and `4qhc.4` [check annotation ownership](docs/superpowers/notes/2026-11-24-autotag-inference-verification.md#check-annotation-ownership)
   alongside [heading, list and furniture decisions](docs/superpowers/notes/2026-11-24-autotag-inference-verification.md#check-inferred-roles).
   A reused owner contributes zero new annotations to the report.
-  **Invariant:** `MarkContent` marks EVERY content stream its region covers, one
-  balanced `BDC … EMC` per stream with its own MCID, all appended as kids of the
+  **Region selection (`pwi.1`).** `MarkContent` includes hidden operations.
+  [Crossing a layer boundary](docs/superpowers/notes/2027-01-01-optional-content.md#check-a-region-across-a-layer-boundary)
+  can change which wrapper an existing `EMC` closes (`hi7o`).
+  `MarkContent` marks every stream its region covers, one
+  `BDC … EMC` pair per stream with its own MCID, all appended as kids of the
   one element (`regionOpSpans`). A page's `/Contents` is an array as often as
   not — `page.AddText` splices a new stream per call — and a region covering
   several is one line of text, not a damaged file: 32000-1 7.8.2 makes the
@@ -11067,20 +11082,17 @@ Source (`src/`):
   Artifacting by default would declare a barcode decorative and hide the data it
   encodes; auto-tagging a `/Figure` without an `/Alt` merely trades
   `UntaggedContent` for `IllustrationAlt`.
-  **Invariant (`q7hc.1`):** a structure type is validated wherever it is
-  WRITTEN — both `Append`s and `SetType` — through `structtype.ts`'s
-  `checkStructType`, and inside `createElement`, which is the ALLOCATION site,
-  so "a rejected call leaves the document byte-identical" is structural rather
-  than a thing each caller remembers.
-  **Invariant (`q7hc.1`):** `SetType` rewrites the BDC tag of the element's OWN
-  content items and FAILS OPEN — an item the walk cannot address keeps its
-  stale tag and is counted in `unreachable`. **Note, measured, and it is why
-  the tests assert emitted BYTES:** nothing in this library READS a BDC tag
-  name — `text.ts` reads the operand's `/MCID` and compares the tag only
-  against `/Artifact` — so a test that retags and re-reads `Type` passes with
-  the whole rewrite deleted. Verified: neutering `retagContentItems` reddens
-  the two byte-asserting cases and the `retagged` count, and leaves every
-  case that only reads `el.Type` green.
+  **Role validation (`q7hc.1`).** Both `Append` methods reach
+  `checkStructType` in `createElement` before allocation. They pass
+  `opts.ns`. `SetType` checks before changing `/S` but omits the element's
+  namespace. Reassigning `Aside` in `PDF20_NS` can throw (`0gy6`).
+  **Retagging (`q7hc.1`).** Unreachable items can retain their old tags.
+  Grouping by page and MCID can also rewrite unrelated Form sequences
+  (`6lm2`). Inspect each stream and its parent key even when `unreachable`
+  is zero. Check the emitted bytes. Reading `Type` verifies only the
+  dictionary. Text extraction can still find the MCID under a stale tag.
+  Removing the call to `retagContentItems` should fail the two byte checks
+  and the `retagged` count in [the role tests](test/struct-retype.test.ts).
   **Invariant (`q7hc.1`):** addresses are collected BEFORE any edit, which is
   sound only because the rewrite REPLACES an op and never inserts or deletes
   one, so no `opIndex` moves under a later edit.
@@ -11172,6 +11184,9 @@ Source (`src/`):
   `/StructParent`. `untagObjects` never clears that key because its objects are
   dying; here they are not, and a `/StructParent` naming a released entry
   dangles.
+  Check the [repeated MCID fixture](docs/superpowers/notes/2027-01-01-structure-edits-and-pdfua.md#check-form-scoped-identifiers)
+  for cross-stream removal (`kx1i`). A rename or removal can also leave
+  the old `/IDTree` entry (`o7hd`).
   **Invariant, and it is the INVERSE of `q7hc.1`'s:** `retagContentItems` may
   collect every address before editing because a REPLACE moves nothing. A
   DELETE shifts every later index, so each `BDC` is paired with its `EMC`
@@ -11957,7 +11972,7 @@ Source (`src/`):
   `Document` element reddens 1.
   **Note the anchor, and its CEILING:** the part-2 rules are transcribed from
   veraPDF's published profiles (`veraPDF/veraPDF-validation-profiles`,
-  `integration` branch, `PDF_UA/2/**`, 90 rules, fetched 2026-09-15) and the two
+  `integration` branch, `PDF_UA/2/**`, 91 profile files, fetched 2026-09-15) and the two
   type vocabularies from `veraPDF/veraPDF-parser`, `integration`,
   `src/main/java/org/verapdf/tools/TaggedPDFHelper.java`. veraPDF is NOT
   installed and a profile is a rule list rather than bytes, so unlike
@@ -12027,11 +12042,9 @@ Source (`src/`):
   typed one on exactly one input, a scope outside the enumeration, which
   `SetTableAttributes` cannot express — without a hand-written junk scope,
   reading it through the typed accessor reddens nothing.
-  **Note a DELIBERATE DIVERGENCE:** `versionPass` writes catalog `/Version 2.0`
-  and NO rule validates it. There is no version rule anywhere in the 90 — UA-2
-  is defined over PDF 2.0 but the anchor never encodes a version test — so
-  adding one would make our report disagree with veraPDF's on a conformant file.
-  The shape `72nc.1` records for `psXObjectRule`.
+  **Version and validation.** `versionPass` sets catalog `/Version` to
+  `2.0`. The [91 profile files](docs/superpowers/notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks)
+  have no separate version rule. Verify the reopened version directly.
   **Note the second one was CLOSED by `q7hc.4.5` and is recorded here because
   the gating read as a divergence and was not:** identification used to be gated
   to part 2 although `PDF_UA/1/` carries clause 5 too. It now runs at BOTH
@@ -12621,9 +12634,9 @@ Source (`src/`):
   case with an annotation carrying `/OC` in a document with NO `/OCProperties`
   — `q1g2.1`'s no-modify case has no annotations at all, so it provably cannot
   reach this branch.
-  **Note the scope:** extraction (`q1g2.3`) is NOT here — `text.ts` still
-  reports hidden content, which is why `GetText` and a render disagree until
-  that lands.
+  **Extraction (`q1g2.3`).** `GetText` and the renderer both use
+  `ocvisible.ts`. Check the default read against `includeHidden: true`
+  separately from annotation appearances and stored annotation text.
   **Invariant (`4gtd.1`):** the text rendering mode is decided ONCE, in
   `showText`, above BOTH the outline branch and the Type 3 branch — never inside
   a sink. Three sinks implement `glyphRun`, so a per-sink gate is three chances
@@ -18002,6 +18015,8 @@ Source (`src/`):
   Apply the supplied limits to every input and the merged graph. Close
   readers on cancellation and failed publication as well as success.
   See [file dispatch and verification](docs/superpowers/notes/2026-12-19-whole-document-merge.md#large-file-checks).
+  [Check publication and reopening](docs/superpowers/notes/2026-12-19-whole-document-merge.md#check-publication-and-reopening)
+  separately. A per-input file limit can exclude the merged output.
   [Repeated file arguments](docs/superpowers/notes/2026-12-19-whole-document-merge.md#merge-the-same-file-twice)
   count separately for page order and the byte threshold (`hkyg`).
   Public `Document.Merge` results own their streams independently of the inputs.

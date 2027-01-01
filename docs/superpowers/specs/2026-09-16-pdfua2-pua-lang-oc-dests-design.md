@@ -1,5 +1,10 @@
 # PDF/UA-2: PUA, language, optional content, destinations and embedded files (`q7hc.4.4`)
 
+> [Current text and document
+> checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks) cover selected
+> human-readable entries. [Verify structure destinations after
+> merging](../notes/2026-12-19-whole-document-merge.md#check-merged-structure).
+
 ## The gap this closes
 
 `ValidatePdfUa(2)` answers the structure tree (`q7hc.4`, `q7hc.4.1`), the objects

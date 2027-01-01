@@ -1,5 +1,9 @@
 # Seekable input for large files
 
+> [Compare per-input and combined
+> thresholds](../notes/2026-12-19-whole-document-merge.md#check-publication-and-reopening).
+> Reopening the merged output can require a larger file limit.
+
 > `qgqh.4` · [Input limits and reader lifetime](../../../README.md#read-and-write-large-pdfs)
 > · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#large-file-checks)
 

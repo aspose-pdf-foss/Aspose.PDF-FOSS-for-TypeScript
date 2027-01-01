@@ -1,5 +1,8 @@
 # Document.Merge / Append / InsertPages Implementation Plan
 
+> [Check merged tags](../notes/2026-12-19-whole-document-merge.md#check-merged-structure)
+> separately from navigation. Form content, namespace declarations and indexed IDs can be lost.
+
 > `qgqh.1–3` · [Whole-document merge rules](../../../README.md#check-bookmarks-and-attachments-after-merging)
 > · [Current verification checks](../notes/2026-12-19-whole-document-merge.md#navigation-attachments-and-catalog)
 > This document records the original page-copy design. The current merge

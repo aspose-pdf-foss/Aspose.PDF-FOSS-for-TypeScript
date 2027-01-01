@@ -1,5 +1,9 @@
 # PDF/UA Conversion / Remediation Implementation Plan
 
+> [Recheck the saved
+> copy](../notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes). Conversion
+> now accepts either part and can write identification even with unresolved errors.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add `Document.ConvertToPdfUa(opts?)` that mechanically remediates the deterministic PDF/UA-1 defects in place, re-validates via `ValidatePdfUa`, and returns a `ConversionReport`.

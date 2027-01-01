@@ -1909,8 +1909,10 @@ export class Document {
     return applyFormData(this, readFormXml(bytes, this.loadLimits));
   }
 
-  /** The document's optional-content (layers) model, rebuilt from the live
-   *  catalog on each access. */
+  /** The document's optional-content model, rebuilt from the live catalog
+   *  on each access. Reading Layers and Configs leaves the document intact.
+   *  Accessing Default creates a missing configuration. Rendering and page
+   *  text extraction follow the default without creating one. */
   get OptionalContent(): OptionalContent {
     return new OptionalContent(this);
   }
@@ -2317,8 +2319,12 @@ export class Document {
    *  UntaggedContent once per affected page for unmarked text, images,
    *  fills or strokes. A hidden layer can contribute a path. A clip alone
    *  and direct shading paint (sh) do not trigger this check.
-   *  Inspect Warnings even when Passed is true. Without
-   *  a structure tree the check returns a Tagged error immediately. */
+   *  Inspect Warnings even when Passed is true. Missing or incorrect XMP
+   *  identification is a warning for either part. Without a structure
+   *  tree the check returns a Tagged error immediately. For part 2 review
+   *  namespaces, table headers, annotations and embedded fonts separately.
+   *  A passing report still requires human review of reading order and
+   *  descriptions. */
   ValidatePdfUa(part: PdfUaPart = 1, options: OperationControlOptions = {}): ValidationReport {
     return runOperation('ValidatePdfUa', options, (context) => validatePdfUaSteps(this, this.catalog(), part, context));
   }
@@ -2523,8 +2529,11 @@ export class Document {
     return runOperationAsync('ConvertToPdfX', opts, (context) => convertToPdfXSteps(this, this.catalog(), level, opts ?? {}, context));
   }
 
-  /** Apply mechanical repairs and revalidate for PDF/UA-1 (default) or PDF/UA-2.
-   *  The report identifies remaining authoring work such as missing alt text. */
+  /** Apply repairs in place and revalidate for PDF/UA-1 (default) or PDF/UA-2.
+   *  Part 2 can wrap existing top-level tags in a PDF 2.0 Document element.
+   *  Neither part infers missing tags. Both write identification metadata
+   *  even when errors remain. Inspect `unresolved` and call {@link ValidatePdfUa}
+   *  on the saved result with the same part to see warnings as well. */
   ConvertToPdfUa(opts?: PdfUaConvertOptions): ConversionReport {
     return runOperation('ConvertToPdfUa', opts, (context) => convertToPdfUaSteps(this, this.catalog(), opts ?? {}, context));
   }
@@ -2618,15 +2627,19 @@ export class Document {
     return new StructTreeRoot(this, dict, rootRef);
   }
 
-  /** Tag existing page content in reading order and return counts for
-   *  this pass. Infers headings, lists, contents entries, footnotes and
-   *  display formulas. Eligible annotations get structure references.
+  /** Infer a structure tree from layout across all pages, mark the document
+   *  as tagged and return counts for this pass. Select the default layer
+   *  view first. Text and image marking skips hidden draws and Form contents.
+   *  Supply `alt` for meaningful images. Undescribed images become artifacts.
+   *  Review inferred headings, paragraphs, lists, contents entries, footnotes,
+   *  formulas and table headers. Eligible annotations get object references.
    *  Pages with annotations use structure-based tab order. Inspect
    *  report.annotations for newly attached annotations on a forced pass.
    *  Likely table continuations share one Table unless `stitch` is false.
    *  This decision persists when saved. {@link GetTables} can also
    *  return individual page slices without changing those tags.
-   *  Inspect the result with {@link GetStructTree} before saving.
+   *  After saving, check {@link GetStructTree} and {@link ValidatePdfUa}.
+   *  The counts alone cannot establish reading order or conformance.
    *  @throws UnsupportedFeatureError if {@link IsTagged} is true and
    *  `force` is off. A forced pass reuses the existing tree. */
   AutoTag(opts?: AutoTagOptions): AutoTagReport {
@@ -3332,29 +3345,19 @@ export class Document {
     return convertToGrayscaleAsync(this, opts);
   }
 
-  /** Flatten optional content in place: keep only what the default
-   *  configuration SHOWS, then take the vocabulary away.
+  /** Flatten the default layer configuration in place. To choose a named
+   *  preset first, call {@link OptionalContent.ApplyConfiguration}.
    *
-   *  Every marked-content span the configuration hides is DELETED from the
-   *  content stream it sits in — page content, form XObjects, tiling patterns,
-   *  Type 3 glyph procedures, soft-mask groups and annotation appearances alike
-   *  — hidden XObject draws and hidden annotations go with them, every
-   *  surviving `/OC` wrapper and `/OC` key is removed, and `/OCProperties` is
-   *  deleted. The result renders exactly as the configuration rendered and is
-   *  an ordinary PDF with no layers left to toggle.
+   *  Removes resolved hidden spans, hidden XObject draws and hidden
+   *  annotations. Unwraps visible sections and drops `/OCProperties`.
+   *  The report counts inline dictionary operands and missing property
+   *  names as `unresolved`. Those sections can survive the rewrite.
    *
-   *  One-way, and that is the point: the hidden content is gone rather than
-   *  merely unreferenced, so a reader cannot get it back. Call
-   *  {@link OptionalContent.ApplyConfiguration} first to choose which
-   *  configuration is flattened.
-   *
-   *  An `/OC` operand that is an inline dictionary — or a name no
-   *  `/Properties` entry claims — is left exactly as written rather than
-   *  guessed at, so its content survives; the returned report counts those as
-   *  `unresolved`.
-   *
-   *  Throws {@link UnsupportedFeatureError} for a signed document, which
-   *  deleting content would invalidate. */
+   *  Use a working copy and compare the saved rendering. Removing hidden
+   *  operations can change later text positions or clipping even when
+   *  `unresolved` is zero. Use redaction for sensitive content.
+   *  @throws UnsupportedFeatureError if a signature field exists, even
+   *  when it has no signature value. */
   FlattenLayers(): FlattenLayersReport {
     return flattenLayers(this);
   }
@@ -6143,6 +6146,9 @@ export class Document {
    *  XMP, language and opening settings, even if it has no pages. The new
    *  document starts without trailer Info. If the first input lacks XMP,
    *  later inputs cannot supply it. Merge preserves page breaks.
+   *  For tagged inputs check the reopened tree independently of page text.
+   *  Form-owned text and root namespace declarations can be lost (jwcv, x802).
+   *  Repeated inputs can duplicate note IDs without an IDTree (24me).
    *  After any column or gap edits, preview the current pair with
    *  AnalyzePagePair before deciding whether to remove a page.
    *

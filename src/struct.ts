@@ -228,7 +228,8 @@ export class StructElement {
   get ActualText(): string | undefined { return textValue(this.doc, this.Dict.get('ActualText')); }
   /** Abbreviation expansion (/E). */
   get Expansion(): string | undefined { return textValue(this.doc, this.Dict.get('E')); }
-  /** Element identifier (/ID). */
+  /** Element identifier (/ID). Setting it changes this dictionary only.
+   *  Check any existing /IDTree separately after renaming an element. */
   get ID(): string | undefined {
     const id = this.doc.resolve(this.Dict.get('ID'));
     return isString(id) ? decodePdfByteString(id.bytes) : undefined;
@@ -512,17 +513,17 @@ export class StructElement {
   set Expansion(v: string | undefined) { this.setText('E', v); }
   set ID(v: string | undefined) { this.setText('ID', v); }
 
-  /** Change this element's structure type, rewriting the BDC tag of its own
-   *  marked content to match, and report what the rewrite reached.
+  /** Change /S and retag reachable marked sequences for this element.
+   *  Inspect `retagged` and `unreachable`. Assigning Type discards this
+   *  report. An unreachable sequence can retain its original tag.
+   *  Check for repeated MCIDs across the page and Form streams first.
+   *  These can cause unrelated sequences to change as well (6lm2).
    *
-   *  Throws `TypeError` for a non-string or empty type and `RangeError` for one
-   *  that is neither standard nor mapped by the /RoleMap — map it first with
-   *  `StructTreeRoot.RegisterRole`.
-   *
-   *  **Invariant:** `set Type` is a thin wrapper over this, discarding the
-   *  report. A property setter cannot report what the surgery could not reach,
-   *  and one implementation behind both is what keeps them from drifting —
-   *  the `ToMarkdown` / `ToMarkdownAssets` pairing. */
+   *  @throws TypeError for an empty or non-string name.
+   *  @throws RangeError unless the role resolves to a PDF 1.7 standard
+   *  type. Register custom roles first with {@link StructTreeRoot.RegisterRole}.
+   *  Unlike Append with an explicit namespace, this check can reject
+   *  PDF 2.0 roles such as Aside (0gy6). */
   SetType(type: string): StructRetagResult {
     checkStructType(type, this.Root.RoleMap);
     this.Dict.set('S', name(type));
@@ -532,25 +533,21 @@ export class StructElement {
 
   set Type(v: string) { this.SetType(v); }
 
-  /** Remove this element and its subtree from the structure tree, releasing
-   *  every /ParentTree slot its content items and /OBJR kids hold.
-   *
-   *  **It does not delete ink.** The marked content stays in the page and
-   *  becomes untagged, which `ValidatePdfUa` then reports as
-   *  `UntaggedContent` — a true statement the caller can act on, where
-   *  deleting the content would be a silent edit to the page.
-   *
-   *  Removing an element that is already detached is a no-op returning zeroes. */
+  /** Detach this subtree, release parent-tree entries and unwrap reachable
+   *  marked sequences. Drawings and annotations remain on the page.
+   *  Inspect the counts and check for UntaggedContent warnings after saving.
+   *  If a Form and its page reuse an MCID, removal can release the wrong
+   *  parent slot and unwrap unrelated content (kx1i).
+   *  Removing the same element again returns zeroes. */
   Remove(): StructRemoveResult {
     return removeElement(this.doc, this);
   }
 
-  /** Move this element under `parent`, at `index` among its element children
-   *  (default: last). `parent` may be another element or the tree root.
-   *
-   *  Reading order IS the tree's order, so this is what fixes a reading order
-   *  `AutoTag` got wrong. It changes `GetText`, `Nodes` and every export built
-   *  on them; `GetStructuredText` is geometric and is unaffected.
+  /** Move this element under another element or the root of the same tree.
+   *  The zero-based index counts element children after excluding this one.
+   *  Omit it to append. Both handles need indirect references.
+   *  Check logical order with GetText. The drawing positions and the
+   *  geometric order returned by Page.GetStructuredText stay unchanged.
    *
    *  Throws `RangeError` for a move into this element's own subtree, into a
    *  different structure tree, or at an out-of-range index, and `TypeError` for
@@ -559,8 +556,7 @@ export class StructElement {
     moveElement(this.doc, this, parent, index);
   }
 
-  /** Reorder this element's element children into `order`, which must be
-   *  exactly those children, each once.
+  /** Supply all direct child elements in the desired order, each once.
    *
    *  Content-item kids (MCIDs and OBJRs) keep their positions: only the
    *  elements permute, in the slots they already occupy. Throws `RangeError`
@@ -576,10 +572,13 @@ export class StructElement {
     return allocContentMcid(this.doc, this, page);
   }
 
-  /** Tag the range of top-level show or `Do` operations selected by
-   *  `region` in each affected page content stream. Each stream gets
-   *  its own MCID under this element. Returns the first MCID or -1
-   *  when no top-level content qualifies. */
+  /** Mark existing top-level glyphs and images intersecting a page-space
+   *  rectangle, including hidden layers. Skips content inside Form XObjects.
+   *  Each affected stream gets one MCID covering the first through last
+   *  matching operations, including intervening content. Keep the range
+   *  within one marked-content scope to avoid changing layer visibility.
+   *  Returns the first MCID in stream order, or -1 for no hits. Inspect
+   *  {@link ContentItems} for all the IDs. */
   MarkContent(page: Page, region: Rect): number {
     return markContentRegion(this.doc, this, page, region);
   }

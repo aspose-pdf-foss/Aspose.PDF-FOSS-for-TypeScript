@@ -7,7 +7,8 @@ import { EditableContent, type ContentAddr } from './editcontent.js';
 import { visitContent } from './text.js';
 import type { ContentOp } from './content.js';
 
-/** What a removal released.
+/** What a removal released. A zero unreachable count does not detect
+ *  collisions between page and Form MCIDs (kx1i) or stale IDTree keys (o7hd).
  *
  *  `unreachable` counts marked-content items whose `BDC` the content walk
  *  cannot address — an item whose /Pg does not resolve, and a BDC inside a
@@ -18,7 +19,7 @@ export interface StructRemoveResult {
   elements: number;
   /** /ParentTree marked-content slots released. */
   mcids: number;
-  /** OBJR annotations unwired. */
+  /** Object-reference parent-tree entries released. The annotations survive. */
   annotations: number;
   /** Marked-content sequences whose BDC could not be reached. */
   unreachable: number;

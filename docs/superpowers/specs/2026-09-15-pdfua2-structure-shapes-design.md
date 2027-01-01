@@ -1,5 +1,10 @@
 # PDF/UA-2: per-type structure shape rules (`q7hc.4.1`)
 
+> [Current structure
+> checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks) cover 21
+> profile files here, including the shared `IllustrationAlt` check. [Recheck the wrapped root
+> after conversion](../notes/2027-01-01-structure-edits-and-pdfua.md#recheck-converted-bytes).
+
 ## The gap this closes
 
 `q7hc.4` landed the part selector, the namespace model, both structure-type

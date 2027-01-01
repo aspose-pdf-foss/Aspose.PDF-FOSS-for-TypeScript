@@ -7,6 +7,8 @@ receives the whole PDF and can make different rendering decisions.
 For a Type 3 or embedded Type 1 font, [compare advances with painted glyphs](2026-12-17-legacy-fonts-and-functions.md#compare-advances-with-painted-glyphs).
 For a solid gradient, [sample both calculator branches](2026-12-17-legacy-fonts-and-functions.md#compare-calculator-results)
 before checking the shading geometry.
+For hidden layers, [compare the text advance and path clip](2027-01-01-optional-content.md#compare-painting-and-extraction)
+with the same page after flattening. A later visible mark can move.
 
 ## Compare page coordinates and pixels
 

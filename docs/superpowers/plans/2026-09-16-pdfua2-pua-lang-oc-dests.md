@@ -1,5 +1,10 @@
 # PDF/UA-2: PUA, language, optional content, destinations and embedded files (`q7hc.4.4`) Implementation Plan
 
+> [Current text and document
+> checks](../notes/2027-01-01-structure-edits-and-pdfua.md#compare-pdfua-checks) cover selected
+> human-readable entries. [Verify structure destinations after
+> merging](../notes/2026-12-19-whole-document-merge.md#check-merged-structure).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** ISO 14289-2 clauses 8.4.3, 8.4.4, 8.6, 8.7, 8.8 and 8.14.1 — the 11
